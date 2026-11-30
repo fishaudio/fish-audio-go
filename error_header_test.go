@@ -95,6 +95,9 @@ func TestStreamWebSocket_RefusedHandshake(t *testing.T) {
 	if !errors.As(err, &apiErr) || apiErr != authErr.APIError {
 		t.Errorf("errors.As(*APIError) = %v, want the typed error's APIError", apiErr)
 	}
+	if !errors.Is(err, authErr) || !errors.Is(err, apiErr) {
+		t.Errorf("errors.Is does not find the API error in %v", err)
+	}
 	// The error reads and unwraps as it did before the response was kept.
 	if !errors.Is(err, websocket.ErrBadHandshake) {
 		t.Errorf("errors.Is(websocket.ErrBadHandshake) = false for %v", err)

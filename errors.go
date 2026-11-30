@@ -116,7 +116,8 @@ func newAPIError(statusCode int, message, body string, header http.Header) error
 
 // refusedHandshakeError is returned when the server answers a WebSocket
 // handshake with an HTTP error. It reads and unwraps like the dial error
-// returned before; errors.As also finds the API error built from the response.
+// returned before; errors.As and errors.Is also find the API error built from
+// the response.
 type refusedHandshakeError struct {
 	dial error
 	api  error
@@ -132,4 +133,8 @@ func (e *refusedHandshakeError) Unwrap() error {
 
 func (e *refusedHandshakeError) As(target any) bool {
 	return errors.As(e.api, target)
+}
+
+func (e *refusedHandshakeError) Is(target error) bool {
+	return errors.Is(e.api, target)
 }
