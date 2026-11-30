@@ -51,7 +51,11 @@ type ServerError struct {
 	*APIError
 }
 
-// WebSocketError is raised when WebSocket connection or streaming fails.
+// WebSocketError reports that a WebSocket stream failed.
+//
+// In this version a WebSocketAudioStream can end without reporting an error
+// although the stream failed, so a nil error does not prove that the audio is
+// complete.
 type WebSocketError struct {
 	Message string
 }

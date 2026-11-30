@@ -36,9 +36,10 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// RequestOptions allows per-request overrides of client defaults.
+// RequestOptions holds per-request overrides of client defaults. It is not
+// accepted by any exported method; its Timeout field is not applied.
 type RequestOptions struct {
-	// Timeout overrides the client's default timeout.
+	// Timeout is not applied in this version.
 	Timeout time.Duration
 
 	// AdditionalHeaders are extra headers to include in the request.
@@ -50,12 +51,12 @@ type RequestOptions struct {
 
 // WebSocketOptions configures WebSocket connections.
 type WebSocketOptions struct {
-	// PingTimeout is the maximum delay to wait for a pong response.
-	// Default: 20 seconds.
+	// PingTimeout is not used by text to speech in this version.
+	// DefaultWebSocketOptions sets it to 20 seconds.
 	PingTimeout time.Duration
 
-	// PingInterval is the interval for sending ping messages.
-	// Default: 20 seconds.
+	// PingInterval is not used by text to speech in this version.
+	// DefaultWebSocketOptions sets it to 20 seconds.
 	PingInterval time.Duration
 
 	// MaxMessageSize is the maximum message size in bytes.

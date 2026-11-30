@@ -39,11 +39,14 @@ type TTSConfig struct {
 	SampleRate int `json:"sample_rate,omitempty"`
 	// MP3Bitrate is the MP3 bitrate in kbps. Options: 64, 128, 192. Default: 128.
 	MP3Bitrate int `json:"mp3_bitrate,omitempty"`
-	// OpusBitrate is the Opus bitrate in kbps. Options: -1000, 24, 32, 48, 64. Default: 32.
+	// OpusBitrate is the Opus bitrate in bits per second, used when Format is "opus".
+	// Options: -1000 (automatic), 24000, 32000, 48000, 64000. When zero, the field is
+	// not sent and the API uses -1000 (automatic).
 	OpusBitrate int `json:"opus_bitrate,omitempty"`
 	// Normalize indicates whether to normalize/clean the input text. Default: true.
 	Normalize *bool `json:"normalize,omitempty"`
-	// ChunkLength is the characters per generation chunk. Range: 100-300. Default: 200.
+	// ChunkLength is the text segment size for processing. Range: 100-300. When
+	// zero, the field is not sent and the API uses 300.
 	ChunkLength int `json:"chunk_length,omitempty"`
 	// Latency is the generation mode. Options: "normal", "balanced". Default: "balanced".
 	Latency LatencyMode `json:"latency,omitempty"`
@@ -257,6 +260,9 @@ type wsResponse struct {
 }
 
 // StreamWebSocket streams text to speech over WebSocket for real-time generation.
+//
+// If the connection cannot be opened or the start message cannot be sent, it
+// returns a nil stream and the error.
 //
 // The textChan receives text chunks to synthesize. Close the channel to end streaming.
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
