@@ -32,13 +32,17 @@ func TestASRService_Transcribe_Success(t *testing.T) {
 		// Parse multipart form
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// Verify audio file
 		file, header, err := r.FormFile("audio")
 		if err != nil {
-			t.Fatalf("FormFile(audio) error = %v", err)
+			t.Errorf("FormFile(audio) error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 		defer func() { _ = file.Close() }()
 
@@ -72,7 +76,9 @@ func TestASRService_Transcribe_WithLanguage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		lang := r.FormValue("language")
@@ -121,7 +127,9 @@ func TestASRService_Transcribe_IgnoreTimestamps(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				err := r.ParseMultipartForm(10 << 20)
 				if err != nil {
-					t.Fatalf("ParseMultipartForm error = %v", err)
+					t.Errorf("ParseMultipartForm error = %v", err)
+					http.Error(w, "unexpected request", http.StatusBadRequest)
+					return
 				}
 
 				got := r.FormValue("ignore_timestamps")
@@ -149,7 +157,9 @@ func TestASRService_Transcribe_NilParams(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// With nil params, language should be absent

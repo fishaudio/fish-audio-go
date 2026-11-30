@@ -189,7 +189,9 @@ func TestVoicesService_Create_Defaults(t *testing.T) {
 		// Parse multipart form
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// Check defaults
@@ -257,7 +259,9 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// Check all form fields
@@ -283,7 +287,9 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		// Check voice file
 		file, header, err := r.FormFile("voices")
 		if err != nil {
-			t.Fatalf("FormFile(voices) error = %v", err)
+			t.Errorf("FormFile(voices) error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 		defer func() { _ = file.Close() }()
 
@@ -294,7 +300,9 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		// Check cover image
 		cover, coverHeader, err := r.FormFile("cover_image")
 		if err != nil {
-			t.Fatalf("FormFile(cover_image) error = %v", err)
+			t.Errorf("FormFile(cover_image) error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 		defer func() { _ = cover.Close() }()
 
@@ -330,13 +338,17 @@ func TestVoicesService_Create_MultipleVoices(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// Check multiple voice files
 		files := r.MultipartForm.File["voices"]
 		if len(files) != 2 {
-			t.Fatalf("voices file count = %d, want %d", len(files), 2)
+			t.Errorf("voices file count = %d, want %d", len(files), 2)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 		if files[0].Filename != "voice_0.wav" {
 			t.Errorf("voices[0] filename = %q, want %q", files[0].Filename, "voice_0.wav")
@@ -404,7 +416,9 @@ func TestVoicesService_Update_AllFields(t *testing.T) {
 
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		if r.FormValue("title") != "Updated Title" {
@@ -423,7 +437,9 @@ func TestVoicesService_Update_AllFields(t *testing.T) {
 		// Check cover image
 		cover, _, err := r.FormFile("cover_image")
 		if err != nil {
-			t.Fatalf("FormFile(cover_image) error = %v", err)
+			t.Errorf("FormFile(cover_image) error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 		defer func() { _ = cover.Close() }()
 
@@ -448,7 +464,9 @@ func TestVoicesService_Update_PartialFields(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			t.Fatalf("ParseMultipartForm error = %v", err)
+			t.Errorf("ParseMultipartForm error = %v", err)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
 		}
 
 		// Only title should be present
