@@ -836,7 +836,7 @@ func startStreamWithFailingWrites(t *testing.T, client *Client, textChan <-chan 
 	return startWebSocketStream(conn, textChan), netConn
 }
 
-// setSendFailGrace shortens wsSendFailGrace for one test.
+// oneText is a text channel that holds one text.
 func oneText(text string) chan string {
 	textChan := make(chan string, 1)
 	textChan <- text
@@ -1153,7 +1153,10 @@ func TestTTSService_StreamWebSocket_ErrorFieldNotAString(t *testing.T) {
 
 	t.Run("on an audio and a finish message", func(t *testing.T) {
 		client, _ := wsEndServer(t, func(conn *websocket.Conn) {
-			send(conn, map[string]any{"event": "audio", "audio": []byte("audio_chunk"), "error": false})
+			send(conn, map[string]any{"event": "audio", "audio": []byte("audio_"), "error": false})
+			// A map with an integer key cannot be decoded into a Go
+			// interface value; the field has to be skipped.
+			send(conn, map[string]any{"event": "audio", "audio": []byte("chunk"), "error": map[int]string{404: "missing"}})
 			send(conn, map[string]any{"event": "finish", "reason": "stop", "error": nil})
 		})
 
@@ -1172,7 +1175,7 @@ func TestTTSService_StreamWebSocket_ErrorFieldNotAString(t *testing.T) {
 
 	t.Run("on an error message", func(t *testing.T) {
 		client, _ := wsEndServer(t, func(conn *websocket.Conn) {
-			send(conn, map[string]any{"event": "error", "error": map[string]any{"code": 404}})
+			send(conn, map[string]any{"event": "error", "error": map[int]string{404: "missing"}})
 		})
 
 		stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
@@ -1185,4 +1188,125 @@ func TestTTSService_StreamWebSocket_ErrorFieldNotAString(t *testing.T) {
 			t.Errorf("Collect() error = %v, want *WebSocketError %q", err, "server reported an error")
 		}
 	})
+}
+
+func TestTTSService_StreamWebSocket_ReadOnlyCallerSeesError(t *testing.T) {
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("audio_chunk")})
+		_ = wsSend(conn, wsResponse{Event: "finish", Reason: "error"})
+	})
+
+	stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+
+	// The caller uses Read only, never Next or Close.
+	type result struct {
+		data []byte
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		data, err := io.ReadAll(stream)
+		done <- result{data, err}
+	}()
+	select {
+	case r := <-done:
+		if string(r.data) != "audio_chunk" {
+			t.Errorf("io.ReadAll() = %q, want %q", string(r.data), "audio_chunk")
+		}
+		var wsErr *WebSocketError
+		if !errors.As(r.err, &wsErr) || wsErr.Message != "stream finished with error" {
+			t.Fatalf("io.ReadAll() error = %v, want *WebSocketError %q", r.err, "stream finished with error")
+		}
+		if stream.Err() != r.err {
+			t.Errorf("Err() = %v, want the error Read returned", stream.Err())
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("io.ReadAll() did not return")
+	}
+}
+
+// pausedCloseConn is a TCP connection whose first Close waits until release
+// is closed.
+type pausedCloseConn struct {
+	net.Conn
+	entered chan struct{} // receives when the first Close has started
+	release chan struct{}
+	closed  atomic.Bool
+}
+
+func (c *pausedCloseConn) Close() error {
+	select {
+	case c.entered <- struct{}{}:
+		<-c.release
+	default:
+	}
+	err := c.Conn.Close()
+	c.closed.Store(true)
+	return err
+}
+
+func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
+	// One Close has committed the end and is still closing the connection.
+	// Meanwhile the server finishes, so both goroutines of the stream exit.
+	// A second Close must not return before the connection is closed.
+	finish := make(chan struct{})
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		<-finish
+		_ = wsSend(conn, wsResponse{Event: "finish", Reason: "stop"})
+	})
+
+	var netConn *pausedCloseConn
+	dialer := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			netConn = &pausedCloseConn{Conn: c, entered: make(chan struct{}), release: make(chan struct{})}
+			return netConn, nil
+		},
+	}
+	conn, _, err := dialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
+	if err != nil {
+		t.Fatalf("dial error = %v", err)
+	}
+	start, _ := msgpack.Marshal(startEvent{Event: "start", Request: &ttsRequest{}})
+	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
+		t.Fatalf("start event error = %v", err)
+	}
+	stream := startWebSocketStream(conn, make(chan string))
+
+	firstDone := make(chan struct{})
+	go func() {
+		_ = stream.Close()
+		close(firstDone)
+	}()
+	<-netConn.entered
+	close(finish)
+	requireNoStreamGoroutines(t, wsEndTimeout) // the reader has seen the finish
+
+	secondDone := make(chan bool, 1)
+	go func() {
+		_ = stream.Close()
+		secondDone <- netConn.closed.Load()
+	}()
+	select {
+	case <-secondDone:
+		t.Fatal("the second Close() returned while the connection was still open")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(netConn.release)
+	select {
+	case closed := <-secondDone:
+		if !closed {
+			t.Error("the second Close() returned before the connection was closed")
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the second Close() did not return")
+	}
+	<-firstDone
 }

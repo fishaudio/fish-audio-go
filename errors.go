@@ -52,8 +52,9 @@ type ServerError struct {
 }
 
 // WebSocketError is the error of a TTS WebSocket stream that the server ended
-// with an error: Message is the server's text. A stream can also fail with
-// the error of the connection or of a send, which are not WebSocketErrors, so
+// with an error. Message is the text of the server's error message, or a text
+// of the SDK's own when the server sent none. A stream can also fail with the
+// error of the connection or of a send, which are not WebSocketErrors, so
 // check for any non-nil error.
 type WebSocketError struct {
 	Message string
