@@ -77,11 +77,12 @@ type ConvertParams struct {
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
 	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
-	// or "zh-CN". It only changes how text normalization spells out numbers,
-	// dates, units and symbols (and word-timestamp alignment); it does not
-	// change the voice or accent. It is sent as given and the API checks it.
-	// Empty means unset: the field is not sent and the API detects the
-	// language of each chunk. Overrides Config.Language.
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
 	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
@@ -104,11 +105,12 @@ type StreamParams struct {
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
 	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
-	// or "zh-CN". It only changes how text normalization spells out numbers,
-	// dates, units and symbols (and word-timestamp alignment); it does not
-	// change the voice or accent. It is sent as given and the API checks it.
-	// Empty means unset: the field is not sent and the API detects the
-	// language of each chunk. Overrides Config.Language.
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
 	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`

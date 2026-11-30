@@ -97,7 +97,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-`Language` is a BCP-47 tag such as `en`, `es-MX` or `zh-CN`. It only changes how numbers, dates, units and symbols are spelled out before synthesis; it does not change the voice or accent. Leave it empty to let the API detect the language of each chunk, which is also the right choice for text that mixes languages. It is also available on `StreamParams` and `TTSConfig`; on `StreamWebSocket` it applies to the whole session. See [supported normalization languages](https://docs.fish.audio/features/text-to-speech#supported-normalization-languages).
+`Language` is a BCP-47 tag such as `en`, `es-MX` or `zh-CN`. It only changes how numbers, dates, units and symbols are spelled out before synthesis; it does not change the voice or accent. It is also available on `StreamParams` and `TTSConfig`; a value on the params overrides the config, and an empty one uses the config. When neither sets it, the API detects the language of each chunk, which is also the right choice for text that mixes languages; `"auto"` asks for detection even when the config sets a language. On `StreamWebSocket` it applies to the whole session. See [supported normalization languages](https://docs.fish.audio/features/text-to-speech#supported-normalization-languages).
 
 **Choosing a model:**
 

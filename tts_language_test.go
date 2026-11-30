@@ -24,6 +24,8 @@ var languageCases = []struct {
 	{"parameter", StreamParams{Language: "es-MX"}, "es-MX"},
 	{"config", StreamParams{Config: &TTSConfig{Language: "zh-CN"}}, "zh-CN"},
 	{"parameter overrides config", StreamParams{Language: "es-MX", Config: &TTSConfig{Language: "en"}}, "es-MX"},
+	{"empty parameter uses config", StreamParams{Language: "", Config: &TTSConfig{Language: "es-MX"}}, "es-MX"},
+	{"auto overrides config", StreamParams{Language: "auto", Config: &TTSConfig{Language: "es-MX"}}, "auto"},
 	{"sent as given", StreamParams{Language: "ES_mx"}, "ES_mx"},
 }
 
