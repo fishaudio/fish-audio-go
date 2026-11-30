@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +11,8 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-// largeMessageServer sends one audio message of size bytes, then finishes.
+// largeMessageServer sends one audio message whose audio payload is size bytes
+// (the MessagePack message around it is a few bytes larger), then finishes.
 func largeMessageServer(t *testing.T, size int) *Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +40,8 @@ func largeMessageServer(t *testing.T, size int) *Client {
 	return NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
 }
 
-func collectWith(t *testing.T, client *Client, opts *WebSocketOptions) []byte {
+// collectWith reads the whole stream with opts and returns the audio and the error.
+func collectWith(t *testing.T, client *Client, opts *WebSocketOptions) ([]byte, error) {
 	t.Helper()
 	text := make(chan string)
 	close(text)
@@ -46,35 +49,86 @@ func collectWith(t *testing.T, client *Client, opts *WebSocketOptions) []byte {
 	if err != nil {
 		t.Fatalf("StreamWebSocket() error = %v", err)
 	}
-	audio, _ := stream.Collect() // a read-limit error may be lost in this version; check the audio
-	return audio
+	return stream.Collect()
 }
 
+// encodedSize is the size of the WebSocket message that carries payload bytes of audio.
+func encodedSize(t *testing.T, payload int) int {
+	t.Helper()
+	data, err := msgpack.Marshal(wsResponse{Event: "audio", Audio: make([]byte, payload)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(data)
+}
+
+// mustReceive asserts the whole audio arrived and the stream ended without error.
+func mustReceive(t *testing.T, label string, audio []byte, err error, want int) {
+	t.Helper()
+	if err != nil || len(audio) != want {
+		t.Errorf("%s: received %d bytes, err %v; want %d bytes and no error", label, len(audio), err, want)
+	}
+}
+
+// mustRefuse asserts the oversized message did not arrive. In this version the
+// read-limit error itself can be lost when the stream ends (fixed by #25), so
+// only an error other than the read limit is a failure.
+func mustRefuse(t *testing.T, label string, audio []byte, err error) {
+	t.Helper()
+	if len(audio) != 0 {
+		t.Errorf("%s: received %d bytes, want the message refused", label, len(audio))
+	}
+	if err != nil && !errors.Is(err, websocket.ErrReadLimit) {
+		t.Errorf("%s: err = %v, want websocket.ErrReadLimit or nil", label, err)
+	}
+}
+
+const defaultLimit = 10 * 1024 * 1024
+
 // A WebSocketOptions without MaxMessageSize gets the 10 MiB default, not "no
-// limit": an 11 MiB message is refused, as with DefaultWebSocketOptions.
+// limit": a message of exactly 10 MiB arrives, one byte more is refused, as
+// with DefaultWebSocketOptions.
 func TestStreamWebSocket_ZeroMaxMessageSizeUsesTheDefault(t *testing.T) {
-	const size = 11 * 1024 * 1024
-	client := largeMessageServer(t, size)
+	// The MessagePack overhead is the same for every payload of this size.
+	atLimit := defaultLimit - (encodedSize(t, defaultLimit) - defaultLimit)
+	if encodedSize(t, atLimit) != defaultLimit {
+		t.Fatalf("payload %d encodes to %d bytes, want %d", atLimit, encodedSize(t, atLimit), defaultLimit)
+	}
+
+	for _, opts := range []struct {
+		label string
+		opts  func() *WebSocketOptions
+	}{
+		{"MaxMessageSize 0", func() *WebSocketOptions { return &WebSocketOptions{ReadBufferSize: 32 * 1024} }},
+		{"DefaultWebSocketOptions", DefaultWebSocketOptions},
+		{"nil options", func() *WebSocketOptions { return nil }},
+	} {
+		audio, err := collectWith(t, largeMessageServer(t, atLimit), opts.opts())
+		mustReceive(t, opts.label+", message of exactly 10 MiB", audio, err, atLimit)
+
+		audio, err = collectWith(t, largeMessageServer(t, atLimit+1), opts.opts())
+		mustRefuse(t, opts.label+", message one byte over 10 MiB", audio, err)
+	}
 
 	partial := &WebSocketOptions{ReadBufferSize: 32 * 1024}
-	if got := len(collectWith(t, client, partial)); got != 0 {
-		t.Errorf("MaxMessageSize 0: received %d bytes, want the 11 MiB message refused", got)
-	}
-	if got := len(collectWith(t, client, DefaultWebSocketOptions())); got != 0 {
-		t.Errorf("default options: received %d bytes, want the 11 MiB message refused", got)
-	}
+	_, _ = collectWith(t, largeMessageServer(t, 16), partial)
 	if partial.MaxMessageSize != 0 {
 		t.Errorf("caller's options changed: MaxMessageSize = %d", partial.MaxMessageSize)
 	}
 }
 
+// A negative limit is passed on unchanged: gorilla/websocket then sets no limit.
+func TestStreamWebSocket_NegativeMaxMessageSizeHasNoLimit(t *testing.T) {
+	const size = 11 * 1024 * 1024
+	audio, err := collectWith(t, largeMessageServer(t, size), &WebSocketOptions{MaxMessageSize: -1})
+	mustReceive(t, "MaxMessageSize -1, 11 MiB", audio, err, size)
+}
+
 // An explicit limit still applies, and a message within the limit arrives.
 func TestStreamWebSocket_ExplicitMaxMessageSize(t *testing.T) {
 	client := largeMessageServer(t, 2048)
-	if got := len(collectWith(t, client, &WebSocketOptions{MaxMessageSize: 1024})); got != 0 {
-		t.Errorf("limit 1 KiB: received %d bytes, want the 2 KiB message refused", got)
-	}
-	if got := len(collectWith(t, client, &WebSocketOptions{MaxMessageSize: 4096})); got != 2048 {
-		t.Errorf("limit 4 KiB: received %d bytes, want 2048", got)
-	}
+	audio, err := collectWith(t, client, &WebSocketOptions{MaxMessageSize: 1024})
+	mustRefuse(t, "limit 1 KiB, 2 KiB payload", audio, err)
+	audio, err = collectWith(t, client, &WebSocketOptions{MaxMessageSize: 4096})
+	mustReceive(t, "limit 4 KiB, 2 KiB payload", audio, err, 2048)
 }
