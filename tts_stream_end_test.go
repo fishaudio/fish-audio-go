@@ -388,7 +388,11 @@ func TestTTSService_StreamWebSocket_ServerErrorMessage(t *testing.T) {
 				t.Fatalf("StreamWebSocket() error = %v", err)
 			}
 
-			_, err = collectWithin(t, stream)
+			var data []byte
+			data, err = collectWithin(t, stream)
+			if data != nil {
+				t.Errorf("Collect() returned %q with its error, want no audio", data)
+			}
 			var wsErr *WebSocketError
 			if !errors.As(err, &wsErr) {
 				t.Fatalf("expected *WebSocketError, got %T: %v", err, err)
@@ -610,7 +614,11 @@ func TestTTSService_StreamWebSocket_EndsWhileSendingText(t *testing.T) {
 				if !stream.Next() || string(stream.Bytes()) != "audio_chunk" {
 					t.Fatalf("stream %d: Next() did not return the chunk received before the end; Err() = %v", i, stream.Err())
 				}
-				_, err = collectWithin(t, stream)
+				var data []byte
+				data, err = collectWithin(t, stream)
+				if data != nil {
+					t.Errorf("Collect() returned %q with its error, want no audio", data)
+				}
 				if err == nil {
 					t.Fatalf("stream %d: Collect() error = nil, want an error", i)
 				}
@@ -1173,6 +1181,22 @@ func TestTTSService_StreamWebSocket_ErrorFieldNotAString(t *testing.T) {
 		}
 	})
 
+	t.Run("binary text on an error message", func(t *testing.T) {
+		client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+			send(conn, map[string]any{"event": "error", "error": []byte("binary detail")})
+		})
+
+		stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
+		if err != nil {
+			t.Fatalf("StreamWebSocket() error = %v", err)
+		}
+		_, err = collectWithin(t, stream)
+		var wsErr *WebSocketError
+		if !errors.As(err, &wsErr) || wsErr.Message != "binary detail" {
+			t.Errorf("Collect() error = %v, want *WebSocketError %q", err, "binary detail")
+		}
+	})
+
 	t.Run("on an error message", func(t *testing.T) {
 		client, _ := wsEndServer(t, func(conn *websocket.Conn) {
 			send(conn, map[string]any{"event": "error", "error": map[int]string{404: "missing"}})
@@ -1286,7 +1310,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	}()
 	<-netConn.entered
 	close(finish)
-	requireNoStreamGoroutines(t, wsEndTimeout) // the reader has seen the finish
+	time.Sleep(50 * time.Millisecond) // the reader has seen the finish
 
 	secondDone := make(chan bool, 1)
 	go func() {
@@ -1309,4 +1333,205 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 		t.Fatal("the second Close() did not return")
 	}
 	<-firstDone
+}
+
+func TestTTSService_StreamWebSocket_CloseDuringCollectKeepsError(t *testing.T) {
+	// The stream has ended with the server's error. The caller then reads it
+	// in one goroutine and calls Close in another. Collect must not report
+	// success: the error came before Close.
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("audio_chunk")})
+		data, _ := msgpack.Marshal(map[string]string{"event": "error", "error": "Reference not found"})
+		_ = conn.WriteMessage(websocket.BinaryMessage, data)
+	})
+
+	for i := 0; i < raceRuns; i++ {
+		stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
+		if err != nil {
+			t.Fatalf("StreamWebSocket() error = %v", err)
+		}
+		waitForEnd(t, stream)
+
+		collected := make(chan error, 1)
+		go func() {
+			_, err := stream.Collect()
+			collected <- err
+		}()
+		_ = stream.Close()
+
+		select {
+		case err := <-collected:
+			var wsErr *WebSocketError
+			if !errors.As(err, &wsErr) || wsErr.Message != "Reference not found" {
+				t.Fatalf("stream %d: Collect() error = %v, want *WebSocketError %q", i, err, "Reference not found")
+			}
+		case <-time.After(wsEndTimeout):
+			t.Fatalf("stream %d: Collect() did not return", i)
+		}
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
+func TestTTSService_StreamWebSocket_CollectAgreesWithErrDuringClose(t *testing.T) {
+	// Close races with the server's error. Whichever is first is the result,
+	// and a Collect running at the same time reports that same result.
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "finish", Reason: "error"})
+	})
+
+	for i := 0; i < raceRuns; i++ {
+		stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
+		if err != nil {
+			t.Fatalf("StreamWebSocket() error = %v", err)
+		}
+		collected := make(chan error, 1)
+		go func() {
+			_, err := stream.Collect()
+			collected <- err
+		}()
+		time.Sleep(time.Duration(i%50) * 20 * time.Microsecond)
+		_ = stream.Close()
+
+		select {
+		case err := <-collected:
+			if err != stream.Err() {
+				t.Fatalf("stream %d: Collect() error = %v, but Err() = %v", i, err, stream.Err())
+			}
+		case <-time.After(wsEndTimeout):
+			t.Fatalf("stream %d: Collect() did not return", i)
+		}
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
+// failingWritePausedCloseConn fails writes once told to, and its first Close
+// waits until release is closed.
+type failingWritePausedCloseConn struct {
+	failingWriteConn
+	entered chan struct{}
+	release chan struct{}
+	closed  atomic.Bool
+}
+
+func (c *failingWritePausedCloseConn) Close() error {
+	select {
+	case c.entered <- struct{}{}:
+		<-c.release
+	default:
+	}
+	err := c.Conn.Close()
+	c.closed.Store(true)
+	return err
+}
+
+func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
+	// A send fails and the writer commits that error; it is still closing the
+	// connection when the server's finish reaches the reader. The caller must
+	// not see the end of the audio before the connection is closed.
+	sendFailed := make(chan struct{})
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		<-sendFailed
+		_ = wsSend(conn, wsResponse{Event: "finish", Reason: "stop"})
+	})
+
+	var netConn *failingWritePausedCloseConn
+	dialer := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			netConn = &failingWritePausedCloseConn{
+				failingWriteConn: failingWriteConn{Conn: c, failed: make(chan struct{})},
+				entered:          make(chan struct{}),
+				release:          make(chan struct{}),
+			}
+			return netConn, nil
+		},
+	}
+	conn, _, err := dialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
+	if err != nil {
+		t.Fatalf("dial error = %v", err)
+	}
+	start, _ := msgpack.Marshal(startEvent{Event: "start", Request: &ttsRequest{}})
+	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
+		t.Fatalf("start event error = %v", err)
+	}
+	netConn.fail.Store(true)
+	stream := startWebSocketStream(conn, oneText("hello"))
+	t.Cleanup(func() {
+		select {
+		case <-netConn.release:
+		default:
+			close(netConn.release)
+		}
+	})
+
+	<-netConn.entered // the writer has committed and is closing the connection
+	close(sendFailed)
+
+	collected := make(chan error, 1)
+	go func() {
+		_, err := stream.Collect()
+		collected <- err
+	}()
+	select {
+	case err := <-collected:
+		t.Fatalf("Collect() returned %v while the connection was still open", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(netConn.release)
+	select {
+	case err := <-collected:
+		if !netConn.closed.Load() {
+			t.Error("Collect() returned before the connection was closed")
+		}
+		if err == nil || !strings.Contains(err.Error(), "failed to send text") {
+			t.Errorf("Collect() error = %v, want the send error", err)
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("Collect() did not return")
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
+func TestWebSocketStream_EndedOnlyAfterCommit(t *testing.T) {
+	// Err reports the result once the stream is marked ended. If it could be
+	// marked ended before the result is committed, Err could return nil and
+	// later an error. Watch for that state while Close runs.
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {})
+
+	seen := 0
+	for i := 0; i < raceRuns; i++ {
+		stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+		if err != nil {
+			t.Fatalf("StreamWebSocket() error = %v", err)
+		}
+
+		var stop atomic.Bool
+		watched := make(chan bool, 1)
+		go func() {
+			bad := false
+			for !stop.Load() {
+				if stream.ended.Load() {
+					select {
+					case <-stream.result.done:
+					default:
+						bad = true
+					}
+				}
+			}
+			watched <- bad
+		}()
+		_ = stream.Close()
+		stop.Store(true)
+		if <-watched {
+			seen++
+		}
+	}
+	if seen > 0 {
+		t.Errorf("the stream was marked ended before its result was committed in %d of %d streams", seen, raceRuns)
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
 }
