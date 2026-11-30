@@ -87,6 +87,7 @@ type Client struct {
 	apiKey     string
 	baseURL    string
 	timeout    time.Duration
+	timeoutSet bool
 	httpClient *http.Client
 
 	// Services
@@ -103,9 +104,6 @@ func NewClient(opts ...ClientOption) *Client {
 	c := &Client{
 		baseURL: DefaultBaseURL,
 		timeout: DefaultTimeout,
-		httpClient: &http.Client{
-			Timeout: DefaultTimeout,
-		},
 	}
 
 	for _, opt := range opts {
@@ -117,8 +115,18 @@ func NewClient(opts ...ClientOption) *Client {
 		c.apiKey = os.Getenv("FISH_API_KEY")
 	}
 
-	// Update HTTP client timeout if changed
-	c.httpClient.Timeout = c.timeout
+	switch {
+	case c.httpClient == nil:
+		c.httpClient = &http.Client{Timeout: c.timeout}
+	case c.timeoutSet:
+		// Apply WithTimeout to a copy so the caller's client is left unchanged.
+		hc := *c.httpClient
+		hc.Timeout = c.timeout
+		c.httpClient = &hc
+	default:
+		// A client from WithHTTPClient keeps its own Timeout.
+		c.timeout = c.httpClient.Timeout
+	}
 
 	// Initialize services
 	c.TTS = &TTSService{client: c}
