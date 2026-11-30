@@ -787,9 +787,10 @@ func TestTTSService_Stream_DefaultModel(t *testing.T) {
 		params *StreamParams
 		want   string
 	}{
-		{"default", &StreamParams{Text: "Hello"}, "s2.1-pro"},
+		{"default", &StreamParams{Text: "Hello"}, "s3-pro"},
 		{"params model", &StreamParams{Text: "Hello", Model: ModelDrama3}, "drama-3"},
 		{"s3-pro model", &StreamParams{Text: "Hello", Model: ModelS3Pro}, "s3-pro"},
+		{"previous default kept explicitly", &StreamParams{Text: "Hello", Model: ModelS21Pro}, "s2.1-pro"},
 		{"config model", &StreamParams{Text: "Hello", Config: &TTSConfig{Model: ModelS21ProFree}}, "s2.1-pro-free"},
 		{"params over config", &StreamParams{Text: "Hello", Model: ModelS2Pro, Config: &TTSConfig{Model: ModelDrama3}}, "s2-pro"},
 	}
@@ -851,8 +852,8 @@ func TestTTSService_StreamWebSocket_DefaultModel(t *testing.T) {
 
 	select {
 	case got := <-modelCh:
-		if got != "s2.1-pro" {
-			t.Errorf("model header = %q, want %q", got, "s2.1-pro")
+		if got != "s3-pro" {
+			t.Errorf("model header = %q, want %q", got, "s3-pro")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timeout waiting for WebSocket upgrade request")

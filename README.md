@@ -90,18 +90,18 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 **Choosing a model:**
 
 ```go
-// Defaults to fishaudio.ModelS21Pro ("s2.1-pro") when Model is not set
+// Defaults to fishaudio.ModelS3Pro ("s3-pro") when Model is not set
 audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 	Text:  "Hello with Drama 3!",
 	Model: fishaudio.ModelDrama3,
 })
 ```
 
-Available models: `ModelS21Pro` (default), `ModelS21ProFree`, `ModelDrama3`, `ModelS3Pro`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31).
+Available models: `ModelS3Pro` (default), `ModelS21Pro`, `ModelS21ProFree`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31).
 
 The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
-`ModelS3Pro` is not in v1.2.0 or earlier. In those releases, pass `Model: "s3-pro"`.
+`ModelS3Pro` and the `s3-pro` default are not in v1.2.x or earlier; v1.2.x defaults to `s2.1-pro`. In those releases, pass `Model: "s3-pro"`. To keep `s2.1-pro` in later releases, set `Model: fishaudio.ModelS21Pro`.
 
 **Reusable configuration:**
 
