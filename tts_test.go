@@ -557,7 +557,7 @@ func TestTTSService_StreamWebSocket_BasicFlow(t *testing.T) {
 
 		conn, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
-			t.Fatalf("Upgrade error: %v", err)
+			t.Errorf("Upgrade error: %v", err)
 			return
 		}
 		defer func() { _ = conn.Close() }()
@@ -565,20 +565,21 @@ func TestTTSService_StreamWebSocket_BasicFlow(t *testing.T) {
 		// Read start event
 		_, data, err := conn.ReadMessage()
 		if err != nil {
-			t.Fatalf("ReadMessage error: %v", err)
+			t.Errorf("ReadMessage error: %v", err)
 			return
 		}
 
 		var start startEvent
 		if err := msgpack.Unmarshal(data, &start); err != nil {
-			t.Fatalf("unmarshal start: %v", err)
+			t.Errorf("unmarshal start: %v", err)
 			return
 		}
 		if start.Event != "start" {
 			t.Errorf("start event = %q, want %q", start.Event, "start")
 		}
 		if start.Request == nil {
-			t.Fatal("start request is nil")
+			t.Error("start request is nil")
+			return
 		}
 
 		// Read text events until stop event
