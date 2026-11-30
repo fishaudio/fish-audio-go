@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -90,9 +91,31 @@ func TestStreamWebSocket_RefusedHandshake(t *testing.T) {
 	if got := authErr.Header.Get("x-fish-trace-id"); got != "trace-123" {
 		t.Errorf("trace id = %q, want %q", got, "trace-123")
 	}
-	// Callers that matched the dial error before still do.
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr != authErr.APIError {
+		t.Errorf("errors.As(*APIError) = %v, want the typed error's APIError", apiErr)
+	}
+	// The error reads and unwraps as it did before the response was kept.
 	if !errors.Is(err, websocket.ErrBadHandshake) {
 		t.Errorf("errors.Is(websocket.ErrBadHandshake) = false for %v", err)
+	}
+	if got := errors.Unwrap(err); got != websocket.ErrBadHandshake {
+		t.Errorf("errors.Unwrap = %v, want websocket.ErrBadHandshake", got)
+	}
+	if got, want := err.Error(), "websocket dial failed: websocket: bad handshake"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+// Header is not part of an APIError's JSON form.
+func TestAPIError_JSONWithoutHeader(t *testing.T) {
+	apiErr := APIError{StatusCode: 401, Message: "Unauthorized", Body: "{}", Header: http.Header{"X-Fish-Trace-Id": {"trace-123"}}}
+	encoded, err := json.Marshal(apiErr)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if want := `{"StatusCode":401,"Message":"Unauthorized","Body":"{}"}`; string(encoded) != want {
+		t.Errorf("JSON = %s, want %s", encoded, want)
 	}
 }
 

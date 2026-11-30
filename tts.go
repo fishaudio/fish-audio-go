@@ -294,7 +294,10 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			// The server refused the handshake with an HTTP error response.
 			// gorilla keeps only the first 1024 bytes of its body.
 			body, _ := io.ReadAll(resp.Body)
-			return nil, fmt.Errorf("%w: %w", newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header), err)
+			return nil, &refusedHandshakeError{
+				dial: err,
+				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+			}
 		}
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}

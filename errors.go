@@ -1,6 +1,7 @@
 package fishaudio
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -17,7 +18,7 @@ type APIError struct {
 	Message    string
 	Body       string
 	// Header holds the headers of the error response.
-	Header http.Header
+	Header http.Header `json:"-"`
 }
 
 func (e *APIError) Error() string {
@@ -111,4 +112,24 @@ func newAPIError(statusCode int, message, body string, header http.Header) error
 		}
 		return base
 	}
+}
+
+// refusedHandshakeError is returned when the server answers a WebSocket
+// handshake with an HTTP error. It reads and unwraps like the dial error
+// returned before; errors.As also finds the API error built from the response.
+type refusedHandshakeError struct {
+	dial error
+	api  error
+}
+
+func (e *refusedHandshakeError) Error() string {
+	return "websocket dial failed: " + e.dial.Error()
+}
+
+func (e *refusedHandshakeError) Unwrap() error {
+	return e.dial
+}
+
+func (e *refusedHandshakeError) As(target any) bool {
+	return errors.As(e.api, target)
 }
