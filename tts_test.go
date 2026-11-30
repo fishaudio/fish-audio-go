@@ -908,8 +908,12 @@ func TestTTSService_StreamWebSocket_Header(t *testing.T) {
 		"traceparent": {tp}, // non-canonical key, as a map literal allows
 		"X-Multi":     {"a", "b"},
 	}
+	before := opts.Header.Clone()
 	h := streamWebSocket(t, client, got, opts)
 
+	if !reflect.DeepEqual(opts.Header, before) {
+		t.Errorf("caller's Header changed: %v, want %v", opts.Header, before)
+	}
 	if v := h.Values("Traceparent"); len(v) != 1 || v[0] != tp {
 		t.Errorf("traceparent = %q, want [%q]", v, tp)
 	}
@@ -987,6 +991,9 @@ func TestTTSService_StreamWebSocket_NilAndDefaultOptionsHeaders(t *testing.T) {
 			}
 			if v := h.Values("Model"); len(v) != 1 || v[0] != "s2.1-pro" {
 				t.Errorf("model = %q, want [s2.1-pro]", v)
+			}
+			if v := h.Values("User-Agent"); len(v) != 1 || v[0] != userAgent {
+				t.Errorf("User-Agent = %q, want [%q]", v, userAgent)
 			}
 			for k := range h {
 				switch k {
