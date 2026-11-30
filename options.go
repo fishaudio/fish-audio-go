@@ -67,7 +67,7 @@ type WebSocketOptions struct {
 	PingInterval time.Duration
 
 	// MaxMessageSize is the maximum message size in bytes.
-	// Default: 10 MiB.
+	// Default: 10 MiB, also when it is zero.
 	MaxMessageSize int64
 
 	// ReadBufferSize is the size of the read buffer.
