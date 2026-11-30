@@ -101,6 +101,8 @@ Available models: `ModelS21Pro` (default), `ModelS21ProFree`, `ModelDrama3`, `Mo
 
 The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
+`ModelS3Pro` is not in v1.2.0 or earlier. In those releases, pass `Model: "s3-pro"`.
+
 **Reusable configuration:**
 
 ```go
