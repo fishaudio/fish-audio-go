@@ -456,7 +456,8 @@ func (s *WebSocketAudioStream) Bytes() []byte {
 	return s.buf
 }
 
-// Err returns any error that occurred during iteration.
+// Err returns the error the stream reported, if any. A nil error does not prove
+// that the audio is complete.
 func (s *WebSocketAudioStream) Err() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -464,6 +465,7 @@ func (s *WebSocketAudioStream) Err() error {
 }
 
 // Collect reads all audio chunks and returns them as a single byte slice.
+// A nil error does not prove that the audio is complete.
 func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 	var buf bytes.Buffer
 	for s.Next() {
@@ -475,7 +477,8 @@ func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Read implements io.Reader interface.
+// Read implements io.Reader interface. In this version it can return io.EOF
+// although the stream failed.
 func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
