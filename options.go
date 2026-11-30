@@ -25,7 +25,9 @@ func WithBaseURL(url string) ClientOption {
 // WithHTTPClient sets the HTTP client the SDK uses for HTTP requests; the SDK
 // never modifies it, and nil means the SDK's default client. If the client has
 // no Timeout and WithTimeout is not given, the SDK uses a copy of it with
-// DefaultTimeout.
+// DefaultTimeout. Whenever the SDK uses a copy (also with WithTimeout), it takes
+// it in NewClient, so later changes to the client's fields do not reach the SDK,
+// while the Transport and Jar values the copy holds stay shared.
 func WithHTTPClient(httpClient *http.Client) ClientOption {
 	return func(c *Client) {
 		c.httpClient = httpClient

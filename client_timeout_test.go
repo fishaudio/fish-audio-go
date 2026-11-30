@@ -189,3 +189,68 @@ func TestWithHTTPClient_Nil(t *testing.T) {
 		t.Errorf("handler saw %d requests, want 1", reached.Load())
 	}
 }
+
+// The caller's CheckRedirect still decides about redirects, also on the copy the
+// SDK takes for WithTimeout or for a client without a Timeout.
+func TestWithHTTPClient_CheckRedirectApplies(t *testing.T) {
+	errNoRedirect := errors.New("no redirects")
+	for _, tc := range []struct {
+		name string
+		own  time.Duration
+		opts []ClientOption
+	}{
+		{"client with its own Timeout", time.Minute, nil},
+		{"client without a Timeout", 0, nil},
+		{"WithTimeout", time.Minute, []ClientOption{WithTimeout(time.Hour)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var targetHit atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "/target", http.StatusFound)
+			})
+			mux.HandleFunc("/target", func(w http.ResponseWriter, r *http.Request) {
+				targetHit.Add(1)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+
+			var asked atomic.Int32
+			caller := &http.Client{
+				Timeout: tc.own,
+				CheckRedirect: func(*http.Request, []*http.Request) error {
+					asked.Add(1)
+					return errNoRedirect
+				},
+			}
+			client := NewClient(append([]ClientOption{WithAPIKey("k"), WithBaseURL(server.URL), WithHTTPClient(caller)}, tc.opts...)...)
+			resp, err := client.doRequest(context.Background(), http.MethodGet, "/start", nil, nil)
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+			if !errors.Is(err, errNoRedirect) {
+				t.Errorf("doRequest() error = %v, want the CheckRedirect error", err)
+			}
+			if asked.Load() != 1 || targetHit.Load() != 0 {
+				t.Errorf("CheckRedirect called %d times, redirect target hit %d times; want 1 and 0", asked.Load(), targetHit.Load())
+			}
+		})
+	}
+}
+
+// When the SDK uses a copy, later changes to the caller's client fields do not
+// reach it, while the Transport it holds stays shared.
+func TestWithHTTPClient_CopyIsTakenInNewClient(t *testing.T) {
+	transport := &countingTransport{}
+	caller := &http.Client{Transport: transport}
+	client := NewClient(WithAPIKey("k"), WithHTTPClient(caller))
+
+	caller.Timeout = time.Millisecond
+	caller.Transport = http.DefaultTransport
+	if client.httpClient.Timeout != DefaultTimeout {
+		t.Errorf("SDK copy Timeout = %v after the caller changed theirs, want DefaultTimeout", client.httpClient.Timeout)
+	}
+	if client.httpClient.Transport != transport {
+		t.Error("SDK copy follows a later change of the caller's Transport")
+	}
+}
