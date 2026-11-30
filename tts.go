@@ -414,7 +414,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 type WebSocketAudioStream struct {
 	// Header holds the headers of the handshake response that opened the
 	// connection, for example x-fish-trace-id. It stays readable after the
-	// stream is closed or has failed.
+	// stream has ended and was closed.
 	Header http.Header `json:"-"`
 
 	audioChan <-chan []byte

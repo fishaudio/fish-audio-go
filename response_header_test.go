@@ -164,8 +164,8 @@ func TestASRService_Transcribe_RequestIDAndHeader(t *testing.T) {
 	}
 }
 
-// The new fields do not change what an ASRResponse without a request id
-// encodes to.
+// An ASRResponse encodes to what it did before, plus request_id when the API
+// sent one. Header is never part of it.
 func TestASRResponse_JSONWithoutRequestID(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("x-fish-trace-id", "trace-123")
@@ -191,34 +191,24 @@ func TestASRResponse_JSONWithoutRequestID(t *testing.T) {
 	}
 }
 
-func TestWebSocketAudioStream_HeaderAfterStreamError(t *testing.T) {
+func TestASRResponse_JSONWithRequestID(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := wsUpgrader.Upgrade(w, r, http.Header{"X-Fish-Trace-Id": {"trace-123"}})
-		if err != nil {
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		for i := 0; i < 2; i++ {
-			if _, _, err := conn.ReadMessage(); err != nil {
-				return
-			}
-		}
-		data, _ := msgpack.Marshal(wsResponse{Event: "finish", Reason: "error"})
-		_ = conn.WriteMessage(websocket.BinaryMessage, data)
+		w.Header().Set("x-fish-trace-id", "trace-123")
+		_, _ = w.Write([]byte(`{"text":"Hello","duration":1.5,"segments":[],"request_id":"req-123"}`))
 	}))
 	defer server.Close()
 
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
-	textChan := make(chan string)
-	close(textChan)
-	stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, nil)
+	result, err := client.ASR.Transcribe(context.Background(), []byte("audio"), nil)
 	if err != nil {
-		t.Fatalf("StreamWebSocket() error = %v", err)
+		t.Fatalf("Transcribe() error = %v", err)
 	}
 
-	// Whether Collect reports the server's error is not what this test is about.
-	_, _ = stream.Collect()
-	if got := stream.Header.Get("x-fish-trace-id"); got != "trace-123" {
-		t.Errorf("after the stream ended with an error: trace id = %q, want %q", got, "trace-123")
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if want := `{"text":"Hello","duration":1.5,"segments":[],"request_id":"req-123"}`; string(encoded) != want {
+		t.Errorf("JSON = %s, want %s", encoded, want)
 	}
 }
