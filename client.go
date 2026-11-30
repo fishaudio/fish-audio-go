@@ -118,13 +118,15 @@ func NewClient(opts ...ClientOption) *Client {
 	switch {
 	case c.httpClient == nil:
 		c.httpClient = &http.Client{Timeout: c.timeout}
-	case c.timeoutSet:
-		// Apply WithTimeout to a copy so the caller's client is left unchanged.
+	case c.timeoutSet || c.httpClient.Timeout <= 0:
+		// The caller's client is never modified: a timeout from WithTimeout, or
+		// DefaultTimeout for a client without one, goes on a shallow copy that
+		// shares its Transport, Jar and CheckRedirect.
 		hc := *c.httpClient
 		hc.Timeout = c.timeout
 		c.httpClient = &hc
 	default:
-		// A client from WithHTTPClient keeps its own Timeout.
+		// A client with its own Timeout is used as given.
 		c.timeout = c.httpClient.Timeout
 	}
 

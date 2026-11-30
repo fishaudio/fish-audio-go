@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -73,6 +74,9 @@ func TestWithHTTPClient_KeepsItsTimeout(t *testing.T) {
 	if own.Timeout != shortTimeout {
 		t.Errorf("caller's client Timeout changed to %v", own.Timeout)
 	}
+	if client.httpClient != own {
+		t.Error("a client with its own Timeout is not used as given")
+	}
 	if err := get(t, client); !isTimeout(err) {
 		t.Fatalf("doRequest() error = %v, want a client timeout", err)
 	}
@@ -81,14 +85,43 @@ func TestWithHTTPClient_KeepsItsTimeout(t *testing.T) {
 	}
 }
 
-// A client with no Timeout keeps none, as in net/http. Before, the SDK set 240s.
-func TestWithHTTPClient_ZeroTimeoutStaysZero(t *testing.T) {
-	own := &http.Client{}
-	client := NewClient(WithAPIKey("k"), WithHTTPClient(own))
-	if own.Timeout != 0 || client.httpClient.Timeout != 0 {
-		t.Errorf("Timeout = %v (caller), %v (SDK); want 0 and 0", own.Timeout, client.httpClient.Timeout)
+// A client without a Timeout keeps the SDK's 240s protection: the SDK uses a
+// copy with DefaultTimeout that shares the caller's Transport, Jar and
+// CheckRedirect, and the caller's client is not modified.
+func TestWithHTTPClient_NoTimeoutGetsDefaultOnACopy(t *testing.T) {
+	for _, own := range []time.Duration{0, -time.Second} {
+		server, reached := timeoutServer(t, 0)
+		transport := &countingTransport{}
+		jar := &nopJar{}
+		redirect := func(*http.Request, []*http.Request) error { return nil }
+		caller := &http.Client{Transport: transport, Jar: jar, CheckRedirect: redirect, Timeout: own}
+		client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL), WithHTTPClient(caller))
+
+		if caller.Timeout != own {
+			t.Errorf("caller's client Timeout changed to %v", caller.Timeout)
+		}
+		if client.httpClient == caller {
+			t.Fatal("the SDK uses the caller's client itself; want a copy")
+		}
+		if client.httpClient.Timeout != DefaultTimeout {
+			t.Errorf("copy Timeout = %v, want DefaultTimeout", client.httpClient.Timeout)
+		}
+		if client.httpClient.Transport != caller.Transport || client.httpClient.Jar != caller.Jar || client.httpClient.CheckRedirect == nil {
+			t.Error("copy does not share the caller's Transport, Jar and CheckRedirect")
+		}
+		if err := get(t, client); err != nil {
+			t.Fatalf("doRequest() error = %v", err)
+		}
+		if reached.Load() != 1 || transport.n.Load() != 1 {
+			t.Errorf("handler saw %d requests, transport %d; want 1 and 1", reached.Load(), transport.n.Load())
+		}
 	}
 }
+
+type nopJar struct{}
+
+func (*nopJar) SetCookies(*url.URL, []*http.Cookie) {}
+func (*nopJar) Cookies(*url.URL) []*http.Cookie     { return nil }
 
 // WithTimeout applies in either order, through the caller's transport, without
 // modifying the caller's client.
@@ -103,6 +136,8 @@ func TestWithHTTPClient_WithTimeout(t *testing.T) {
 		{"shorter timeout applies", time.Hour, shortTimeout, slowAnswer, true},
 		{"DefaultTimeout replaces a short one", shortTimeout, DefaultTimeout, quickAnswer, false},
 		{"zero turns the timeout off", shortTimeout, 0, quickAnswer, false},
+		{"zero on a client without a timeout", 0, 0, quickAnswer, false},
+		{"shorter timeout on a client without one", 0, shortTimeout, slowAnswer, true},
 	} {
 		for _, timeoutFirst := range []bool{false, true} {
 			name := tc.name + "/WithHTTPClient first"

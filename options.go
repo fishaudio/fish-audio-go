@@ -22,14 +22,10 @@ func WithBaseURL(url string) ClientOption {
 	}
 }
 
-// WithHTTPClient sets the HTTP client the SDK uses for HTTP requests.
-//
-// The client is used as given, including its Timeout. A client with Timeout 0
-// has no time limit, as in net/http; the SDK does not apply DefaultTimeout to it.
-// If WithTimeout is also given, in either order, the SDK uses a copy of the
-// client with that timeout: httpClient itself is not modified, and the copy
-// shares its Transport and Jar. A nil httpClient means the SDK's default client.
-// WebSocket connections do not use this client.
+// WithHTTPClient sets the HTTP client the SDK uses for HTTP requests; the SDK
+// never modifies it, and nil means the SDK's default client. If the client has
+// no Timeout and WithTimeout is not given, the SDK uses a copy of it with
+// DefaultTimeout.
 func WithHTTPClient(httpClient *http.Client) ClientOption {
 	return func(c *Client) {
 		c.httpClient = httpClient
@@ -37,9 +33,8 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 }
 
 // WithTimeout sets the time limit for each HTTP request, including reading the
-// response body. Zero means no limit. Without WithTimeout, the SDK's default
-// client uses DefaultTimeout and a client from WithHTTPClient keeps its own
-// Timeout.
+// response body, and wins over the Timeout of a client from WithHTTPClient in
+// either order. WithTimeout(0) means no limit.
 func WithTimeout(timeout time.Duration) ClientOption {
 	return func(c *Client) {
 		c.timeout = timeout
