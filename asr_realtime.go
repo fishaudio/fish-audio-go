@@ -38,6 +38,9 @@ var (
 	asrFatalGrace = 10 * time.Second
 	// asrCloseFrameTimeout bounds the write of the close frame.
 	asrCloseFrameTimeout = 250 * time.Millisecond
+	// asrPongTimeout bounds the write of a pong, as gorilla's default ping
+	// handler does.
+	asrPongTimeout = time.Second
 	// asrCtxSettle is how long a failed dial waits for a ctx whose deadline
 	// has passed to be done. A context's timer fires within moments of its
 	// deadline; this only bounds a ctx that never does.
@@ -52,10 +55,20 @@ var (
 // the server commits the open turn, sends ASRSessionDoneEvent, and the stream
 // ends. StreamWebSocket returns once the server has started the session, so a
 // refused connection (*AuthenticationError, *RateLimitError, ...) or an
-// invalid configuration (*ASRRealtimeError) is returned here.
+// invalid configuration (*ASRRealtimeError) is returned here. No audio is
+// read before it returns, so the producer can be started after it.
+//
+// A chunk sent on audio belongs to the SDK from then on: it is encoded after
+// the send has returned. Send a new slice each time; do not read into one
+// buffer and send it again.
+//
+// The session can end before the audio does: on a server error, a lost
+// connection, ctx or Close. The SDK then stops reading audio, so a producer
+// must also select on Done, or it blocks on its next send.
 //
 // Read the returned stream with Next, Event and Err:
 //
+//	audio := make(chan []byte)
 //	stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
 //	    Results: &fishaudio.ASRResults{Drafts: fishaudio.Bool(true), Diarize: fishaudio.Bool(false)},
 //	}, nil)
@@ -63,6 +76,16 @@ var (
 //	    return err
 //	}
 //	defer stream.Close()
+//	go func() {
+//	    defer close(audio)
+//	    for chunk := range microphone { // a new slice for each chunk
+//	        select {
+//	        case audio <- chunk:
+//	        case <-stream.Done(): // the session ended early
+//	            return
+//	        }
+//	    }
+//	}()
 //	for stream.Next() {
 //	    switch e := stream.Event().(type) {
 //	    case *fishaudio.ASRDraftEvent:
@@ -195,6 +218,11 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		return nil, stream.Err()
 	}
 
+	// Answer pings as gorilla does by default, but do not let a failed pong
+	// end the read: that would drop what the server still sends after a
+	// fatal error. A failed pong is a failed write like any other.
+	conn.SetPingHandler(stream.pong)
+
 	stream.wg.Add(1)
 	go stream.readLoop()
 
@@ -260,6 +288,12 @@ type ASRRealtimeStream struct {
 	// the session: the session's result is known and readLoop will report
 	// it.
 	fatal atomic.Bool
+	// restarting is set by readLoop when the server has sent
+	// server_restarting: it commits the open turn and then closes with
+	// 1012, so a failed write must not cut that short.
+	restarting atomic.Bool
+	// pongFailedOnce makes sure a failed automatic pong is handled once.
+	pongFailedOnce sync.Once
 
 	mu sync.Mutex
 	// stopWatchingCtx releases the watch on ctx once the session has ended.
@@ -339,6 +373,22 @@ func (s *ASRRealtimeStream) Err() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.err
+}
+
+// Done returns a channel that is closed when the session has ended, for any
+// reason: session_done, a server error, a lost connection, ctx or Close.
+// From then on the SDK reads no more audio, so a goroutine that sends audio
+// should select on Done next to each send:
+//
+//	select {
+//	case audio <- chunk:
+//	case <-stream.Done():
+//	    return
+//	}
+//
+// Events received before the end may still be waiting for Next.
+func (s *ASRRealtimeStream) Done() <-chan struct{} {
+	return s.done
 }
 
 // Close ends the session now and closes the connection, without waiting for
@@ -529,9 +579,13 @@ func (s *ASRRealtimeStream) readLoop() {
 	defer s.wg.Done()
 	defer close(s.events)
 
+	// lastError is the error that explains how the session ends: one the
+	// server could not recover from, or server_restarting, which is followed
+	// by close 1012. Other recoverable errors are delivered as events only:
+	// the session survived them, so they do not explain a later close.
 	var (
-		lastError *ASRErrorEvent // the error message a close may belong to
-		fatal     bool           // lastError ends the session
+		lastError *ASRErrorEvent
+		fatal     bool // lastError ends the session
 	)
 	for {
 		messageType, data, err := s.conn.ReadMessage()
@@ -567,15 +621,19 @@ func (s *ASRRealtimeStream) readLoop() {
 
 		switch e := event.(type) {
 		case *ASRErrorEvent:
-			lastError = e
 			if !e.Recoverable {
 				// The session is over. Wait for the close frame, to report
 				// its code along with the error, and for whatever the
 				// server still commits before it.
+				lastError = e
 				fatal = true
 				s.fatal.Store(true)
 				_ = s.conn.SetReadDeadline(time.Now().Add(asrFatalGrace))
 				continue
+			}
+			if e.ErrorType == "server_restarting" {
+				lastError = e
+				s.restarting.Store(true)
 			}
 		case *ASRSessionDoneEvent:
 			// Close before handing out the last event, so that a caller who
@@ -593,12 +651,6 @@ func (s *ASRRealtimeStream) readLoop() {
 			case <-s.started:
 			default:
 				close(s.started)
-			}
-		default:
-			// server_restarting is recoverable but is followed by close 1012,
-			// after the open turn is committed.
-			if lastError != nil && lastError.ErrorType != "server_restarting" {
-				lastError = nil
 			}
 		}
 
@@ -792,6 +844,24 @@ func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Dura
 	}
 }
 
+// pong answers a ping from the server. It runs inside readLoop's
+// ReadMessage. A pong that cannot be written is handled like any failed
+// write, by sendFailed, without ending the read at once.
+func (s *ASRRealtimeStream) pong(appData string) error {
+	err := s.conn.WriteControl(websocket.PongMessage, []byte(appData), time.Now().Add(asrPongTimeout))
+	if err == nil || errors.Is(err, websocket.ErrCloseSent) {
+		return nil
+	}
+	s.pongFailedOnce.Do(func() {
+		s.wg.Add(1) // readLoop still counts, so Wait cannot have returned
+		go func() {
+			defer s.wg.Done()
+			s.sendFailed(&WebSocketError{Message: "failed to send pong: " + err.Error(), Err: err})
+		}()
+	})
+	return nil
+}
+
 // sendFailed ends the session after a failed write, of audio, a control
 // message or a ping. A write usually fails because the server closed the
 // connection, and readLoop then knows why: give it a moment to report that
@@ -810,6 +880,14 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 	case <-timer.C:
 	}
 	if s.fatal.Load() {
+		<-s.done
+		return
+	}
+	if s.restarting.Load() {
+		// The server is committing the open turn before it closes with
+		// 1012. Give it as long as after a fatal error; readLoop then
+		// reports server_restarting with the close code.
+		_ = s.conn.SetReadDeadline(time.Now().Add(asrFatalGrace))
 		<-s.done
 		return
 	}

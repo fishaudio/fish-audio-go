@@ -68,8 +68,9 @@ func (e *WebSocketError) Unwrap() error { return e.Err }
 func (e *WebSocketError) IsFishAudioError() {}
 
 // ASRRealtimeError is returned when the server ends a realtime speech-to-text
-// session abnormally: with an error it could not recover from, or by closing
-// the WebSocket with a code other than 1000.
+// session abnormally: with an error it could not recover from, after
+// server_restarting, or by closing the WebSocket before session_done, with any
+// close code, 1000 included.
 type ASRRealtimeError struct {
 	// Message is a short English description, for humans.
 	Message string

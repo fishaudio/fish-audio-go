@@ -173,13 +173,6 @@ Stream live audio and get the transcript turn by turn with `transcribe-stream-1`
 ```go
 audio := make(chan []byte)
 
-go func() {
-	defer close(audio) // no more audio: the server commits the last turn and ends the session
-	for chunk := range microphone() { // 16-bit mono PCM, 16 kHz, 40 ms per chunk
-		audio <- chunk
-	}
-}()
-
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
 	SampleRate: 16000,
 	Results: &fishaudio.ASRResults{
@@ -191,6 +184,17 @@ if err != nil {
 	log.Fatal(err)
 }
 defer stream.Close()
+
+go func() {
+	defer close(audio) // no more audio: the server commits the last turn and ends the session
+	for chunk := range microphone() { // 16-bit mono PCM, 16 kHz, 40 ms per chunk, a new slice each time
+		select {
+		case audio <- chunk:
+		case <-stream.Done(): // the session ended early (an error, ctx, Close): stop sending
+			return
+		}
+	}
+}()
 
 for stream.Next() {
 	switch e := stream.Event().(type) {
@@ -204,6 +208,8 @@ if err := stream.Err(); err != nil {
 	log.Fatal(err)
 }
 ```
+
+**Sending audio.** The SDK reads no audio before `StreamWebSocket` returns, so start the producer after it, as above. Each chunk belongs to the SDK once it is sent: send a new slice every time, not one buffer you read into again (`buf := make([]byte, n)` inside the loop, or copy). The session can end before your audio does; `stream.Done()` is closed then, and a producer that does not select on it blocks on its next send.
 
 **Speaker tags.** By default every transcript starts with a speaker tag, such as `<|speaker:0|> Hello.` Set `Results.Diarize` to `fishaudio.Bool(false)`, as above, for plain text. Optional booleans are pointers so that "not set" (the server default) differs from `false`; `fishaudio.Bool` makes one.
 
