@@ -28,9 +28,10 @@ import (
 const wsEndTimeout = 2 * time.Second
 
 // raceRuns is how often a test repeats an ending whose outcome depends on
-// which goroutine is faster. Every run opens a TCP connection, so a command
-// that repeats the whole suite (-count=10) can use up the local ports: set
-// FISH_TEST_RACE_RUNS to a smaller number for it.
+// which goroutine is faster. Every run opens a TCP connection; wsEndServer
+// resets it once the client has closed it (releaseClientPort), so repeating
+// the suite does not use up local ports. FISH_TEST_RACE_RUNS sets another
+// count.
 var raceRuns = func() int {
 	if n, err := strconv.Atoi(os.Getenv("FISH_TEST_RACE_RUNS")); err == nil && n > 0 {
 		return n
@@ -101,12 +102,32 @@ func wsEndServer(t *testing.T, serve func(conn *websocket.Conn)) (client *Client
 		for {
 			if _, _, err := conn.ReadMessage(); err != nil {
 				report(err)
+				releaseClientPort(conn, err)
 				return
 			}
 		}
 	}))
 	t.Cleanup(server.Close)
 	return NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)), gone
+}
+
+// releaseClientPort makes the server's coming Close reset the connection
+// when the client has already closed TCP. The SDK closes the connection
+// first, so without this each such stream leaves the client's local port in
+// TIME_WAIT for 2*MSL (30 s on macOS); the race tests open about 10,000
+// streams per run, and -count=4 ran out of local ports.
+//
+// gorilla reports the end of the TCP stream, with no close frame, as close
+// code 1006. Only then is the connection reset: the client has closed, so it
+// loses nothing. Any other error (a close frame, a connection the test's
+// serve function closed itself) is left to the normal close.
+func releaseClientPort(conn *websocket.Conn, readErr error) {
+	if !websocket.IsCloseError(readErr, websocket.CloseAbnormalClosure) {
+		return
+	}
+	if tcp, ok := conn.NetConn().(*net.TCPConn); ok {
+		_ = tcp.SetLinger(0)
+	}
 }
 
 func wsSend(conn *websocket.Conn, resp wsResponse) error {
