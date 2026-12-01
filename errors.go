@@ -51,19 +51,19 @@ type ServerError struct {
 	*APIError
 }
 
-// WebSocketError is raised when WebSocket connection or streaming fails.
+// WebSocketError is the error of a TTS WebSocket stream that the server ended
+// with an error. For a server "error" message, Message is the message's text,
+// or a text of the SDK's own when it has none; for a "finish" message with the
+// reason "error" it is always the SDK's own text. A stream can also fail with
+// the error of the connection or of a send, which are not WebSocketErrors, so
+// check for any non-nil error.
 type WebSocketError struct {
 	Message string
-	// Err is the underlying error, if any.
-	Err error
 }
 
 func (e *WebSocketError) Error() string {
 	return e.Message
 }
-
-// Unwrap returns the underlying error, if any.
-func (e *WebSocketError) Unwrap() error { return e.Err }
 
 func (e *WebSocketError) IsFishAudioError() {}
 

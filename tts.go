@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
+	"sync/atomic"
 
 	"github.com/gorilla/websocket"
 	"github.com/vmihailenco/msgpack/v5"
@@ -44,6 +44,9 @@ type TTSConfig struct {
 	OpusBitrate int `json:"opus_bitrate,omitempty"`
 	// Normalize indicates whether to normalize/clean the input text. Default: true.
 	Normalize *bool `json:"normalize,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". See ConvertParams.Language.
+	Language string `json:"language,omitempty"`
 	// ChunkLength is the characters per generation chunk. Range: 100-300. Default: 200.
 	ChunkLength int `json:"chunk_length,omitempty"`
 	// Latency is the generation mode. Options: "normal", "balanced". Default: "balanced".
@@ -74,6 +77,14 @@ type ConvertParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -94,6 +105,14 @@ type StreamParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -111,6 +130,7 @@ type ttsRequest struct {
 	References  []ReferenceAudio `json:"references,omitempty" msgpack:"references,omitempty"`
 	ReferenceID string           `json:"reference_id,omitempty" msgpack:"reference_id,omitempty"`
 	Normalize   *bool            `json:"normalize,omitempty" msgpack:"normalize,omitempty"`
+	Language    string           `json:"language,omitempty" msgpack:"language,omitempty"`
 	Latency     LatencyMode      `json:"latency,omitempty" msgpack:"latency,omitempty"`
 	Prosody     *Prosody         `json:"prosody,omitempty" msgpack:"prosody,omitempty"`
 	TopP        float64          `json:"top_p,omitempty" msgpack:"top_p,omitempty"`
@@ -131,6 +151,7 @@ func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 		Speed:       params.Speed,
 		Config:      params.Config,
 	})
@@ -180,6 +201,7 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 	}
 
 	// Apply speed as prosody
@@ -204,6 +226,9 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		}
 		if cfg.Normalize != nil {
 			req.Normalize = cfg.Normalize
+		}
+		if cfg.Language != "" && req.Language == "" {
+			req.Language = cfg.Language
 		}
 		if cfg.ChunkLength != 0 {
 			req.ChunkLength = cfg.ChunkLength
@@ -255,98 +280,138 @@ type wsResponse struct {
 	Event  string `msgpack:"event"`
 	Audio  []byte `msgpack:"audio,omitempty"`
 	Reason string `msgpack:"reason,omitempty"`
-	Error  string `msgpack:"error,omitempty"`
 }
 
-// wsSession owns the connection of one WebSocket stream and the two goroutines
-// that use it: one sends text, one reads audio.
-type wsSession struct {
-	conn *websocket.Conn
-
-	// stop is closed when the stream is over, for any reason. Both goroutines
-	// watch it. stopErr says why the stream ended; nil is a clean end. It is
-	// written before stop is closed.
-	stop     chan struct{}
-	stopOnce sync.Once
-	stopErr  error
-
-	// abandoned is closed when the stream was ended by something other than
-	// the server's messages: Close, a cancelled context, a failed write.
-	// Audio that is still buffered is then not worth waiting for.
-	abandoned chan struct{}
-
-	connOnce sync.Once
-	wg       sync.WaitGroup
+// wsErrorText returns the text of a server "error" message, or "" if the
+// message has none or its error field is neither a string nor binary.
+func wsErrorText(data []byte) string {
+	var msg struct {
+		Error string `msgpack:"error"`
+	}
+	if err := msgpack.Unmarshal(data, &msg); err != nil {
+		return ""
+	}
+	return msg.Error
 }
 
-// shutdown ends the stream. The first call wins: its cause is the stream's
-// error. Safe to call from any goroutine, any number of times.
-func (w *wsSession) shutdown(cause error, abandon bool) {
-	w.stopOnce.Do(func() {
-		w.stopErr = cause
-		if abandon {
-			close(w.abandoned)
-		}
-		close(w.stop)
-		w.closeConn()
-	})
+// wsResult is how a stream ended. It is committed once: the first commit is
+// the stream's result and later ones change nothing.
+type wsResult struct {
+	mu        sync.Mutex
+	committed bool
+	err       error
+	// done is closed by the commit.
+	done chan struct{}
 }
 
-// closeConn tells the server the client is leaving and closes the connection.
-// Closing the connection also unblocks a goroutine that is reading or writing.
-func (w *wsSession) closeConn() {
-	w.connOnce.Do(func() {
-		msg := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
-		_ = w.conn.WriteControl(websocket.CloseMessage, msg, time.Now().Add(time.Second))
-		_ = w.conn.Close()
-	})
+func newWSResult() *wsResult {
+	return &wsResult{done: make(chan struct{})}
 }
 
-// send writes one event. A failed write ends the stream with that error.
-func (w *wsSession) send(event any, what string) bool {
-	data, err := msgpack.Marshal(event)
-	if err != nil {
-		w.shutdown(fmt.Errorf("failed to marshal %s: %w", what, err), true)
+// commit records err as the result and reports whether this call was the
+// first.
+func (r *wsResult) commit(err error) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.committed {
 		return false
 	}
-	if err := w.conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
-		w.shutdown(fmt.Errorf("failed to send %s: %w", what, err), true)
-		return false
-	}
+	r.committed = true
+	r.err = err
+	close(r.done)
 	return true
 }
 
-// sendText forwards text chunks until textChan is closed or the stream is over.
+// get returns the committed result; nil while there is none.
+func (r *wsResult) get() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
+
+// wsSession runs one stream on one connection with two goroutines: one sends
+// text, one reads audio.
+//
+// Whoever sees the stream end first calls finish: the reader with what the
+// server sent or with the read error, the writer with a send error, Close
+// with nil.
+type wsSession struct {
+	conn   *websocket.Conn
+	result *wsResult
+
+	// released is closed when the connection has been closed. That is a
+	// moment after the result is committed.
+	released chan struct{}
+
+	// closed is closed by Close. It releases a reader that is waiting for
+	// the caller to take a chunk.
+	closed    chan struct{}
+	closeOnce sync.Once
+
+	wg sync.WaitGroup
+}
+
+// finish commits the stream's result. The first call also closes the
+// connection, which unblocks the other goroutine if it is reading or writing.
+func (w *wsSession) finish(result error) {
+	if w.result.commit(result) {
+		_ = w.conn.Close()
+		close(w.released)
+	}
+}
+
+// close ends the stream for the caller. It returns when both goroutines have
+// exited; the reader exits only after the connection is closed, whoever
+// closed it.
+func (w *wsSession) close() {
+	w.closeOnce.Do(func() { close(w.closed) })
+	w.finish(nil)
+	w.wg.Wait()
+}
+
+// send writes one event.
+func (w *wsSession) send(event any, what string) error {
+	data, err := msgpack.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal %s: %w", what, err)
+	}
+	if err := w.conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
+		return fmt.Errorf("failed to send %s: %w", what, err)
+	}
+	return nil
+}
+
+// sendText forwards text chunks until textChan is closed or the stream has
+// ended. A send that fails ends the stream.
 func (w *wsSession) sendText(textChan <-chan string) {
 	for {
 		select {
 		case text, ok := <-textChan:
 			if !ok {
-				w.send(closeEvent{Event: "stop"}, "stop event")
+				if err := w.send(closeEvent{Event: "stop"}, "stop event"); err != nil {
+					w.finish(err)
+				}
 				return
 			}
-			if !w.send(textEvent{Event: "text", Text: text}, "text") {
+			if err := w.send(textEvent{Event: "text", Text: text}, "text"); err != nil {
+				w.finish(err)
 				return
 			}
-		case <-w.stop:
+		case <-w.result.done:
 			return
 		}
 	}
 }
 
-// readAudio reads server messages until the stream is over and returns why it
-// ended; nil is a clean end.
+// readAudio hands audio to audioChan until the stream has ended, and returns
+// how the reader saw it end; nil is a normal finish.
 func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 	for {
 		_, data, err := w.conn.ReadMessage()
 		if err != nil {
-			// The server ends a stream with a finish message. A connection
-			// that goes away before that, whatever the close code, has not
-			// delivered the whole stream.
-			return &WebSocketError{
-				Message: fmt.Sprintf("websocket closed before the stream finished: %v", err),
-				Err:     err,
-			}
+			// The connection ended before the server's finish message.
+			// That is an error whatever the close code.
+			return err
 		}
 
 		var resp wsResponse
@@ -357,17 +422,19 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 		switch resp.Event {
 		case "audio":
 			if len(resp.Audio) > 0 {
+				// A chunk that was received is kept for the caller also
+				// when the stream ends meanwhile. Only Close drops it.
 				select {
 				case audioChan <- resp.Audio:
-				case <-w.stop:
+				case <-w.closed:
 					return nil
 				}
 			}
 		case "error":
-			// The server rejected the request, for example an unknown
-			// reference_id. It sends nothing more and keeps the connection
-			// open, so this message is the end of the stream.
-			msg := resp.Error
+			// The server rejected the request. Observed on 2026-11-26 for an
+			// unknown reference_id: nothing followed this message and the
+			// connection stayed open.
+			msg := wsErrorText(data)
 			if msg == "" {
 				msg = "server reported an error"
 			}
@@ -388,10 +455,8 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // The textChan receives text chunks to synthesize. Close the channel to end streaming.
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
-// The stream ends when the server finishes, when the server reports an error,
-// when the connection is lost, when ctx is cancelled, or when the caller calls
-// Close. Every end releases the connection. After the stream has ended, text
-// is no longer read from textChan.
+// ctx is passed to the dial, and cancelling it interrupts the start event. It
+// does not end a stream that has started; call Close to stop one.
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
@@ -413,11 +478,13 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	// Connect with auth and model headers
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+s.client.apiKey)
+	// Without this, the handshake would carry Go's default Go-http-client/1.1.
+	header.Set("User-Agent", userAgent)
 	if model := s.getModel(params); model != "" {
 		header.Set("model", string(model))
 	}
 
-	conn, _, err := dialer.DialContext(ctx, wsURL, header)
+	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}
@@ -435,23 +502,34 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		_ = conn.Close()
 		return nil, fmt.Errorf("failed to marshal start event: %w", err)
 	}
-	if err := conn.WriteMessage(websocket.BinaryMessage, startData); err != nil {
+	// The write has no deadline of its own: closing the connection is what
+	// interrupts it when ctx ends.
+	stopWatchingCtx := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	err = conn.WriteMessage(websocket.BinaryMessage, startData)
+	if !stopWatchingCtx() {
+		_ = conn.Close()
+		return nil, fmt.Errorf("failed to send start event: %w", ctx.Err())
+	}
+	if err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("failed to send start event: %w", err)
 	}
 
-	audioChan := make(chan []byte, 100)
-	errChan := make(chan error, 1)
-	sess := &wsSession{
-		conn:      conn,
-		stop:      make(chan struct{}),
-		abandoned: make(chan struct{}),
-	}
+	stream := startWebSocketStream(conn, textChan)
+	stream.Header = resp.Header
+	return stream, nil
+}
 
-	// Cancelling ctx ends the stream.
-	stopWatchingCtx := context.AfterFunc(ctx, func() {
-		sess.shutdown(ctx.Err(), true)
-	})
+// startWebSocketStream runs a stream on a connection whose start event has
+// been sent.
+func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSocketAudioStream {
+	audioChan := make(chan []byte, 100)
+	sess := &wsSession{
+		conn:     conn,
+		result:   newWSResult(),
+		released: make(chan struct{}),
+		closed:   make(chan struct{}),
+	}
 
 	sess.wg.Add(2)
 
@@ -461,75 +539,87 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		sess.sendText(textChan)
 	}()
 
-	// Goroutine to receive audio chunks
+	// Goroutine to receive audio chunks. It is the only one that closes
+	// audioChan. Before it does, the result is committed and the connection
+	// is closed, whoever committed.
 	go func() {
 		defer sess.wg.Done()
-		// The stream's error is in errChan before audioChan is closed, so a
-		// caller that has read all audio always finds it.
 		defer close(audioChan)
-
-		sess.shutdown(sess.readAudio(audioChan), false)
-		stopWatchingCtx()
-		if sess.stopErr != nil {
-			errChan <- sess.stopErr
-		}
+		sess.finish(sess.readAudio(audioChan))
+		<-sess.released
 	}()
 
 	return &WebSocketAudioStream{
 		audioChan: audioChan,
-		errChan:   errChan,
+		result:    sess.result,
 		sess:      sess,
-	}, nil
+	}
 }
 
 // WebSocketAudioStream wraps WebSocket audio chunks for iteration.
 //
+// A stream that fails reports an error to a caller that reads it to its end:
+// a *WebSocketError when the server ended it with an error, otherwise the
+// error of the connection or of the send that failed, whichever the SDK saw
+// first. Check for any non-nil error from Err, Collect or Read.
+//
+// Use Next, Bytes, Read and Collect from one goroutine. Err and Close may be
+// called from any goroutine.
+//
 // Call Close when you stop reading before the stream has ended; it releases
-// the connection. A stream that was read to its end has already released it.
+// the connection. When Next has returned false, or Read has returned an error
+// or io.EOF, the connection is already closed.
 type WebSocketAudioStream struct {
-	audioChan <-chan []byte
-	errChan   <-chan error
-	buf       []byte
-	err       error
-	closed    bool
-	mu        sync.Mutex
+	// Header holds the headers of the handshake response that opened the
+	// connection, for example x-fish-trace-id. It stays readable after the
+	// stream has ended and was closed.
+	Header http.Header `json:"-"`
 
-	// sess is nil on a stream that has no connection behind it.
+	audioChan <-chan []byte
+	// result is how the stream ended. It is committed before audioChan is
+	// closed.
+	result *wsResult
+	// sess is the stream's session; nil on a stream without one.
 	sess *wsSession
+
+	mu  sync.Mutex // guards buf
+	buf []byte
+
+	// ended is set when the caller has seen the end of the audio or has
+	// called Close, and only once the result is committed. Until then Err
+	// returns nil.
+	ended atomic.Bool
+	// closed is set by Close, after the result is committed.
+	closed atomic.Bool
 }
 
-// recv waits for the next chunk of audio. ok is false when the stream is over;
-// s.err then says why. The caller holds s.mu.
+// recv waits for the next chunk of audio. ok is false when there is none
+// left.
 func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
-	if s.closed || s.err != nil {
+	if s.closed.Load() {
+		s.waitReleased()
 		return nil, false
 	}
+	chunk, ok = <-s.audioChan
+	if !ok {
+		s.ended.Store(true)
+	}
+	return chunk, ok
+}
 
-	var abandoned <-chan struct{}
+// waitReleased returns once the connection is closed. Close sets closed
+// after the result is committed, and whoever commits closes the connection
+// right after, so this wait is short. Without it, a Next or Read that sees
+// a concurrent Close could return before the connection is closed.
+func (s *WebSocketAudioStream) waitReleased() {
 	if s.sess != nil {
-		abandoned = s.sess.abandoned
+		<-s.sess.released
 	}
-
-	select {
-	case chunk, ok := <-s.audioChan:
-		if ok {
-			return chunk, true
-		}
-		// All audio has been read. The error, if any, is already waiting.
-		select {
-		case s.err = <-s.errChan:
-		default:
-		}
-	case <-abandoned:
-		s.err = s.sess.stopErr
-	}
-	s.closed = true
-	return nil, false
 }
 
 // Next advances to the next chunk of audio data.
-// Returns false when there are no more chunks or an error occurred.
-// Audio that arrived before an error is returned first.
+// Returns false when there are no more chunks: the stream finished, failed or
+// was closed. Chunks received before a failure are returned before it.
 func (s *WebSocketAudioStream) Next() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -549,15 +639,19 @@ func (s *WebSocketAudioStream) Bytes() []byte {
 	return s.buf
 }
 
-// Err returns any error that occurred during iteration.
-// It is nil after a stream that finished normally and after Close.
+// Err returns the error that ended the stream. It is nil until the caller has
+// reached the end of the audio (Next returned false, or Read returned an
+// error or io.EOF) or has called Close, and nil after a stream that finished
+// normally or that Close ended. It does not wait for audio.
 func (s *WebSocketAudioStream) Err() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.err
+	if !s.ended.Load() {
+		return nil
+	}
+	return s.result.get()
 }
 
 // Collect reads all audio chunks and returns them as a single byte slice.
+// If the stream ended with an error it returns that error and no audio.
 func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 	var buf bytes.Buffer
 	for s.Next() {
@@ -569,10 +663,17 @@ func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Read implements io.Reader interface.
+// Read implements io.Reader interface. After the audio it returns the error
+// that ended the stream, or io.EOF if the stream finished normally or was
+// closed.
 func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.closed.Load() {
+		s.waitReleased()
+		return 0, io.EOF
+	}
 
 	// If we have buffered data, return it
 	if len(s.buf) > 0 {
@@ -584,8 +685,8 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	// Try to get more data
 	chunk, ok := s.recv()
 	if !ok {
-		if s.err != nil {
-			return 0, s.err
+		if err := s.Err(); err != nil {
+			return 0, err
 		}
 		return 0, io.EOF
 	}
@@ -597,17 +698,22 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 }
 
 // Close ends the stream and releases its connection. When it returns, the
-// connection is closed and the stream's goroutines have exited; Next returns
-// false. Close unblocks a Next or Read that is waiting in another goroutine.
-// It is safe to call more than once and after the stream has ended.
+// connection is closed and the stream's goroutines have exited. Calls made
+// after that get no more audio: Next returns false and Read returns io.EOF.
+// A Next or Read that was already waiting in another goroutine returns too;
+// it may still return one chunk, or the error the stream had ended with.
+// If the stream had already ended, Err still returns how it ended.
+// It is safe to call more than once and from any goroutine.
 func (s *WebSocketAudioStream) Close() error {
+	// Commit first, so that a result committed before Close stays the one
+	// Err returns, also to a Next or Read that sees closed below.
 	if s.sess != nil {
-		s.sess.shutdown(nil, true)
-		s.sess.wg.Wait()
+		s.sess.finish(nil)
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closed = true
+	s.ended.Store(true) // before closed: a recv that sees closed lets Err report
+	s.closed.Store(true)
+	if s.sess != nil {
+		s.sess.close()
+	}
 	return nil
 }

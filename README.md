@@ -13,7 +13,7 @@
 
 The official Go library for the Fish Audio API
 
-**Documentation:** [Go SDK Guide](https://docs.fish.audio/developer-guide/sdk-guide/go/) | [API Reference](https://docs.fish.audio/api-reference/sdk/go/)
+**Documentation:** [Go package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [Fish Audio docs](https://docs.fish.audio)
 
 ## Installation
 
@@ -87,6 +87,18 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
+**Language of the text:**
+
+```go
+// "$300" is read as "trescientos pesos" with es-MX, "trescientos dólares" with es
+audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
+	Text:     "La entrada cuesta $300.",
+	Language: "es-MX",
+})
+```
+
+`Language` is a BCP-47 tag such as `en`, `es-MX` or `zh-CN`. It only changes how numbers, dates, units and symbols are spelled out before synthesis; it does not change the voice or accent. It is also available on `StreamParams` and `TTSConfig`; a value on the params overrides the config, and an empty one uses the config. When neither sets it, the API detects the language of each chunk, which is also the right choice for text that mixes languages; `"auto"` asks for detection even when the config sets a language. On `StreamWebSocket` it applies to the whole session. See [supported normalization languages](https://docs.fish.audio/features/text-to-speech#supported-normalization-languages).
+
 **Choosing a model:**
 
 ```go
@@ -98,6 +110,8 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 ```
 
 Available models: `ModelS21Pro` (default), `ModelS21ProFree`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31).
+
+The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
 **Reusable configuration:**
 
@@ -138,7 +152,7 @@ stream, _ := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
 audio, err := stream.Collect()
 ```
 
-[Learn more](https://docs.fish.audio/developer-guide/sdk-guide/go/text-to-speech)
+[Learn more](https://docs.fish.audio/features/text-to-speech)
 
 ### Speech-to-Text
 
@@ -159,7 +173,7 @@ for _, seg := range result.Segments {
 }
 ```
 
-[Learn more](https://docs.fish.audio/developer-guide/sdk-guide/go/speech-to-text)
+[Learn more](https://docs.fish.audio/features/speech-to-text)
 
 ### Real-time Streaming
 
@@ -192,7 +206,7 @@ if err := wsStream.Err(); err != nil {
 }
 ```
 
-[Learn more](https://docs.fish.audio/developer-guide/sdk-guide/go/websocket)
+[Learn more](https://docs.fish.audio/features/realtime-streaming)
 
 ### Voice Cloning
 
@@ -230,7 +244,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-[Learn more](https://docs.fish.audio/developer-guide/sdk-guide/go/voice-cloning)
+[Learn more](https://docs.fish.audio/features/voice-cloning)
 
 ## Resource Clients
 
@@ -268,9 +282,24 @@ if err != nil {
 }
 ```
 
+### Trace IDs
+
+Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream that `TTS.Stream` returns has the response headers:
+
+```go
+stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
+if err != nil {
+	return err // the stream could not be opened
+}
+audio, err := stream.Collect()
+traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
+```
+
+`TTS.StreamWebSocket` returns a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
+
 ## Resources
 
-- **Documentation:** [Go SDK Guide](https://docs.fish.audio/developer-guide/sdk-guide/go/) | [API Reference](https://docs.fish.audio/api-reference/sdk/go/)
+- **Documentation:** [Go package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [Fish Audio docs](https://docs.fish.audio)
 - **Package:** [pkg.go.dev](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [GitHub](https://github.com/fishaudio/fish-audio-go)
 
 ## License
