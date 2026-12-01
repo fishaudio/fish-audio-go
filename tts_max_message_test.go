@@ -70,16 +70,15 @@ func mustReceive(t *testing.T, label string, audio []byte, err error, want int) 
 	}
 }
 
-// mustRefuse asserts the oversized message did not arrive. In this version the
-// read-limit error itself can be lost when the stream ends (fixed by #25), so
-// only an error other than the read limit is a failure.
+// mustRefuse asserts the oversized message did not arrive and the stream
+// ended with the read-limit error.
 func mustRefuse(t *testing.T, label string, audio []byte, err error) {
 	t.Helper()
 	if len(audio) != 0 {
 		t.Errorf("%s: received %d bytes, want the message refused", label, len(audio))
 	}
-	if err != nil && !errors.Is(err, websocket.ErrReadLimit) {
-		t.Errorf("%s: err = %v, want websocket.ErrReadLimit or nil", label, err)
+	if !errors.Is(err, websocket.ErrReadLimit) {
+		t.Errorf("%s: err = %v, want websocket.ErrReadLimit", label, err)
 	}
 }
 

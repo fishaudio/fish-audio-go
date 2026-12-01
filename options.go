@@ -44,9 +44,10 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// RequestOptions allows per-request overrides of client defaults.
+// RequestOptions holds per-request overrides of client defaults. It is not
+// accepted by any exported method; its Timeout field is not applied.
 type RequestOptions struct {
-	// Timeout overrides the client's default timeout.
+	// Timeout is not applied in this version.
 	Timeout time.Duration
 
 	// AdditionalHeaders are extra headers to include in the request.
@@ -58,12 +59,12 @@ type RequestOptions struct {
 
 // WebSocketOptions configures WebSocket connections.
 type WebSocketOptions struct {
-	// PingTimeout is the maximum delay to wait for a pong response.
-	// Default: 20 seconds.
+	// PingTimeout is not used by text to speech in this version.
+	// DefaultWebSocketOptions sets it to 20 seconds.
 	PingTimeout time.Duration
 
-	// PingInterval is the interval for sending ping messages.
-	// Default: 20 seconds.
+	// PingInterval is not used by text to speech in this version.
+	// DefaultWebSocketOptions sets it to 20 seconds.
 	PingInterval time.Duration
 
 	// MaxMessageSize is the maximum message size in bytes.
@@ -75,6 +76,22 @@ type WebSocketOptions struct {
 
 	// WriteBufferSize is the size of the write buffer.
 	WriteBufferSize int
+
+	// Header holds extra headers sent on the WebSocket handshake, for
+	// example a W3C traceparent. It is copied when the connection is made.
+	// Other headers are sent as given, with every value.
+	//
+	// Three names are handled differently, in any casing:
+	//   - Authorization replaces the "Bearer <API key>" the client sends
+	//     otherwise. Only the last value of the entry is sent, even when it
+	//     is an empty string. An entry with no values is ignored. If the
+	//     name appears in more than one casing, the entry whose key sorts
+	//     last in byte order and has a value is used.
+	//   - model is ignored: the model is the one the stream parameters
+	//     choose.
+	//   - User-Agent values are appended to the SDK's own User-Agent,
+	//     separated by spaces, with keys in byte order.
+	Header http.Header
 }
 
 // DefaultWebSocketOptions returns WebSocketOptions with default values.
