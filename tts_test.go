@@ -340,6 +340,18 @@ func TestTTSService_Convert(t *testing.T) {
 
 // --- WebSocketAudioStream unit tests ---
 
+// testStream builds a stream that has no connection. An error waiting in
+// errChan is the result the stream ended with.
+func testStream(audioChan chan []byte, errChan chan error) *WebSocketAudioStream {
+	result := newWSResult()
+	select {
+	case err := <-errChan:
+		result.commit(err)
+	default:
+	}
+	return &WebSocketAudioStream{audioChan: audioChan, result: result}
+}
+
 func TestWebSocketAudioStream_NextAndBytes(t *testing.T) {
 	audioChan := make(chan []byte, 3)
 	errChan := make(chan error, 1)
@@ -349,10 +361,7 @@ func TestWebSocketAudioStream_NextAndBytes(t *testing.T) {
 	audioChan <- []byte("chunk3")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	var collected bytes.Buffer
 	count := 0
@@ -376,11 +385,9 @@ func TestWebSocketAudioStream_Error(t *testing.T) {
 	audioChan := make(chan []byte, 1)
 	errChan := make(chan error, 1)
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	if stream.Next() {
 		t.Error("Next() should return false when error is available")
@@ -403,10 +410,7 @@ func TestWebSocketAudioStream_Collect(t *testing.T) {
 	audioChan <- []byte("ccc")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	data, err := stream.Collect()
 	if err != nil {
@@ -423,11 +427,9 @@ func TestWebSocketAudioStream_CollectError(t *testing.T) {
 
 	audioChan <- []byte("data")
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	_, err := stream.Collect()
 	if err == nil {
@@ -442,10 +444,7 @@ func TestWebSocketAudioStream_Read(t *testing.T) {
 	audioChan <- []byte("hello world")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	// Read with small buffer to test partial reads
 	buf := make([]byte, 5)
@@ -484,10 +483,7 @@ func TestWebSocketAudioStream_ReadEOF(t *testing.T) {
 	errChan := make(chan error, 1)
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	buf := make([]byte, 10)
 	n, err := stream.Read(buf)
@@ -503,11 +499,9 @@ func TestWebSocketAudioStream_ReadError(t *testing.T) {
 	audioChan := make(chan []byte, 1)
 	errChan := make(chan error, 1)
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	buf := make([]byte, 10)
 	n, err := stream.Read(buf)
@@ -525,10 +519,7 @@ func TestWebSocketAudioStream_Close(t *testing.T) {
 
 	audioChan <- []byte("data")
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	err := stream.Close()
 	if err != nil {
@@ -729,14 +720,14 @@ func TestTTSService_StreamWebSocket_ServerErrorEvent(t *testing.T) {
 }
 
 func TestWebSocketAudioStream_ErrorQueuedBeforeClose(t *testing.T) {
-	// The receiver queues its error and then closes the audio channel, so both
-	// are ready when Next or Read looks. The error must win every time.
+	// The reader commits its error and then closes the audio channel. Next
+	// and Read must report the error every time, not a clean end.
 	for i := 0; i < 200; i++ {
 		audioChan := make(chan []byte)
 		errChan := make(chan error, 1)
 		errChan <- &WebSocketError{Message: "boom"}
 		close(audioChan)
-		stream := &WebSocketAudioStream{audioChan: audioChan, errChan: errChan}
+		stream := testStream(audioChan, errChan)
 		if stream.Next() {
 			t.Fatal("Next() = true, want false")
 		}
@@ -746,7 +737,7 @@ func TestWebSocketAudioStream_ErrorQueuedBeforeClose(t *testing.T) {
 
 		readErrChan := make(chan error, 1)
 		readErrChan <- &WebSocketError{Message: "boom"}
-		reader := &WebSocketAudioStream{audioChan: audioChan, errChan: readErrChan}
+		reader := testStream(audioChan, readErrChan)
 		if _, err := reader.Read(make([]byte, 8)); err == nil || err == io.EOF {
 			t.Fatalf("iteration %d: Read() error = %v, want the queued error", i, err)
 		}
