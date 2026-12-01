@@ -306,8 +306,8 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	}
 
 	// Copy the caller's headers, then set auth and model. A caller's
-	// Authorization replaces the API key, as on HTTP calls; model is always
-	// the one params choose. A caller's User-Agent is appended to the SDK's.
+	// Authorization replaces the API key; model is always the one params
+	// choose. A caller's User-Agent is appended to the SDK's.
 	header := http.Header{}
 	var userAgentKeys, authorizationKeys []string
 	for k, v := range opts.Header {

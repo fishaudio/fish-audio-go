@@ -1013,17 +1013,48 @@ func TestTTSService_StreamWebSocket_HeaderAuthorizationReplacesTheKey(t *testing
 }
 
 func TestTTSService_StreamWebSocket_HeaderAuthorizationInTwoSpellings(t *testing.T) {
-	client, got := newHandshakeServer(t)
+	// Map order is random, so one run could pass by luck. With four
+	// spellings and 20 runs, a version that does not sort the keys passes
+	// with a chance far below one in a million.
+	for i := 0; i < 20; i++ {
+		client, got := newHandshakeServer(t)
 
-	opts := DefaultWebSocketOptions()
-	opts.Header = http.Header{
-		"authorization": {"Bearer second"},
-		"Authorization": {"Bearer first"},
+		opts := DefaultWebSocketOptions()
+		opts.Header = http.Header{
+			"AUTHORIZATION": {"Bearer a"},
+			"Authorization": {"Bearer b"},
+			"authorization": {"Bearer last"},
+			"aUTHORIZATION": {"Bearer c"},
+		}
+		h := streamWebSocket(t, client, got, opts)
+
+		if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer last" {
+			t.Fatalf("run %d: Authorization = %q, want exactly [Bearer last]", i, v)
+		}
 	}
-	h := streamWebSocket(t, client, got, opts)
+}
 
-	if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer second" {
-		t.Errorf("Authorization = %q, want exactly [Bearer second]", v)
+func TestTTSService_StreamWebSocket_HeaderAuthorizationValues(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		header http.Header
+		want   string
+	}{
+		{"several values send the last", http.Header{"Authorization": {"Bearer one", "Bearer two"}}, "Bearer two"},
+		{"an empty value is sent", http.Header{"Authorization": {""}}, ""},
+		{"no values keep the API key", http.Header{"Authorization": {}}, "Bearer test-key"},
+		{"a spelling with no values is skipped", http.Header{"Authorization": {"Bearer kept"}, "authorization": {}}, "Bearer kept"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, got := newHandshakeServer(t)
+			opts := DefaultWebSocketOptions()
+			opts.Header = tc.header
+			h := streamWebSocket(t, client, got, opts)
+
+			if v := h.Values("Authorization"); len(v) != 1 || v[0] != tc.want {
+				t.Errorf("Authorization = %q, want exactly [%q]", v, tc.want)
+			}
+		})
 	}
 }
 
