@@ -54,9 +54,9 @@ const (
 type Model string
 
 const (
-	// Deprecated: Use ModelS21Pro instead.
+	// Deprecated: Use ModelS3Pro instead.
 	ModelSpeech15 Model = "speech-1.5"
-	// Deprecated: Use ModelS21Pro instead.
+	// Deprecated: Use ModelS3Pro instead.
 	ModelSpeech16 Model = "speech-1.6"
 	// ModelS1 is the S1 model.
 	//
@@ -66,7 +66,7 @@ const (
 	ModelS2Pro Model = "s2-pro"
 	// ModelS21Pro is the S2.1 Pro model, the SDK default in v1.2.x.
 	ModelS21Pro Model = "s2.1-pro"
-	// ModelS21ProFree is the free tier of S2.1 Pro, available until 2026-11-30.
+	// ModelS21ProFree is the free tier of S2.1 Pro.
 	ModelS21ProFree Model = "s2.1-pro-free"
 	// ModelDrama3 is the Drama 3 model.
 	ModelDrama3 Model = "drama-3"
