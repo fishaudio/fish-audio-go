@@ -138,7 +138,7 @@ func TestASRRealtime_DoneAfterNormalEnd(t *testing.T) {
 		}
 	})
 	stream := mustStream(t, f, context.Background(), audioOf(pcm(20)), nil)
-	if stream.Done() != stream.Done() {
+	if first, second := stream.Done(), stream.Done(); first != second {
 		t.Error("Done() returns a different channel on each call")
 	}
 	select {

@@ -2471,3 +2471,31 @@ func TestASRRealtimeError_Message(t *testing.T) {
 	}
 	var _ FishAudioError = &ASRRealtimeError{}
 }
+
+// A refused handshake keeps the response headers on the APIError, as the TTS
+// WebSocket and the HTTP calls do.
+func TestASRRealtime_RefusedHandshakeKeepsHeaders(t *testing.T) {
+	asrTestDeadline(t)
+	server := refusingServer(t)
+	client := NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL))
+
+	stream, err := client.ASR.StreamWebSocket(context.Background(), audioOf(pcm(40)), nil, nil)
+	if err == nil {
+		_ = stream.Close()
+		t.Fatal("StreamWebSocket() error = nil")
+	}
+	var authErr *AuthenticationError
+	if !errors.As(err, &authErr) {
+		t.Fatalf("errors.As(*AuthenticationError) did not match %T: %v", err, err)
+	}
+	if got := authErr.Header.Get("x-fish-trace-id"); got != "trace-123" {
+		t.Errorf("trace id = %q, want %q", got, "trace-123")
+	}
+	if got := authErr.Header.Get("x-fish-error-code"); got != "invalid_api_key" {
+		t.Errorf("error code = %q, want %q", got, "invalid_api_key")
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Header.Get("x-fish-trace-id") != "trace-123" {
+		t.Errorf("errors.As(*APIError) header = %v, want the trace id", apiErr)
+	}
+}
