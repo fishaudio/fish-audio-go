@@ -271,7 +271,7 @@ if err != nil {
 
 ### Trace IDs
 
-Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream or result of a call has the response headers:
+Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream that `TTS.Stream` returns has the response headers:
 
 ```go
 stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
