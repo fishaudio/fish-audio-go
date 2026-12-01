@@ -21,6 +21,10 @@ import (
 
 type msg = map[string]interface{}
 
+// fakeASRTraceID is the x-fish-trace-id of every handshake response of a
+// fakeASRServer.
+const fakeASRTraceID = "trace-asr"
+
 // fakeASRServer serves /v1/asr/realtime. Each connection is handled by script.
 type fakeASRServer struct {
 	*httptest.Server
@@ -49,7 +53,7 @@ func newFakeASRServer(t *testing.T, script func(c *fakeASRConn)) *fakeASRServer 
 		// would let a script start once the test's cleanup is over.
 		f.wg.Add(1)
 		defer f.wg.Done()
-		conn, err := upgrader.Upgrade(w, r, nil)
+		conn, err := upgrader.Upgrade(w, r, http.Header{"X-Fish-Trace-Id": {fakeASRTraceID}})
 		if err != nil {
 			return
 		}
