@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -43,6 +44,9 @@ type TTSConfig struct {
 	OpusBitrate int `json:"opus_bitrate,omitempty"`
 	// Normalize indicates whether to normalize/clean the input text. Default: true.
 	Normalize *bool `json:"normalize,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". See ConvertParams.Language.
+	Language string `json:"language,omitempty"`
 	// ChunkLength is the characters per generation chunk. Range: 100-300. Default: 200.
 	ChunkLength int `json:"chunk_length,omitempty"`
 	// Latency is the generation mode. Options: "normal", "balanced". Default: "balanced".
@@ -73,6 +77,14 @@ type ConvertParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -93,6 +105,14 @@ type StreamParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -110,6 +130,7 @@ type ttsRequest struct {
 	References  []ReferenceAudio `json:"references,omitempty" msgpack:"references,omitempty"`
 	ReferenceID string           `json:"reference_id,omitempty" msgpack:"reference_id,omitempty"`
 	Normalize   *bool            `json:"normalize,omitempty" msgpack:"normalize,omitempty"`
+	Language    string           `json:"language,omitempty" msgpack:"language,omitempty"`
 	Latency     LatencyMode      `json:"latency,omitempty" msgpack:"latency,omitempty"`
 	Prosody     *Prosody         `json:"prosody,omitempty" msgpack:"prosody,omitempty"`
 	TopP        float64          `json:"top_p,omitempty" msgpack:"top_p,omitempty"`
@@ -130,6 +151,7 @@ func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 		Speed:       params.Speed,
 		Config:      params.Config,
 	})
@@ -179,6 +201,7 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 	}
 
 	// Apply speed as prosody
@@ -203,6 +226,9 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		}
 		if cfg.Normalize != nil {
 			req.Normalize = cfg.Normalize
+		}
+		if cfg.Language != "" && req.Language == "" {
+			req.Language = cfg.Language
 		}
 		if cfg.ChunkLength != 0 {
 			req.ChunkLength = cfg.ChunkLength
@@ -254,6 +280,7 @@ type wsResponse struct {
 	Event  string `msgpack:"event"`
 	Audio  []byte `msgpack:"audio,omitempty"`
 	Reason string `msgpack:"reason,omitempty"`
+	Error  string `msgpack:"error,omitempty"`
 }
 
 // StreamWebSocket streams text to speech over WebSocket for real-time generation.
@@ -287,8 +314,17 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		header.Set("model", string(model))
 	}
 
-	conn, _, err := dialer.DialContext(ctx, wsURL, header)
+	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	if err != nil {
+		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil && resp.StatusCode >= 400 {
+			// The server refused the handshake with an HTTP error response.
+			// gorilla keeps only the first 1024 bytes of its body.
+			body, _ := io.ReadAll(resp.Body)
+			return nil, &refusedHandshakeError{
+				dial: err,
+				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+			}
+		}
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}
 
@@ -389,6 +425,15 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 				if len(resp.Audio) > 0 {
 					audioChan <- resp.Audio
 				}
+			case "error":
+				// Sent when the API rejects the start event (for example an
+				// invalid language tag). Nothing follows it, so stop here
+				// instead of waiting for audio or a finish event.
+				select {
+				case errChan <- &WebSocketError{Message: resp.Error}:
+				default:
+				}
+				return
 			case "finish":
 				// "stop" is normal - means we requested the stop
 				// Only treat "error" as an actual error
@@ -404,6 +449,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	}()
 
 	return &WebSocketAudioStream{
+		Header:    resp.Header,
 		audioChan: audioChan,
 		errChan:   errChan,
 	}, nil
@@ -411,6 +457,11 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 
 // WebSocketAudioStream wraps WebSocket audio chunks for iteration.
 type WebSocketAudioStream struct {
+	// Header holds the headers of the handshake response that opened the
+	// connection, for example x-fish-trace-id. It stays readable after the
+	// stream has ended and was closed.
+	Header http.Header `json:"-"`
+
 	audioChan <-chan []byte
 	errChan   <-chan error
 	buf       []byte
@@ -433,12 +484,27 @@ func (s *WebSocketAudioStream) Next() bool {
 	case chunk, ok := <-s.audioChan:
 		if !ok {
 			s.closed = true
+			s.takeQueuedError()
 			return false
 		}
 		s.buf = chunk
 		return true
 	case err := <-s.errChan:
 		s.err = err
+		return false
+	}
+}
+
+// takeQueuedError records an error the receiver queued before it closed the
+// audio channel. Once both channels are ready, select picks one at random, so
+// without this check a failed stream could end as if it had finished cleanly.
+// The caller must hold s.mu.
+func (s *WebSocketAudioStream) takeQueuedError() bool {
+	select {
+	case err := <-s.errChan:
+		s.err = err
+		return true
+	default:
 		return false
 	}
 }
@@ -485,6 +551,9 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	select {
 	case chunk, ok := <-s.audioChan:
 		if !ok {
+			if s.takeQueuedError() {
+				return 0, s.err
+			}
 			return 0, io.EOF
 		}
 		n = copy(p, chunk)

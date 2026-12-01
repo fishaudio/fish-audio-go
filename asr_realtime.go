@@ -177,7 +177,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			apiErr := newAPIError(resp.StatusCode, resp.Status, string(body))
+			apiErr := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
 			if ctxErr := asrContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
