@@ -1535,3 +1535,88 @@ func TestWebSocketStream_EndedOnlyAfterCommit(t *testing.T) {
 	}
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
+
+func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
+	// The server's error ends the stream, and the reader is still closing
+	// the connection when the caller calls Close in another goroutine. A
+	// Next or Read that sees Close must still not report the end before the
+	// connection is closed: the type doc promises that once Next has
+	// returned false, or Read io.EOF, the connection is closed.
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		data, _ := msgpack.Marshal(map[string]string{"event": "error", "error": "Reference not found"})
+		_ = conn.WriteMessage(websocket.BinaryMessage, data)
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	})
+
+	var netConn *pausedCloseConn
+	dialer := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			netConn = &pausedCloseConn{Conn: c, entered: make(chan struct{}), release: make(chan struct{})}
+			return netConn, nil
+		},
+	}
+	conn, _, err := dialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
+	if err != nil {
+		t.Fatalf("dial error = %v", err)
+	}
+	start, _ := msgpack.Marshal(startEvent{Event: "start", Request: &ttsRequest{}})
+	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
+		t.Fatalf("start event error = %v", err)
+	}
+	stream := startWebSocketStream(conn, make(chan string))
+
+	<-netConn.entered // the reader committed the error and is closing the connection
+	closeDone := make(chan struct{})
+	go func() {
+		_ = stream.Close()
+		close(closeDone)
+	}()
+	deadline := time.Now().Add(wsEndTimeout)
+	for !stream.closed.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("Close() did not mark the stream closed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	type ended struct {
+		next      bool
+		readErr   error
+		socketWas bool
+	}
+	got := make(chan ended, 1)
+	go func() {
+		next := stream.Next()
+		_, readErr := stream.Read(make([]byte, 1))
+		got <- ended{next, readErr, netConn.closed.Load()}
+	}()
+	select {
+	case e := <-got:
+		t.Fatalf("Next() = %v and Read() = %v returned while the connection was still open", e.next, e.readErr)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(netConn.release)
+	select {
+	case e := <-got:
+		if e.next || e.readErr == nil || !e.socketWas {
+			t.Errorf("Next() = %v, Read() = %v, connection closed = %v; want false, an error, true", e.next, e.readErr, e.socketWas)
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("Next() did not return after the connection was closed")
+	}
+	<-closeDone
+
+	var wsErr *WebSocketError
+	if err := stream.Err(); !errors.As(err, &wsErr) || wsErr.Message != "Reference not found" {
+		t.Errorf("Err() = %v, want the server's error", err)
+	}
+}

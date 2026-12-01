@@ -597,6 +597,7 @@ type WebSocketAudioStream struct {
 // left.
 func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
 	if s.closed.Load() {
+		s.waitReleased()
 		return nil, false
 	}
 	chunk, ok = <-s.audioChan
@@ -604,6 +605,16 @@ func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
 		s.ended.Store(true)
 	}
 	return chunk, ok
+}
+
+// waitReleased returns once the connection is closed. Close sets closed
+// after the result is committed, and whoever commits closes the connection
+// right after, so this wait is short. Without it, a Next or Read that sees
+// a concurrent Close could return before the connection is closed.
+func (s *WebSocketAudioStream) waitReleased() {
+	if s.sess != nil {
+		<-s.sess.released
+	}
 }
 
 // Next advances to the next chunk of audio data.
@@ -660,6 +671,7 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	defer s.mu.Unlock()
 
 	if s.closed.Load() {
+		s.waitReleased()
 		return 0, io.EOF
 	}
 
