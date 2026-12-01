@@ -112,7 +112,7 @@ func TestTTSService_BuildRequest_WithConfig(t *testing.T) {
 			Format:      AudioFormatOpus,
 			SampleRate:  44100,
 			MP3Bitrate:  192,
-			OpusBitrate: 64,
+			OpusBitrate: 64000,
 			Normalize:   &normalize,
 			ChunkLength: 250,
 			Latency:     LatencyNormal,
@@ -132,8 +132,8 @@ func TestTTSService_BuildRequest_WithConfig(t *testing.T) {
 	if req.MP3Bitrate != 192 {
 		t.Errorf("MP3Bitrate = %d, want %d", req.MP3Bitrate, 192)
 	}
-	if req.OpusBitrate != 64 {
-		t.Errorf("OpusBitrate = %d, want %d", req.OpusBitrate, 64)
+	if req.OpusBitrate != 64000 {
+		t.Errorf("OpusBitrate = %d, want %d", req.OpusBitrate, 64000)
 	}
 	if req.Normalize == nil || *req.Normalize != true {
 		t.Error("Normalize should be true")
