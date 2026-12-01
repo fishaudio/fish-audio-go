@@ -190,6 +190,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	conn.SetReadLimit(opts.MaxMessageSize)
 
 	stream := &ASRRealtimeStream{
+		Header:  resp.Header,
 		conn:    conn,
 		events:  make(chan ASREvent, asrEventBuffer),
 		control: make(chan asrControl),
@@ -261,6 +262,11 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 // channel is closed), when the session fails, when ctx is canceled, or when
 // Close is called. The connection is closed by then, whichever it was.
 type ASRRealtimeStream struct {
+	// Header holds the headers of the handshake response that opened the
+	// connection, for example x-fish-trace-id. It stays readable after the
+	// session has ended and was closed.
+	Header http.Header `json:"-"`
+
 	conn *websocket.Conn
 	// control hands control messages to sendLoop, the only writer of data
 	// frames, so that they keep their place among the audio chunks.
@@ -319,6 +325,9 @@ type ASRRealtimeStream struct {
 // ended the session, Next returns false at once. What ended the session
 // decides: a ctx canceled after the session had already ended drops nothing.
 func (s *ASRRealtimeStream) Next() bool {
+	if s.events == nil {
+		return false // a zero value: StreamWebSocket did not start it
+	}
 	select {
 	case <-s.aborted:
 		return false
@@ -399,6 +408,9 @@ func (s *ASRRealtimeStream) Done() <-chan struct{} {
 // To end a session normally instead, close the audio channel and keep reading
 // until Next returns false.
 func (s *ASRRealtimeStream) Close() error {
+	if s.done == nil {
+		return nil // a zero value: StreamWebSocket did not start it
+	}
 	s.end(nil, true)
 	// Close is the caller's own call: it discards what is left even when
 	// the session had already ended.
@@ -524,6 +536,18 @@ func (s *ASRRealtimeStream) end(err error, discard bool) bool {
 	won := false
 	s.doneOnce.Do(func() {
 		won = true
+		// Close the connection before anything reports the end, so that a
+		// caller who sees it (Done, Next returning false, Err) finds the
+		// connection closed. A second call to end waits in doneOnce until
+		// this one has returned.
+		//
+		// Best effort, and bounded: the peer may have stopped reading.
+		_ = s.conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+			time.Now().Add(asrCloseFrameTimeout))
+		// Unblocks a ReadMessage or WriteMessage in progress.
+		_ = s.conn.Close()
+
 		// The error and the discard become visible together, and before
 		// done: once Err reports that ctx or a send ended the session, Next
 		// hands out nothing more.
@@ -541,12 +565,6 @@ func (s *ASRRealtimeStream) end(err error, discard bool) bool {
 		if stopWatchingCtx != nil {
 			stopWatchingCtx()
 		}
-		// Best effort, and bounded: the peer may have stopped reading.
-		_ = s.conn.WriteControl(websocket.CloseMessage,
-			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
-			time.Now().Add(asrCloseFrameTimeout))
-		// Unblocks a ReadMessage or WriteMessage in progress.
-		_ = s.conn.Close()
 	})
 	return won
 }
