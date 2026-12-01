@@ -261,9 +261,10 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 //
 // The stream ends when the server sends ASRSessionDoneEvent (after the audio
 // channel is closed), when the session fails, when ctx is canceled, or when
-// Close is called. The connection is closed by then, whichever it was: the
-// SDK first offers the server a close frame, for at most 250 ms when the
-// server has stopped reading, and then closes the connection.
+// Close is called. The connection is closed by then, whichever it was. When
+// the session ends on this side, the SDK first offers the server a close
+// frame, for at most 250 ms if the server has stopped reading; when the
+// server sent the close frame, the reply to it takes at most 1 s.
 type ASRRealtimeStream struct {
 	// Header holds the headers of the handshake response that opened the
 	// connection, for example x-fish-trace-id. It stays readable after the
@@ -400,8 +401,18 @@ func (s *ASRRealtimeStream) Err() error {
 //
 // Events received before the end may still be waiting for Next.
 func (s *ASRRealtimeStream) Done() <-chan struct{} {
+	if s.done == nil {
+		return closedChan // a zero value: StreamWebSocket did not start it
+	}
 	return s.done
 }
+
+// closedChan is the Done channel of a zero-value ASRRealtimeStream.
+var closedChan = func() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}()
 
 // Close ends the session now and closes the connection, without waiting for
 // the open turn to be committed. Events not yet read are dropped, and a

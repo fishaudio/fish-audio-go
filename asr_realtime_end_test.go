@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // connClosed reports whether the stream's TCP connection is closed. It asks
@@ -106,11 +109,37 @@ func TestASRRealtime_ZeroValueStream(t *testing.T) {
 	if s.Next() {
 		t.Error("Next() = true on a zero-value stream")
 	}
+	select {
+	case <-s.Done():
+	default:
+		t.Error("Done() is not closed on a zero-value stream")
+	}
 }
 
-// On a TLS connection whose peer has stopped reading, closeAtOnce returns at
-// once; tls.Conn.Close would wait up to 5 s to write its close_notify.
-func TestCloseAtOnce_TLSPeerNotReading(t *testing.T) {
+// oneConnListener hands a single net.Conn to http.Serve.
+type oneConnListener struct{ conns chan net.Conn }
+
+func (l oneConnListener) Accept() (net.Conn, error) {
+	c, ok := <-l.conns
+	if !ok {
+		return nil, net.ErrClosed
+	}
+	return c, nil
+}
+func (l oneConnListener) Close() error   { return nil }
+func (l oneConnListener) Addr() net.Addr { return pipeAddr{} }
+
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "pipe" }
+func (pipeAddr) String() string  { return "pipe" }
+
+// Closing a session over TLS whose server has stopped reading does not wait
+// for the TLS close_notify (tls.Conn.Close gives it 5 s): Close returns after
+// the bounded close frame, with the connection closed. The connection is a
+// net.Pipe, so no port is used and every write blocks while nobody reads.
+func TestASRRealtime_CloseOverTLSWithAPeerThatStoppedReading(t *testing.T) {
+	asrTestDeadline(t)
 	ts := httptest.NewUnstartedServer(nil)
 	ts.StartTLS() // only for its certificate
 	cert := ts.TLS.Certificates
@@ -118,25 +147,44 @@ func TestCloseAtOnce_TLSPeerNotReading(t *testing.T) {
 
 	clientSide, serverSide := net.Pipe()
 	defer func() { _ = serverSide.Close() }()
-	server := tls.Server(serverSide, &tls.Config{Certificates: cert})
-	client := tls.Client(clientSide, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a test certificate
-	handshake := make(chan error, 1)
-	go func() { handshake <- server.Handshake() }()
-	if err := client.Handshake(); err != nil {
-		t.Fatalf("client handshake: %v", err)
+	release := make(chan struct{})
+	defer close(release)
+	conns := make(chan net.Conn, 1)
+	conns <- tls.Server(serverSide, &tls.Config{Certificates: cert})
+	close(conns)
+	go func() {
+		_ = http.Serve(oneConnListener{conns}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			<-release // reads nothing more
+			_ = conn.Close()
+		}))
+	}()
+
+	dialer := websocket.Dialer{NetDialContext: func(context.Context, string, string) (net.Conn, error) {
+		return tls.Client(clientSide, &tls.Config{InsecureSkipVerify: true}), nil //nolint:gosec // a test certificate
+	}}
+	conn, _, err := dialer.Dial("ws://pipe/", nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
 	}
-	if err := <-handshake; err != nil {
-		t.Fatalf("server handshake: %v", err)
+	stream := &ASRRealtimeStream{
+		conn:    conn,
+		events:  make(chan ASREvent),
+		control: make(chan asrControl),
+		started: make(chan struct{}),
+		done:    make(chan struct{}),
+		aborted: make(chan struct{}),
 	}
-	// The server reads nothing more: on a net.Pipe every write now blocks.
 
 	start := time.Now()
-	closeAtOnce(client)
-	_ = client.Close()
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("close took %v, want at once", took)
+	_ = stream.Close()
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("Close took %v, want about the 250 ms of the close frame", took)
 	}
-	if err := clientSide.SetWriteDeadline(time.Time{}); err == nil {
-		t.Error("the connection under the TLS one is still open")
+	if !connClosed(stream) {
+		t.Error("the connection is still open after Close")
 	}
 }
