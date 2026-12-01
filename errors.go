@@ -33,7 +33,12 @@ type AuthenticationError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *AuthenticationError) Unwrap() error { return e.APIError }
+func (e *AuthenticationError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // PermissionError is raised when permission is denied (403).
 type PermissionError struct {
@@ -41,7 +46,12 @@ type PermissionError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *PermissionError) Unwrap() error { return e.APIError }
+func (e *PermissionError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // NotFoundError is raised when a resource is not found (404).
 type NotFoundError struct {
@@ -49,7 +59,12 @@ type NotFoundError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *NotFoundError) Unwrap() error { return e.APIError }
+func (e *NotFoundError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // RateLimitError is raised when rate limit is exceeded (429).
 type RateLimitError struct {
@@ -57,7 +72,12 @@ type RateLimitError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *RateLimitError) Unwrap() error { return e.APIError }
+func (e *RateLimitError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // ValidationError is raised when request validation fails (422).
 type ValidationError struct {
@@ -65,7 +85,12 @@ type ValidationError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *ValidationError) Unwrap() error { return e.APIError }
+func (e *ValidationError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // ServerError is raised when the server encounters an error (5xx).
 type ServerError struct {
@@ -73,7 +98,12 @@ type ServerError struct {
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *ServerError) Unwrap() error { return e.APIError }
+func (e *ServerError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
 
 // WebSocketError is raised when WebSocket connection or streaming fails.
 type WebSocketError struct {

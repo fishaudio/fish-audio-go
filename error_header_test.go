@@ -156,3 +156,48 @@ func TestAPIError_TypedErrorsUnwrap(t *testing.T) {
 		}
 	}
 }
+
+// A typed error built without an APIError, as a caller's test double may
+// build one, does not match *APIError: errors.As must not hand back a nil
+// pointer.
+func TestAPIError_ZeroValueTypedErrorsDoNotMatch(t *testing.T) {
+	for _, err := range []error{
+		&AuthenticationError{},
+		&PermissionError{},
+		&NotFoundError{},
+		&RateLimitError{},
+		&ValidationError{},
+		&ServerError{},
+	} {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) {
+			t.Errorf("%T: errors.As(*APIError) matched, apiErr = %v", err, apiErr)
+		}
+	}
+}
+
+// The calls that build their APIError outside doRequest keep the headers too.
+func TestAPIError_HeaderFromASRAndVoicesErrors(t *testing.T) {
+	server := refusingServer(t)
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+	ctx := context.Background()
+
+	_, transcribeErr := client.ASR.Transcribe(ctx, []byte("audio"), nil)
+	_, createErr := client.Voices.Create(ctx, &CreateVoiceParams{Title: "voice", Voices: [][]byte{[]byte("audio")}})
+	updateErr := client.Voices.Update(ctx, "voice-id", &UpdateVoiceParams{Title: "voice"})
+
+	for name, err := range map[string]error{
+		"ASR.Transcribe": transcribeErr,
+		"Voices.Create":  createErr,
+		"Voices.Update":  updateErr,
+	} {
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			t.Errorf("%s: errors.As(*APIError) did not match %T: %v", name, err, err)
+			continue
+		}
+		if got := apiErr.Header.Get("x-fish-trace-id"); got != "trace-123" {
+			t.Errorf("%s: trace id = %q, want %q", name, got, "trace-123")
+		}
+	}
+}
