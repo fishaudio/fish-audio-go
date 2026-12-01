@@ -44,7 +44,9 @@ func largeMessageServer(t *testing.T, size int) *Client {
 	return NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
 }
 
-// collectWith reads the whole stream with opts and returns the audio and the error.
+// collectWith reads the whole stream with opts and returns the audio that
+// arrived and the error. It reads chunk by chunk, because Collect returns no
+// audio when the stream ends with an error.
 func collectWith(t *testing.T, client *Client, opts *WebSocketOptions) ([]byte, error) {
 	t.Helper()
 	text := make(chan string)
@@ -53,7 +55,12 @@ func collectWith(t *testing.T, client *Client, opts *WebSocketOptions) ([]byte, 
 	if err != nil {
 		t.Fatalf("StreamWebSocket() error = %v", err)
 	}
-	return stream.Collect()
+	defer func() { _ = stream.Close() }()
+	var audio []byte
+	for stream.Next() {
+		audio = append(audio, stream.Bytes()...)
+	}
+	return audio, stream.Err()
 }
 
 // encodedSize is the size of the WebSocket message that carries payload bytes of audio.

@@ -68,7 +68,9 @@ type WebSocketOptions struct {
 	PingInterval time.Duration
 
 	// MaxMessageSize is the largest message in bytes the SDK reads from the
-	// server; it bounds each incoming message, not what the SDK sends.
+	// server; it bounds each incoming message, not what the SDK sends. The
+	// size is counted on the wire: a compressed message is measured before
+	// it is decompressed.
 	// Zero means the default (10 MiB). A negative value means no limit.
 	MaxMessageSize int64
 
