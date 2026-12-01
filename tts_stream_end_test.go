@@ -1543,13 +1543,10 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	// connection is closed: the type doc promises that once Next has
 	// returned false, or Read io.EOF, the connection is closed.
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		// wsEndServer keeps reading the connection: a second reader here
+		// would break gorilla's one-reader rule.
 		data, _ := msgpack.Marshal(map[string]string{"event": "error", "error": "Reference not found"})
 		_ = conn.WriteMessage(websocket.BinaryMessage, data)
-		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
-				return
-			}
-		}
 	})
 
 	var netConn *pausedCloseConn
@@ -1618,5 +1615,72 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	var wsErr *WebSocketError
 	if err := stream.Err(); !errors.As(err, &wsErr) || wsErr.Message != "Reference not found" {
 		t.Errorf("Err() = %v, want the server's error", err)
+	}
+}
+
+func TestWebSocketStream_ReadAfterCloseKeepsTheFailure(t *testing.T) {
+	// The server sends some audio and then fails. The caller has read part
+	// of it when Close runs. A reader that only looks at Read, such as
+	// io.Copy or io.ReadAll, must still see the failure, not io.EOF: the
+	// audio it has is incomplete.
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("partial audio")})
+		data, _ := msgpack.Marshal(map[string]string{"event": "error", "error": "synthesis failed"})
+		_ = conn.WriteMessage(websocket.BinaryMessage, data)
+	})
+	stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	select {
+	case <-stream.sess.released: // the failure is committed and the connection closed
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the stream did not end after the server's error")
+	}
+
+	first := make([]byte, 7)
+	if n, err := stream.Read(first); n != 7 || err != nil {
+		t.Fatalf("first Read() = %d, %v; want 7, nil", n, err)
+	}
+	_ = stream.Close()
+
+	_, err = io.ReadAll(stream)
+	var wsErr *WebSocketError
+	if !errors.As(err, &wsErr) || wsErr.Message != "synthesis failed" {
+		t.Errorf("io.ReadAll() after Close error = %v, want the server's error", err)
+	}
+	if !errors.Is(stream.Err(), err) {
+		t.Errorf("Err() = %v, Read() = %v; want the same error", stream.Err(), err)
+	}
+}
+
+func TestWebSocketStream_ReadAfterCloseOfAHealthyStreamIsEOF(t *testing.T) {
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("audio")})
+	})
+	stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	if !stream.Next() {
+		t.Fatalf("Next() = false, err %v", stream.Err())
+	}
+	_ = stream.Close()
+	if n, err := stream.Read(make([]byte, 8)); n != 0 || err != io.EOF {
+		t.Errorf("Read() after Close = %d, %v; want 0, io.EOF", n, err)
+	}
+	if err := stream.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil after Close of a healthy stream", err)
+	}
+}
+
+func TestWebSocketAudioStream_ZeroValueCloseThenErr(t *testing.T) {
+	var s WebSocketAudioStream
+	_ = s.Close()
+	if err := s.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil", err)
+	}
+	if n, err := s.Read(make([]byte, 8)); n != 0 || err != io.EOF {
+		t.Errorf("Read() = %d, %v; want 0, io.EOF", n, err)
 	}
 }

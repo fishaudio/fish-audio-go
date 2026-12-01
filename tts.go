@@ -644,7 +644,7 @@ func (s *WebSocketAudioStream) Bytes() []byte {
 // error or io.EOF) or has called Close, and nil after a stream that finished
 // normally or that Close ended. It does not wait for audio.
 func (s *WebSocketAudioStream) Err() error {
-	if !s.ended.Load() {
+	if !s.ended.Load() || s.result == nil {
 		return nil
 	}
 	return s.result.get()
@@ -664,14 +664,19 @@ func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 }
 
 // Read implements io.Reader interface. After the audio it returns the error
-// that ended the stream, or io.EOF if the stream finished normally or was
-// closed.
+// that ended the stream, also after Close, or io.EOF if the stream finished
+// normally or Close ended it.
 func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.closed.Load() {
 		s.waitReleased()
+		// A failure the stream had already ended with is still the answer:
+		// a caller such as io.Copy sees only what Read returns.
+		if err := s.Err(); err != nil {
+			return 0, err
+		}
 		return 0, io.EOF
 	}
 
@@ -699,7 +704,8 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 
 // Close ends the stream and releases its connection. When it returns, the
 // connection is closed and the stream's goroutines have exited. Calls made
-// after that get no more audio: Next returns false and Read returns io.EOF.
+// after that get no more audio: Next returns false, and Read returns the
+// error the stream had already ended with, or io.EOF.
 // A Next or Read that was already waiting in another goroutine returns too;
 // it may still return one chunk, or the error the stream had ended with.
 // If the stream had already ended, Err still returns how it ended.
