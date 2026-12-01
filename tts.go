@@ -536,7 +536,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}
 
-	conn.SetReadLimit(opts.MaxMessageSize)
+	conn.SetReadLimit(opts.readLimit())
 
 	// Send start event with msgpack
 	req := s.buildRequest(params)
