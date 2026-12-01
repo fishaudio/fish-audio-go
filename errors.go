@@ -1,6 +1,10 @@
 package fishaudio
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"net/http"
+)
 
 // FishAudioError is the base interface for all Fish Audio SDK errors.
 type FishAudioError interface {
@@ -13,6 +17,8 @@ type APIError struct {
 	StatusCode int
 	Message    string
 	Body       string
+	// Header holds the headers of the error response.
+	Header http.Header `json:"-"`
 }
 
 func (e *APIError) Error() string {
@@ -26,9 +32,25 @@ type AuthenticationError struct {
 	*APIError
 }
 
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *AuthenticationError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
 // PermissionError is raised when permission is denied (403).
 type PermissionError struct {
 	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *PermissionError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
 }
 
 // NotFoundError is raised when a resource is not found (404).
@@ -36,9 +58,25 @@ type NotFoundError struct {
 	*APIError
 }
 
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *NotFoundError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
 // RateLimitError is raised when rate limit is exceeded (429).
 type RateLimitError struct {
 	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *RateLimitError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
 }
 
 // ValidationError is raised when request validation fails (422).
@@ -46,9 +84,25 @@ type ValidationError struct {
 	*APIError
 }
 
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *ValidationError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
 // ServerError is raised when the server encounters an error (5xx).
 type ServerError struct {
 	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *ServerError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
 }
 
 // WebSocketError reports that a WebSocket stream failed.
@@ -67,11 +121,12 @@ func (e *WebSocketError) Error() string {
 func (e *WebSocketError) IsFishAudioError() {}
 
 // newAPIError creates the appropriate error type based on status code.
-func newAPIError(statusCode int, message, body string) error {
+func newAPIError(statusCode int, message, body string, header http.Header) error {
 	base := &APIError{
 		StatusCode: statusCode,
 		Message:    message,
 		Body:       body,
+		Header:     header,
 	}
 
 	switch statusCode {
@@ -91,4 +146,29 @@ func newAPIError(statusCode int, message, body string) error {
 		}
 		return base
 	}
+}
+
+// refusedHandshakeError is returned when the server answers a WebSocket
+// handshake with an HTTP error. It reads and unwraps like the dial error
+// returned before; errors.As and errors.Is also find the API error built from
+// the response.
+type refusedHandshakeError struct {
+	dial error
+	api  error
+}
+
+func (e *refusedHandshakeError) Error() string {
+	return "websocket dial failed: " + e.dial.Error()
+}
+
+func (e *refusedHandshakeError) Unwrap() error {
+	return e.dial
+}
+
+func (e *refusedHandshakeError) As(target any) bool {
+	return errors.As(e.api, target)
+}
+
+func (e *refusedHandshakeError) Is(target error) bool {
+	return errors.Is(e.api, target)
 }
