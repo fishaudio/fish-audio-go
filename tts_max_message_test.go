@@ -13,6 +13,8 @@ import (
 
 // largeMessageServer sends one audio message whose audio payload is size bytes
 // (the MessagePack message around it is a few bytes larger), then finishes.
+// It reads the client's start and stop messages first, so no client send is
+// in progress when the client refuses the message.
 func largeMessageServer(t *testing.T, size int) *Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -21,8 +23,10 @@ func largeMessageServer(t *testing.T, size int) *Client {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		if _, _, err := conn.ReadMessage(); err != nil {
-			return
+		for i := 0; i < 2; i++ {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
 		}
 		for _, msg := range []wsResponse{{Event: "audio", Audio: make([]byte, size)}, {Event: "finish", Reason: "stop"}} {
 			data, _ := msgpack.Marshal(msg)
@@ -99,6 +103,7 @@ func TestStreamWebSocket_ZeroMaxMessageSizeUsesTheDefault(t *testing.T) {
 		opts  func() *WebSocketOptions
 	}{
 		{"MaxMessageSize 0", func() *WebSocketOptions { return &WebSocketOptions{ReadBufferSize: 32 * 1024} }},
+		{"empty WebSocketOptions", func() *WebSocketOptions { return &WebSocketOptions{} }},
 		{"DefaultWebSocketOptions", DefaultWebSocketOptions},
 		{"nil options", func() *WebSocketOptions { return nil }},
 	} {
@@ -116,7 +121,7 @@ func TestStreamWebSocket_ZeroMaxMessageSizeUsesTheDefault(t *testing.T) {
 	}
 }
 
-// A negative limit is passed on unchanged: gorilla/websocket then sets no limit.
+// A negative limit means no limit.
 func TestStreamWebSocket_NegativeMaxMessageSizeHasNoLimit(t *testing.T) {
 	const size = 11 * 1024 * 1024
 	audio, err := collectWith(t, largeMessageServer(t, size), &WebSocketOptions{MaxMessageSize: -1})
@@ -130,4 +135,26 @@ func TestStreamWebSocket_ExplicitMaxMessageSize(t *testing.T) {
 	mustRefuse(t, "limit 1 KiB, 2 KiB payload", audio, err)
 	audio, err = collectWith(t, client, &WebSocketOptions{MaxMessageSize: 4096})
 	mustReceive(t, "limit 4 KiB, 2 KiB payload", audio, err, 2048)
+}
+
+func TestWebSocketOptions_ReadLimit(t *testing.T) {
+	for _, tc := range []struct {
+		maxMessageSize int64
+		want           int64
+	}{
+		{0, defaultLimit},
+		{-1, 0},
+		{-defaultLimit, 0},
+		{1, 1},
+		{1024, 1024},
+		{64 * 1024 * 1024, 64 * 1024 * 1024},
+	} {
+		opts := &WebSocketOptions{MaxMessageSize: tc.maxMessageSize}
+		if got := opts.readLimit(); got != tc.want {
+			t.Errorf("readLimit() with MaxMessageSize %d = %d, want %d", tc.maxMessageSize, got, tc.want)
+		}
+	}
+	if got := DefaultWebSocketOptions().readLimit(); got != defaultLimit {
+		t.Errorf("DefaultWebSocketOptions().readLimit() = %d, want %d", got, defaultLimit)
+	}
 }
