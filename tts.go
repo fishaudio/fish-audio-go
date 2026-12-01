@@ -44,6 +44,9 @@ type TTSConfig struct {
 	OpusBitrate int `json:"opus_bitrate,omitempty"`
 	// Normalize indicates whether to normalize/clean the input text. Default: true.
 	Normalize *bool `json:"normalize,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". See ConvertParams.Language.
+	Language string `json:"language,omitempty"`
 	// ChunkLength is the characters per generation chunk. Range: 100-300. Default: 200.
 	ChunkLength int `json:"chunk_length,omitempty"`
 	// Latency is the generation mode. Options: "normal", "balanced". Default: "balanced".
@@ -74,6 +77,14 @@ type ConvertParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -94,6 +105,14 @@ type StreamParams struct {
 	Format AudioFormat `json:"format,omitempty"`
 	// Latency is the generation mode.
 	Latency LatencyMode `json:"latency,omitempty"`
+	// Language is the BCP-47 tag of the text's language, such as "en", "es-MX"
+	// or "zh-CN". It changes how text normalization spells out numbers,
+	// dates, units and symbols; it does not change the voice. It is sent as
+	// given and the API checks it. When set, it overrides Config.Language;
+	// when empty, Config.Language is used. When both are empty, the field is
+	// not sent and the API detects the language of each chunk; "auto" asks
+	// for detection even when Config.Language is set.
+	Language string `json:"language,omitempty"`
 	// Speed is a shorthand for setting prosody speed (0.5-2.0).
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
@@ -111,6 +130,7 @@ type ttsRequest struct {
 	References  []ReferenceAudio `json:"references,omitempty" msgpack:"references,omitempty"`
 	ReferenceID string           `json:"reference_id,omitempty" msgpack:"reference_id,omitempty"`
 	Normalize   *bool            `json:"normalize,omitempty" msgpack:"normalize,omitempty"`
+	Language    string           `json:"language,omitempty" msgpack:"language,omitempty"`
 	Latency     LatencyMode      `json:"latency,omitempty" msgpack:"latency,omitempty"`
 	Prosody     *Prosody         `json:"prosody,omitempty" msgpack:"prosody,omitempty"`
 	TopP        float64          `json:"top_p,omitempty" msgpack:"top_p,omitempty"`
@@ -131,6 +151,7 @@ func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 		Speed:       params.Speed,
 		Config:      params.Config,
 	})
@@ -180,6 +201,7 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		References:  params.References,
 		Format:      params.Format,
 		Latency:     params.Latency,
+		Language:    params.Language,
 	}
 
 	// Apply speed as prosody
@@ -204,6 +226,9 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		}
 		if cfg.Normalize != nil {
 			req.Normalize = cfg.Normalize
+		}
+		if cfg.Language != "" && req.Language == "" {
+			req.Language = cfg.Language
 		}
 		if cfg.ChunkLength != 0 {
 			req.ChunkLength = cfg.ChunkLength
@@ -459,7 +484,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		header.Set("model", string(model))
 	}
 
-	conn, _, err := dialer.DialContext(ctx, wsURL, header)
+	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}
@@ -490,7 +515,9 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		return nil, fmt.Errorf("failed to send start event: %w", err)
 	}
 
-	return startWebSocketStream(conn, textChan), nil
+	stream := startWebSocketStream(conn, textChan)
+	stream.Header = resp.Header
+	return stream, nil
 }
 
 // startWebSocketStream runs a stream on a connection whose start event has
@@ -543,6 +570,11 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 // the connection. When Next has returned false, or Read has returned an error
 // or io.EOF, the connection is already closed.
 type WebSocketAudioStream struct {
+	// Header holds the headers of the handshake response that opened the
+	// connection, for example x-fish-trace-id. It stays readable after the
+	// stream has ended and was closed.
+	Header http.Header `json:"-"`
+
 	audioChan <-chan []byte
 	// result is how the stream ended. It is committed before audioChan is
 	// closed.

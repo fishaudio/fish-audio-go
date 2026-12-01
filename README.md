@@ -87,6 +87,18 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
+**Language of the text:**
+
+```go
+// "$300" is read as "trescientos pesos" with es-MX, "trescientos dólares" with es
+audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
+	Text:     "La entrada cuesta $300.",
+	Language: "es-MX",
+})
+```
+
+`Language` is a BCP-47 tag such as `en`, `es-MX` or `zh-CN`. It only changes how numbers, dates, units and symbols are spelled out before synthesis; it does not change the voice or accent. It is also available on `StreamParams` and `TTSConfig`; a value on the params overrides the config, and an empty one uses the config. When neither sets it, the API detects the language of each chunk, which is also the right choice for text that mixes languages; `"auto"` asks for detection even when the config sets a language. On `StreamWebSocket` it applies to the whole session. See [supported normalization languages](https://docs.fish.audio/features/text-to-speech#supported-normalization-languages).
+
 **Choosing a model:**
 
 ```go
@@ -269,6 +281,21 @@ if err != nil {
 	}
 }
 ```
+
+### Trace IDs
+
+Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream that `TTS.Stream` returns has the response headers:
+
+```go
+stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
+if err != nil {
+	return err // the stream could not be opened
+}
+audio, err := stream.Collect()
+traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
+```
+
+`TTS.StreamWebSocket` returns a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
 
 ## Resources
 
