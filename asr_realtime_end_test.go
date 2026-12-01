@@ -2,17 +2,19 @@ package fishaudio
 
 import (
 	"context"
+	"crypto/tls"
+	"net"
+	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/gorilla/websocket"
 )
 
-// connClosed reports whether the stream's connection is closed: a write on a
-// closed gorilla connection fails with net.ErrClosed. An open one takes the
-// ping, which the fake server ignores.
+// connClosed reports whether the stream's TCP connection is closed. It asks
+// the socket itself: a deadline cannot be set on a closed net.Conn. (A
+// WebSocket write is no test: after the close frame, gorilla refuses every
+// write with ErrCloseSent while the socket may still be open.)
 func connClosed(s *ASRRealtimeStream) bool {
-	return s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second)) != nil
+	return s.conn.NetConn().SetWriteDeadline(time.Time{}) != nil
 }
 
 // The end of a session is visible only once the connection is closed: when
@@ -103,5 +105,38 @@ func TestASRRealtime_ZeroValueStream(t *testing.T) {
 	}
 	if s.Next() {
 		t.Error("Next() = true on a zero-value stream")
+	}
+}
+
+// On a TLS connection whose peer has stopped reading, closeAtOnce returns at
+// once; tls.Conn.Close would wait up to 5 s to write its close_notify.
+func TestCloseAtOnce_TLSPeerNotReading(t *testing.T) {
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS() // only for its certificate
+	cert := ts.TLS.Certificates
+	ts.Close()
+
+	clientSide, serverSide := net.Pipe()
+	defer func() { _ = serverSide.Close() }()
+	server := tls.Server(serverSide, &tls.Config{Certificates: cert})
+	client := tls.Client(clientSide, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a test certificate
+	handshake := make(chan error, 1)
+	go func() { handshake <- server.Handshake() }()
+	if err := client.Handshake(); err != nil {
+		t.Fatalf("client handshake: %v", err)
+	}
+	if err := <-handshake; err != nil {
+		t.Fatalf("server handshake: %v", err)
+	}
+	// The server reads nothing more: on a net.Pipe every write now blocks.
+
+	start := time.Now()
+	closeAtOnce(client)
+	_ = client.Close()
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("close took %v, want at once", took)
+	}
+	if err := clientSide.SetWriteDeadline(time.Time{}); err == nil {
+		t.Error("the connection under the TLS one is still open")
 	}
 }

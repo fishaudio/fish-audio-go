@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -260,7 +261,9 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 //
 // The stream ends when the server sends ASRSessionDoneEvent (after the audio
 // channel is closed), when the session fails, when ctx is canceled, or when
-// Close is called. The connection is closed by then, whichever it was.
+// Close is called. The connection is closed by then, whichever it was: the
+// SDK first offers the server a close frame, for at most 250 ms when the
+// server has stopped reading, and then closes the connection.
 type ASRRealtimeStream struct {
 	// Header holds the headers of the handshake response that opened the
 	// connection, for example x-fish-trace-id. It stays readable after the
@@ -519,6 +522,19 @@ func (s *ASRRealtimeStream) writeFrame(data []byte) error {
 	return nil
 }
 
+// closeAtOnce closes c without waiting for the peer. On a TLS connection,
+// tls.Conn.Close first writes a close_notify alert, with its own 5-second
+// deadline, and would hold up the end of the session that long when the peer
+// has stopped reading. The close frame has already been offered, so the TCP
+// connection under the TLS one is closed directly; the TLS Close that follows
+// then fails at once.
+func closeAtOnce(c net.Conn) {
+	if t, ok := c.(*tls.Conn); ok {
+		c = t.NetConn()
+	}
+	_ = c.Close()
+}
+
 // asrAfterDone, if set, runs in end right after done is closed. Tests use it
 // to look at a session at the moment it is marked as ended.
 var asrAfterDone func(*ASRRealtimeStream)
@@ -546,6 +562,7 @@ func (s *ASRRealtimeStream) end(err error, discard bool) bool {
 			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
 			time.Now().Add(asrCloseFrameTimeout))
 		// Unblocks a ReadMessage or WriteMessage in progress.
+		closeAtOnce(s.conn.NetConn())
 		_ = s.conn.Close()
 
 		// The error and the discard become visible together, and before
