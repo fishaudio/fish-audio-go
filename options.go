@@ -78,9 +78,10 @@ type WebSocketOptions struct {
 
 	// Header holds extra headers sent on the WebSocket handshake, for
 	// example a W3C traceparent. It is copied when the connection is made.
-	// Authorization and model are always set by the SDK; entries with those
-	// names, in any casing, are ignored. A User-Agent, in any casing, is
-	// appended to the SDK's own.
+	// An Authorization, in any casing, replaces the API key, as
+	// RequestOptions.AdditionalHeaders does on an HTTP call. A model entry is
+	// ignored: the model is the one the stream parameters choose. A
+	// User-Agent, in any casing, is appended to the SDK's own.
 	Header http.Header
 }
 

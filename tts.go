@@ -305,19 +305,30 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		WriteBufferSize: opts.WriteBufferSize,
 	}
 
-	// Copy the caller's headers, then set auth and model; the SDK's own win.
-	// A caller's User-Agent is appended to the SDK's, as on HTTP calls.
+	// Copy the caller's headers, then set auth and model. A caller's
+	// Authorization replaces the API key, as on HTTP calls; model is always
+	// the one params choose. A caller's User-Agent is appended to the SDK's.
 	header := http.Header{}
-	var userAgentKeys []string
+	var userAgentKeys, authorizationKeys []string
 	for k, v := range opts.Header {
-		if strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "model") {
-			continue
-		}
-		if strings.EqualFold(k, "User-Agent") {
+		switch {
+		case strings.EqualFold(k, "model"):
+		case strings.EqualFold(k, "Authorization"):
+			authorizationKeys = append(authorizationKeys, k)
+		case strings.EqualFold(k, "User-Agent"):
 			userAgentKeys = append(userAgentKeys, k)
-			continue
+		default:
+			header[k] = append([]string(nil), v...)
 		}
-		header[k] = append([]string(nil), v...)
+	}
+	authorization := "Bearer " + s.client.apiKey
+	// With two spellings, the last value in key order, so every run sends
+	// the same one.
+	sort.Strings(authorizationKeys)
+	for _, k := range authorizationKeys {
+		if v := opts.Header[k]; len(v) > 0 {
+			authorization = v[len(v)-1]
+		}
 	}
 	// Every value the caller gave, in key order, so that two spellings of
 	// the name give the same result on every run.
@@ -326,7 +337,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	for _, k := range userAgentKeys {
 		callerUserAgent = append(callerUserAgent, opts.Header[k]...)
 	}
-	header.Set("Authorization", "Bearer "+s.client.apiKey)
+	header.Set("Authorization", authorization)
 	// Without this, the handshake would carry Go's default Go-http-client/1.1.
 	header.Set("User-Agent", userAgentWith(strings.Join(callerUserAgent, " ")))
 	if model := s.getModel(params); model != "" {

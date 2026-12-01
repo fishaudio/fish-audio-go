@@ -998,15 +998,42 @@ func TestTTSService_StreamWebSocket_Header(t *testing.T) {
 	}
 }
 
-func TestTTSService_StreamWebSocket_HeaderCannotReplaceAuthOrModel(t *testing.T) {
+func TestTTSService_StreamWebSocket_HeaderAuthorizationReplacesTheKey(t *testing.T) {
+	for _, key := range []string{"Authorization", "authorization"} {
+		client, got := newHandshakeServer(t)
+
+		opts := DefaultWebSocketOptions()
+		opts.Header = http.Header{key: {"Bearer other"}}
+		h := streamWebSocket(t, client, got, opts)
+
+		if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer other" {
+			t.Errorf("Header[%q]: Authorization = %q, want exactly [Bearer other]", key, v)
+		}
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderAuthorizationInTwoSpellings(t *testing.T) {
 	client, got := newHandshakeServer(t)
 
 	opts := DefaultWebSocketOptions()
 	opts.Header = http.Header{
-		"Authorization": {"Bearer other"},
-		"authorization": {"Bearer other"},
-		"Model":         {"other"},
-		"MODEL":         {"other"},
+		"authorization": {"Bearer second"},
+		"Authorization": {"Bearer first"},
+	}
+	h := streamWebSocket(t, client, got, opts)
+
+	if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer second" {
+		t.Errorf("Authorization = %q, want exactly [Bearer second]", v)
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderCannotReplaceModel(t *testing.T) {
+	client, got := newHandshakeServer(t)
+
+	opts := DefaultWebSocketOptions()
+	opts.Header = http.Header{
+		"Model": {"other"},
+		"MODEL": {"other"},
 	}
 	before := opts.Header.Clone()
 	h := streamWebSocket(t, client, got, opts)
