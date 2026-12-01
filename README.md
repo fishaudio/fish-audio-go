@@ -306,6 +306,31 @@ traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
 
 `TTS.StreamWebSocket` returns a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
 
+## Tracing
+
+The SDK does not create spans or inject trace headers itself. Your application propagates the W3C `traceparent`.
+
+Every HTTP call goes through the client passed to `WithHTTPClient`, so an `otelhttp` transport covers them all:
+
+```go
+otel.SetTextMapPropagator(propagation.TraceContext{})
+
+client := fishaudio.NewClient(fishaudio.WithHTTPClient(&http.Client{
+	Transport: otelhttp.NewTransport(http.DefaultTransport),
+}))
+```
+
+`TTS.StreamWebSocket` does not use that client. Put the trace on its handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
+
+```go
+h := http.Header{}
+propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(h))
+opts := fishaudio.DefaultWebSocketOptions()
+opts.Header = h
+wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, params, opts)
+```
+
+
 ## Resources
 
 - **Documentation:** [Go package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [Fish Audio docs](https://docs.fish.audio)
