@@ -249,7 +249,14 @@ func TestUserAgent_TTSWebSocketHandshake(t *testing.T) {
 		_ = stream.Close()
 	}
 
-	h := <-headers
+	// The handler sends the headers before it answers, so they are here when
+	// StreamWebSocket returns, unless the dial never reached the server.
+	var h http.Header
+	select {
+	case h = <-headers:
+	default:
+		t.Fatalf("the server got no handshake; StreamWebSocket() error = %v", err)
+	}
 	if got := h.Values("User-Agent"); len(got) != 1 || got[0] != userAgent {
 		t.Errorf("handshake User-Agent = %q, want exactly [%q]", got, userAgent)
 	}
@@ -269,11 +276,18 @@ func TestUserAgent_RefusedTTSWebSocketHandshakeSentIt(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
 	textChan := make(chan string)
 	close(textChan)
-	if _, err := client.TTS.StreamWebSocket(context.Background(), textChan, &StreamParams{}, nil); err == nil {
+	_, err := client.TTS.StreamWebSocket(context.Background(), textChan, &StreamParams{}, nil)
+	if err == nil {
 		t.Fatal("expected an error for a refused handshake")
 	}
 
-	if got := (<-headers).Values("User-Agent"); len(got) != 1 || got[0] != userAgent {
+	var h http.Header
+	select {
+	case h = <-headers:
+	default:
+		t.Fatalf("the server got no handshake; StreamWebSocket() error = %v", err)
+	}
+	if got := h.Values("User-Agent"); len(got) != 1 || got[0] != userAgent {
 		t.Errorf("handshake User-Agent = %q, want exactly [%q]", got, userAgent)
 	}
 }

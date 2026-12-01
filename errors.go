@@ -105,7 +105,20 @@ func (e *ServerError) Unwrap() error {
 	return e.APIError
 }
 
-// WebSocketError is raised when WebSocket connection or streaming fails.
+// WebSocketError is a WebSocket failure.
+//
+// On a TTS WebSocket stream it is the error of a stream that the server ended
+// with an error. For a server "error" message, Message is the message's text,
+// or a text of the SDK's own when it has none; for a "finish" message with the
+// reason "error" it is always the SDK's own text. A TTS stream can also fail
+// with the error of the connection or of a send, which are not
+// WebSocketErrors, so check for any non-nil error.
+//
+// On a realtime speech-to-text session it is a failure on the SDK's side of
+// the connection: the dial, a send, a ping or pong, a lost connection, a
+// message that cannot be decoded, or a send after the session ended. Err is
+// the underlying error, if any. An error the server reports, or a close by
+// the server before session_done, is an ASRRealtimeError.
 type WebSocketError struct {
 	Message string
 	// Err is the underlying error, if any.

@@ -6,6 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -109,7 +112,7 @@ func TestTTSService_BuildRequest_WithConfig(t *testing.T) {
 			Format:      AudioFormatOpus,
 			SampleRate:  44100,
 			MP3Bitrate:  192,
-			OpusBitrate: 64,
+			OpusBitrate: 64000,
 			Normalize:   &normalize,
 			ChunkLength: 250,
 			Latency:     LatencyNormal,
@@ -129,8 +132,8 @@ func TestTTSService_BuildRequest_WithConfig(t *testing.T) {
 	if req.MP3Bitrate != 192 {
 		t.Errorf("MP3Bitrate = %d, want %d", req.MP3Bitrate, 192)
 	}
-	if req.OpusBitrate != 64 {
-		t.Errorf("OpusBitrate = %d, want %d", req.OpusBitrate, 64)
+	if req.OpusBitrate != 64000 {
+		t.Errorf("OpusBitrate = %d, want %d", req.OpusBitrate, 64000)
 	}
 	if req.Normalize == nil || *req.Normalize != true {
 		t.Error("Normalize should be true")
@@ -340,6 +343,18 @@ func TestTTSService_Convert(t *testing.T) {
 
 // --- WebSocketAudioStream unit tests ---
 
+// testStream builds a stream that has no connection. An error waiting in
+// errChan is the result the stream ended with.
+func testStream(audioChan chan []byte, errChan chan error) *WebSocketAudioStream {
+	result := newWSResult()
+	select {
+	case err := <-errChan:
+		result.commit(err)
+	default:
+	}
+	return &WebSocketAudioStream{audioChan: audioChan, result: result}
+}
+
 func TestWebSocketAudioStream_NextAndBytes(t *testing.T) {
 	audioChan := make(chan []byte, 3)
 	errChan := make(chan error, 1)
@@ -349,10 +364,7 @@ func TestWebSocketAudioStream_NextAndBytes(t *testing.T) {
 	audioChan <- []byte("chunk3")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	var collected bytes.Buffer
 	count := 0
@@ -376,11 +388,9 @@ func TestWebSocketAudioStream_Error(t *testing.T) {
 	audioChan := make(chan []byte, 1)
 	errChan := make(chan error, 1)
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	if stream.Next() {
 		t.Error("Next() should return false when error is available")
@@ -403,10 +413,7 @@ func TestWebSocketAudioStream_Collect(t *testing.T) {
 	audioChan <- []byte("ccc")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	data, err := stream.Collect()
 	if err != nil {
@@ -423,11 +430,9 @@ func TestWebSocketAudioStream_CollectError(t *testing.T) {
 
 	audioChan <- []byte("data")
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	_, err := stream.Collect()
 	if err == nil {
@@ -442,10 +447,7 @@ func TestWebSocketAudioStream_Read(t *testing.T) {
 	audioChan <- []byte("hello world")
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	// Read with small buffer to test partial reads
 	buf := make([]byte, 5)
@@ -484,10 +486,7 @@ func TestWebSocketAudioStream_ReadEOF(t *testing.T) {
 	errChan := make(chan error, 1)
 	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	buf := make([]byte, 10)
 	n, err := stream.Read(buf)
@@ -503,11 +502,9 @@ func TestWebSocketAudioStream_ReadError(t *testing.T) {
 	audioChan := make(chan []byte, 1)
 	errChan := make(chan error, 1)
 	errChan <- io.ErrUnexpectedEOF
+	close(audioChan)
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	buf := make([]byte, 10)
 	n, err := stream.Read(buf)
@@ -525,10 +522,7 @@ func TestWebSocketAudioStream_Close(t *testing.T) {
 
 	audioChan <- []byte("data")
 
-	stream := &WebSocketAudioStream{
-		audioChan: audioChan,
-		errChan:   errChan,
-	}
+	stream := testStream(audioChan, errChan)
 
 	err := stream.Close()
 	if err != nil {
@@ -729,14 +723,14 @@ func TestTTSService_StreamWebSocket_ServerErrorEvent(t *testing.T) {
 }
 
 func TestWebSocketAudioStream_ErrorQueuedBeforeClose(t *testing.T) {
-	// The receiver queues its error and then closes the audio channel, so both
-	// are ready when Next or Read looks. The error must win every time.
+	// The reader commits its error and then closes the audio channel. Next
+	// and Read must report the error every time, not a clean end.
 	for i := 0; i < 200; i++ {
 		audioChan := make(chan []byte)
 		errChan := make(chan error, 1)
 		errChan <- &WebSocketError{Message: "boom"}
 		close(audioChan)
-		stream := &WebSocketAudioStream{audioChan: audioChan, errChan: errChan}
+		stream := testStream(audioChan, errChan)
 		if stream.Next() {
 			t.Fatal("Next() = true, want false")
 		}
@@ -746,7 +740,7 @@ func TestWebSocketAudioStream_ErrorQueuedBeforeClose(t *testing.T) {
 
 		readErrChan := make(chan error, 1)
 		readErrChan <- &WebSocketError{Message: "boom"}
-		reader := &WebSocketAudioStream{audioChan: audioChan, errChan: readErrChan}
+		reader := testStream(audioChan, readErrChan)
 		if _, err := reader.Read(make([]byte, 8)); err == nil || err == io.EOF {
 			t.Fatalf("iteration %d: Read() error = %v, want the queued error", i, err)
 		}
@@ -931,5 +925,254 @@ func TestTTSService_StreamWebSocket_DefaultModel(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timeout waiting for WebSocket upgrade request")
+	}
+}
+
+// --- WebSocketOptions.Header ---
+
+// newHandshakeServer starts a WebSocket server that sends the headers of each
+// handshake it receives to the returned channel, then finishes the stream.
+func newHandshakeServer(t *testing.T) (*Client, <-chan http.Header) {
+	t.Helper()
+	got := make(chan http.Header, 16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Clone()
+		conn, err := wsUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _, _ = conn.ReadMessage()
+		data, _ := msgpack.Marshal(wsResponse{Event: "finish", Reason: "stop"})
+		_ = conn.WriteMessage(websocket.BinaryMessage, data)
+	}))
+	t.Cleanup(server.Close)
+	return NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)), got
+}
+
+// streamWebSocket opens a stream with opts, collects it and returns the
+// headers the server received on the handshake.
+func streamWebSocket(t *testing.T, client *Client, got <-chan http.Header, opts *WebSocketOptions) http.Header {
+	t.Helper()
+	textChan := make(chan string)
+	close(textChan)
+	stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, &StreamParams{}, opts)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	if _, err := stream.Collect(); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	return <-got
+}
+
+func TestTTSService_StreamWebSocket_Header(t *testing.T) {
+	client, got := newHandshakeServer(t)
+	const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+	opts := DefaultWebSocketOptions()
+	opts.Header = http.Header{
+		"traceparent": {tp}, // non-canonical key, as a map literal allows
+		"X-Multi":     {"a", "b"},
+	}
+	before := opts.Header.Clone()
+	h := streamWebSocket(t, client, got, opts)
+
+	if !reflect.DeepEqual(opts.Header, before) {
+		t.Errorf("caller's Header changed: %v, want %v", opts.Header, before)
+	}
+	if v := h.Values("Traceparent"); len(v) != 1 || v[0] != tp {
+		t.Errorf("traceparent = %q, want [%q]", v, tp)
+	}
+	if v := h.Values("X-Multi"); len(v) != 2 || v[0] != "a" || v[1] != "b" {
+		t.Errorf("X-Multi = %q, want [a b]", v)
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderAuthorizationReplacesTheKey(t *testing.T) {
+	for _, key := range []string{"Authorization", "authorization"} {
+		client, got := newHandshakeServer(t)
+
+		opts := DefaultWebSocketOptions()
+		opts.Header = http.Header{key: {"Bearer other"}}
+		h := streamWebSocket(t, client, got, opts)
+
+		if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer other" {
+			t.Errorf("Header[%q]: Authorization = %q, want exactly [Bearer other]", key, v)
+		}
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderAuthorizationInTwoSpellings(t *testing.T) {
+	// Map order is random, so one run could pass by luck. With four
+	// spellings and 20 runs, a version that does not sort the keys passes
+	// with a chance far below one in a million.
+	for i := 0; i < 20; i++ {
+		client, got := newHandshakeServer(t)
+
+		opts := DefaultWebSocketOptions()
+		opts.Header = http.Header{
+			"AUTHORIZATION": {"Bearer a"},
+			"Authorization": {"Bearer b"},
+			"authorization": {"Bearer last"},
+			"aUTHORIZATION": {"Bearer c"},
+		}
+		h := streamWebSocket(t, client, got, opts)
+
+		if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer last" {
+			t.Fatalf("run %d: Authorization = %q, want exactly [Bearer last]", i, v)
+		}
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderAuthorizationValues(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		header http.Header
+		want   string
+	}{
+		{"several values send the last", http.Header{"Authorization": {"Bearer one", "Bearer two"}}, "Bearer two"},
+		{"an empty value is sent", http.Header{"Authorization": {""}}, ""},
+		{"no values keep the API key", http.Header{"Authorization": {}}, "Bearer test-key"},
+		{"a spelling with no values is skipped", http.Header{"Authorization": {"Bearer kept"}, "authorization": {}}, "Bearer kept"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, got := newHandshakeServer(t)
+			opts := DefaultWebSocketOptions()
+			opts.Header = tc.header
+			h := streamWebSocket(t, client, got, opts)
+
+			if v := h.Values("Authorization"); len(v) != 1 || v[0] != tc.want {
+				t.Errorf("Authorization = %q, want exactly [%q]", v, tc.want)
+			}
+		})
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderCannotReplaceModel(t *testing.T) {
+	client, got := newHandshakeServer(t)
+
+	opts := DefaultWebSocketOptions()
+	opts.Header = http.Header{
+		"Model": {"other"},
+		"MODEL": {"other"},
+	}
+	before := opts.Header.Clone()
+	h := streamWebSocket(t, client, got, opts)
+
+	if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer test-key" {
+		t.Errorf("Authorization = %q, want [Bearer test-key]", v)
+	}
+	if v := h.Values("Model"); len(v) != 1 || v[0] != "s2.1-pro" {
+		t.Errorf("model = %q, want [s2.1-pro]", v)
+	}
+	if !reflect.DeepEqual(opts.Header, before) {
+		t.Errorf("caller's Header changed: %v, want %v", opts.Header, before)
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderUserAgentIsAppended(t *testing.T) {
+	for _, key := range []string{"User-Agent", "user-agent"} {
+		client, got := newHandshakeServer(t)
+
+		opts := DefaultWebSocketOptions()
+		opts.Header = http.Header{key: {"my-app/1.0"}}
+		h := streamWebSocket(t, client, got, opts)
+
+		want := userAgent + " my-app/1.0"
+		if v := h.Values("User-Agent"); len(v) != 1 || v[0] != want {
+			t.Errorf("Header[%q]: handshake User-Agent = %q, want exactly [%q]", key, v, want)
+		}
+	}
+}
+
+func TestTTSService_StreamWebSocket_HeaderUserAgentInTwoSpellings(t *testing.T) {
+	client, got := newHandshakeServer(t)
+
+	opts := DefaultWebSocketOptions()
+	opts.Header = http.Header{
+		"user-agent": {"integration/2.0"},
+		"User-Agent": {"my-app/1.0", "build/7"},
+	}
+	h := streamWebSocket(t, client, got, opts)
+
+	want := userAgent + " my-app/1.0 build/7 integration/2.0"
+	if v := h.Values("User-Agent"); len(v) != 1 || v[0] != want {
+		t.Errorf("handshake User-Agent = %q, want exactly [%q]", v, want)
+	}
+}
+
+func TestTTSService_StreamWebSocket_NilAndDefaultOptionsHeaders(t *testing.T) {
+	for name, opts := range map[string]*WebSocketOptions{
+		"nil":     nil,
+		"default": DefaultWebSocketOptions(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, got := newHandshakeServer(t)
+			h := streamWebSocket(t, client, got, opts)
+
+			if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer test-key" {
+				t.Errorf("Authorization = %q, want [Bearer test-key]", v)
+			}
+			if v := h.Values("Model"); len(v) != 1 || v[0] != "s2.1-pro" {
+				t.Errorf("model = %q, want [s2.1-pro]", v)
+			}
+			if v := h.Values("User-Agent"); len(v) != 1 || v[0] != userAgent {
+				t.Errorf("User-Agent = %q, want [%q]", v, userAgent)
+			}
+			for k := range h {
+				switch k {
+				case "Authorization", "Model", "Connection", "Upgrade", "User-Agent",
+					"Sec-Websocket-Key", "Sec-Websocket-Version":
+				default:
+					t.Errorf("unexpected handshake header %q", k)
+				}
+			}
+		})
+	}
+}
+
+func TestTTSService_StreamWebSocket_ConcurrentHeaders(t *testing.T) {
+	client, got := newHandshakeServer(t)
+
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			opts := DefaultWebSocketOptions()
+			opts.Header = http.Header{"X-Stream": {strconv.Itoa(i)}}
+			textChan := make(chan string)
+			close(textChan)
+			stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, opts)
+			if err == nil {
+				_, err = stream.Collect()
+			}
+			errs <- err
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("StreamWebSocket() error = %v", err)
+		}
+	}
+
+	seen := map[string]bool{}
+	for i := 0; i < n; i++ {
+		v := (<-got).Values("X-Stream")
+		if len(v) != 1 {
+			t.Fatalf("X-Stream = %q, want one value", v)
+		}
+		if seen[v[0]] {
+			t.Errorf("X-Stream %q sent twice", v[0])
+		}
+		seen[v[0]] = true
+	}
+	if len(seen) != n {
+		t.Errorf("got %d distinct X-Stream values, want %d", len(seen), n)
 	}
 }
