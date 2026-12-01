@@ -282,6 +282,15 @@ if err != nil {
 }
 ```
 
+Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
+
+```go
+var apiErr *fishaudio.APIError
+if errors.As(err, &apiErr) {
+	fmt.Println(apiErr.Header.Get("x-fish-trace-id"), apiErr.Header.Get("x-fish-error-code"))
+}
+```
+
 ### Trace IDs
 
 Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream that `TTS.Stream` returns has the response headers:
