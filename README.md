@@ -289,7 +289,7 @@ if err := wsStream.Err(); err != nil {
 }
 ```
 
-`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `wsStream.Close()` when `ctx` ends; `Close` is safe from any goroutine. Close the text channel to finish normally. Once the stream has ended, for any reason, the SDK stops reading the text channel, so the producer selects on `ctx.Done()` at each send.
+`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `wsStream.Close()` when `ctx` ends; `Close` is safe from any goroutine. Close the text channel to finish normally. Once the stream has ended, for any reason, the SDK stops reading the text channel, so the producer selects on `ctx.Done()` at each send. `Next` returning false does not mean the SDK has let go of the channel: it may still take one more item until `Close()` has returned. To reuse the channel for another stream, call `Close()` first.
 
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
