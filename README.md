@@ -109,11 +109,11 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-Available models: `ModelS3Pro` (default), `ModelS21Pro`, `ModelS21ProFree`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31).
+Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits; latency `"low"` is not available), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31; requests that specify `s1` are then served by `s3-pro`). `ModelS21ProFree` (`s2.1-pro-free`) is the earlier name of `ModelS3ProFree`; the API still accepts it and serves it with `s3-pro-free`.
 
 The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
-`ModelS3Pro` and the `s3-pro` default are not in v1.2.x or earlier; v1.2.x defaults to `s2.1-pro`. In those releases, pass `Model: "s3-pro"`. To keep `s2.1-pro` in later releases, set `Model: fishaudio.ModelS21Pro`.
+`ModelS3Pro`, `ModelS3ProFree` and the `s3-pro` default are not in v1.2.x or earlier; v1.2.x defaults to `s2.1-pro`. In those releases, pass `Model: "s3-pro"`. To keep `s2.1-pro` in later releases, set `Model: fishaudio.ModelS21Pro`.
 
 **Reusable configuration:**
 
@@ -161,7 +161,7 @@ audio, err := stream.Collect()
 ```go
 audioData, _ := os.ReadFile("audio.wav")
 result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
-	Model:    fishaudio.ASRModelTranscribe1Pro, // optional; recommended
+	Model:    fishaudio.ASRModelTranscribe2Pro, // optional; recommended
 	Language: "en",
 })
 if err != nil {

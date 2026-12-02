@@ -60,16 +60,22 @@ const (
 	ModelSpeech16 Model = "speech-1.6"
 	// ModelS1 is the S1 model.
 	//
-	// Deprecated: s1 retires on 2026-12-31. Use ModelS21Pro instead.
+	// Deprecated: s1 retires on 2026-12-31; after that date, requests that
+	// specify it are served by s3-pro. Use ModelS3Pro instead.
 	ModelS1 Model = "s1"
 	// ModelS2Pro is the previous-generation S2 Pro model.
 	ModelS2Pro Model = "s2-pro"
 	// ModelS21Pro is the S2.1 Pro model, the SDK default in v1.2.x.
 	ModelS21Pro Model = "s2.1-pro"
-	// ModelS21ProFree is the free tier of S2.1 Pro.
+	// ModelS21ProFree is the earlier name of ModelS3ProFree. The API still
+	// accepts it and serves it with s3-pro-free. Use ModelS3ProFree instead.
 	ModelS21ProFree Model = "s2.1-pro-free"
 	// ModelDrama3 is the Drama 3 model.
 	ModelDrama3 Model = "drama-3"
 	// ModelS3Pro is the S3 Pro model and the SDK default.
 	ModelS3Pro Model = "s3-pro"
+	// ModelS3ProFree is the free tier of S3 Pro: the same model at $0 under
+	// fair-use limits, for testing and prototyping. Latency "low" is not
+	// available on it.
+	ModelS3ProFree Model = "s3-pro-free"
 )
