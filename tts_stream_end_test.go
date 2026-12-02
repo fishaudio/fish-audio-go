@@ -766,6 +766,40 @@ func TestTTSService_StreamWebSocket_ContextCoversConnectingOnly(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
+// The README's way to stop a stream when ctx ends: context.AfterFunc calls
+// Close, which releases a Next that is waiting for audio.
+func TestTTSService_StreamWebSocket_AfterFuncCloseEndsNextOnCancel(t *testing.T) {
+	release := make(chan struct{})
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) { <-release })
+	defer close(release)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := client.TTS.StreamWebSocket(ctx, make(chan string), nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	defer stop()
+
+	next := make(chan bool, 1)
+	go func() { next <- stream.Next() }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case ok := <-next:
+		if ok {
+			t.Error("Next() = true after cancel, want false")
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("Next() still waiting after ctx was canceled")
+	}
+	if err := stream.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil after Close", err)
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
 func TestTTSService_StreamWebSocket_ContextCancelledBeforeDial(t *testing.T) {
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {})
 

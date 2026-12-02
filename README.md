@@ -273,6 +273,15 @@ if err := wsStream.Err(); err != nil {
 }
 ```
 
+`ctx` covers connecting and sending the start message only. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream, so code that passes a short-lived context just to connect keeps streaming. Close the text channel to finish normally, or call `wsStream.Close()` to stop at once; `Close` is safe from any goroutine. To stop the stream when `ctx` ends, tie the two together:
+
+```go
+stop := context.AfterFunc(ctx, func() { wsStream.Close() })
+defer stop()
+```
+
+Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
+
 [Learn more](https://docs.fish.audio/features/realtime-streaming)
 
 ### Voice Cloning

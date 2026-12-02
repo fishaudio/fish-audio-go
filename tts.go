@@ -473,7 +473,8 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
-// does not end a stream that has started; call Close to stop one.
+// does not end a stream that has started; call Close to stop one. To stop
+// the stream when ctx ends, call Close from context.AfterFunc(ctx, ...).
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
