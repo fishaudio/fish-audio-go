@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -338,6 +339,29 @@ func TestTTSService_Convert(t *testing.T) {
 
 	if string(data) != string(audioData) {
 		t.Errorf("audio data = %q, want %q", string(data), string(audioData))
+	}
+}
+
+func TestTTSService_Convert_SendsLatencyLow(t *testing.T) {
+	var got map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("audio"))
+	}))
+	defer server.Close()
+
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+	if _, err := client.TTS.Convert(context.Background(), &ConvertParams{
+		Text:    "Hello",
+		Latency: LatencyLow,
+	}); err != nil {
+		t.Fatalf("Convert() error = %v", err)
+	}
+	if got["latency"] != "low" {
+		t.Errorf("body latency = %v, want %q", got["latency"], "low")
 	}
 }
 
