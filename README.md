@@ -61,7 +61,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	os.WriteFile("output.mp3", audio, 0644)
+	if err := os.WriteFile("output.mp3", audio, 0644); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
@@ -153,8 +155,11 @@ if err := stream.Err(); err != nil {
 }
 
 // Or collect all chunks at once
-stream, _ := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
-audio, err := stream.Collect()
+whole, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
+if err != nil {
+	log.Fatal(err)
+}
+audio, err := whole.Collect()
 ```
 
 [Learn more](https://docs.fish.audio/features/text-to-speech)
