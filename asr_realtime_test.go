@@ -973,6 +973,33 @@ func TestASRRealtime_DroppedConnection(t *testing.T) {
 		}
 		assertNoASRGoroutines(t)
 	})
+	// The session returned that way is already over: it takes no audio from
+	// the caller, who may reuse the channel for a retry.
+	t.Run("takes no audio once it is over", func(t *testing.T) {
+		asrBeforeStartWait = func(s *ASRRealtimeStream) {
+			select {
+			case <-s.done:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		defer func() { asrBeforeStartWait = nil }()
+		for i := 0; i < 20; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() != nil {
+					_ = c.conn.UnderlyingConn().Close()
+				}
+			})
+			audio := make(chan []byte, 1)
+			audio <- []byte{1, 2}
+			stream := mustStream(t, f, context.Background(), audio, nil)
+			collect(t, stream)
+			_ = stream.Close() // returns once the sender has exited
+			if len(audio) != 1 {
+				t.Fatalf("run %d: the session took the chunk after Done was closed", i)
+			}
+		}
+		assertNoASRGoroutines(t)
+	})
 	// After an error that ends the session, the server's error is the
 	// result: there is just no close code to go with it.
 	t.Run("after a fatal error", func(t *testing.T) {

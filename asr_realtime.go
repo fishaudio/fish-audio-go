@@ -860,6 +860,16 @@ func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Dura
 	}
 
 	for {
+		// Once the session is over, take nothing more from the caller: the
+		// select below picks at random among ready cases, and could take a
+		// waiting chunk although done is closed. This holds whichever way the
+		// session ended, also before StreamWebSocket returned.
+		select {
+		case <-s.done:
+			return
+		default:
+		}
+
 		// A control message that is waiting goes first. Left to the select
 		// below, it would be chosen at random against waiting audio, and a
 		// finalize could trail behind chunks of the next turn.
