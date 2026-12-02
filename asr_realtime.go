@@ -145,29 +145,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		ReadBufferSize:   opts.ReadBufferSize,
 		WriteBufferSize:  opts.WriteBufferSize,
 	}
-	// The dialer applies ctx's deadline to the upgrade but does not watch for
-	// cancellation once the TCP connection is up: close that connection when
-	// ctx is done, so that a stalled upgrade ends with ctx too.
-	var (
-		dialMu  sync.Mutex
-		dialing net.Conn
-	)
-	dialer.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		netConn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		if err == nil {
-			dialMu.Lock()
-			dialing = netConn
-			dialMu.Unlock()
-		}
-		return netConn, err
-	}
-	stopWatchingDial := context.AfterFunc(ctx, func() {
-		dialMu.Lock()
-		defer dialMu.Unlock()
-		if dialing != nil {
-			_ = dialing.Close()
-		}
-	})
+	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
 	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	stopWatchingDial()
 	if err != nil {

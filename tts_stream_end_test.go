@@ -813,6 +813,44 @@ func TestTTSService_StreamWebSocket_ContextCancelledBeforeDial(t *testing.T) {
 	requireNoStreamGoroutines(t, 0)
 }
 
+// The server takes the upgrade request and withholds its response. ctx has
+// no deadline, so only its cancellation can end the wait.
+func TestTTSService_StreamWebSocket_ContextCancelDuringUpgrade(t *testing.T) {
+	release := make(chan struct{})
+	gotRequest := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRequest <- struct{}{}
+		<-release
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.TTS.StreamWebSocket(ctx, closedTextChan(), nil, nil)
+		done <- err
+	}()
+	select {
+	case <-gotRequest:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the server got no upgrade request")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("StreamWebSocket() error = %v, want %v", err, context.Canceled)
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("StreamWebSocket() still waiting for the upgrade response after ctx was canceled")
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
 func TestTTSService_StreamWebSocket_ContextCancelDuringStartEvent(t *testing.T) {
 	// The server completes the handshake and then reads nothing, so a start
 	// event larger than the connection's buffers cannot be written.

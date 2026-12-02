@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -495,7 +496,9 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
 
+	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
 	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
+	stopWatchingDial()
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil && resp.StatusCode >= 400 {
 			// The server refused the handshake with an HTTP error response.
@@ -505,6 +508,10 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 				dial: err,
 				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
 			}
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+			// The upgrade was interrupted by closing its connection.
+			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
 		return nil, fmt.Errorf("websocket dial failed: %w", err)
 	}
@@ -785,4 +792,32 @@ func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
 		header.Set("model", model)
 	}
 	return header
+}
+
+// closeDialOnCancel makes the end of ctx interrupt dialer's dial, the HTTP
+// upgrade included. The dialer applies ctx's deadline to the upgrade but does
+// not watch for cancellation once the TCP connection is up, so that
+// connection is closed when ctx is done. Call the returned function as soon
+// as the dial has returned.
+func closeDialOnCancel(ctx context.Context, dialer *websocket.Dialer) (stop func() bool) {
+	var (
+		mu      sync.Mutex
+		dialing net.Conn
+	)
+	dialer.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		netConn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err == nil {
+			mu.Lock()
+			dialing = netConn
+			mu.Unlock()
+		}
+		return netConn, err
+	}
+	return context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if dialing != nil {
+			_ = dialing.Close()
+		}
+	})
 }
