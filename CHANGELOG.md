@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/fishaudio/fish-audio-go/compare/v1.3.0...v1.3.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **tts:** add LatencyLow ([#36](https://github.com/fishaudio/fish-audio-go/issues/36)) ([a1253ab](https://github.com/fishaudio/fish-audio-go/commit/a1253ab5ccc8937a87db3b4aeef84e055157a5e2))
+
 ## [1.3.0](https://github.com/fishaudio/fish-audio-go/compare/v1.2.0...v1.3.0) (2026-12-02)
 
 
