@@ -252,13 +252,19 @@ if err := stream.Err(); err != nil {
 Stream dynamically generated text for conversational AI and live applications:
 
 ```go
-textChan := make(chan string)
+ctx, cancel := context.WithCancel(ctx)
+defer cancel() // on return, also stops the producer below
 
+textChan := make(chan string)
 go func() {
 	defer close(textChan)
-	textChan <- "Hello, "
-	textChan <- "this is "
-	textChan <- "streaming!"
+	for _, text := range []string{"Hello, ", "this is ", "streaming!"} {
+		select {
+		case textChan <- text:
+		case <-ctx.Done(): // the stream was stopped: stop sending
+			return
+		}
+	}
 }()
 
 wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, &fishaudio.StreamParams{
@@ -268,6 +274,8 @@ if err != nil {
 	log.Fatal(err)
 }
 defer wsStream.Close() // releases the connection if you stop reading early
+stop := context.AfterFunc(ctx, func() { wsStream.Close() }) // canceling ctx stops the stream
+defer stop()
 
 for wsStream.Next() {
 	chunk := wsStream.Bytes()
@@ -278,12 +286,7 @@ if err := wsStream.Err(); err != nil {
 }
 ```
 
-`ctx` covers connecting and sending the start message only. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream, so code that passes a short-lived context just to connect keeps streaming. Close the text channel to finish normally, or call `wsStream.Close()` to stop at once; `Close` is safe from any goroutine. To stop the stream when `ctx` ends, tie the two together:
-
-```go
-stop := context.AfterFunc(ctx, func() { wsStream.Close() })
-defer stop()
-```
+`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `wsStream.Close()` when `ctx` ends; `Close` is safe from any goroutine. Close the text channel to finish normally. Once the stream has ended, for any reason, the SDK stops reading the text channel, so the producer selects on `ctx.Done()` at each send.
 
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 

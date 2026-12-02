@@ -766,19 +766,37 @@ func TestTTSService_StreamWebSocket_ContextCoversConnectingOnly(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
-// The README's way to stop a stream when ctx ends: context.AfterFunc calls
-// Close, which releases a Next that is waiting for audio.
-func TestTTSService_StreamWebSocket_AfterFuncCloseEndsNextOnCancel(t *testing.T) {
+// The README's realtime TTS example: context.AfterFunc calls Close when ctx
+// ends, which releases a Next that is waiting for audio, and the producer,
+// which selects on ctx.Done at each send, exits although the SDK has
+// stopped reading the text channel.
+func TestTTSService_StreamWebSocket_ReadmeCancelExample(t *testing.T) {
 	release := make(chan struct{})
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) { <-release })
 	defer close(release)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := client.TTS.StreamWebSocket(ctx, make(chan string), nil, nil)
+
+	textChan := make(chan string)
+	producerDone := make(chan struct{})
+	go func() {
+		defer close(producerDone)
+		defer close(textChan)
+		for {
+			select {
+			case textChan <- "Hello, ":
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	stream, err := client.TTS.StreamWebSocket(ctx, textChan, nil, nil)
 	if err != nil {
 		t.Fatalf("StreamWebSocket() error = %v", err)
 	}
+	defer func() { _ = stream.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
 	defer stop()
 
@@ -796,6 +814,11 @@ func TestTTSService_StreamWebSocket_AfterFuncCloseEndsNextOnCancel(t *testing.T)
 	}
 	if err := stream.Err(); err != nil {
 		t.Errorf("Err() = %v, want nil after Close", err)
+	}
+	select {
+	case <-producerDone:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the producer is still blocked after ctx was canceled")
 	}
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
