@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.0](https://github.com/fishaudio/fish-audio-go/compare/v1.2.0...v1.3.0) (2026-12-02)
+
+
+### Features
+
+* add s3-pro and make it the default model ([#34](https://github.com/fishaudio/fish-audio-go/issues/34)) ([439864f](https://github.com/fishaudio/fish-audio-go/commit/439864fb70596a4614a8b674e790f0f87ede275e))
+* **asr:** add realtime speech-to-text ([#14](https://github.com/fishaudio/fish-audio-go/issues/14)) ([925ffcb](https://github.com/fishaudio/fish-audio-go/commit/925ffcb3b6798d123ab7ae54621f2135ab825032))
+* **errors:** expose response headers on APIError ([#27](https://github.com/fishaudio/fish-audio-go/issues/27)) ([af3e2e6](https://github.com/fishaudio/fish-audio-go/commit/af3e2e6eee9ff2578e813122bf30986b8f8e6ddc))
+* expose response headers on streams and transcription results ([#28](https://github.com/fishaudio/fish-audio-go/issues/28)) ([3c598ab](https://github.com/fishaudio/fish-audio-go/commit/3c598ab02f7a3cc0322ed4114f8857bbf69eb9bf))
+* **tts:** accept extra handshake headers in WebSocketOptions ([#26](https://github.com/fishaudio/fish-audio-go/issues/26)) ([390dfbc](https://github.com/fishaudio/fish-audio-go/commit/390dfbc6c71f3b0792dfe886d29688a0077ad69e))
+* **tts:** add Language option for text normalization ([#23](https://github.com/fishaudio/fish-audio-go/issues/23)) ([69a7d46](https://github.com/fishaudio/fish-audio-go/commit/69a7d4690adf5642fda5f8f3de18d121a59d4d28))
+
+
+### Bug Fixes
+
+* never modify the client passed with WithHTTPClient; stop calling t.Fatal from test handlers ([#30](https://github.com/fishaudio/fish-audio-go/issues/30)) ([f72e50a](https://github.com/fishaudio/fish-audio-go/commit/f72e50a3036a923e284196d236b16567c4fe666d))
+* **tts:** release the WebSocket on Close and report streams that end early ([#25](https://github.com/fishaudio/fish-audio-go/issues/25)) ([fd5534e](https://github.com/fishaudio/fish-audio-go/commit/fd5534e5dee9e33faf30462bfa5d6399a8ce5f2d))
+* **tts:** treat a zero MaxMessageSize as the 10 MiB default ([#33](https://github.com/fishaudio/fish-audio-go/issues/33)) ([e2ba026](https://github.com/fishaudio/fish-audio-go/commit/e2ba02694849393ed801cf3df8f42b9a2707c21a))
+
 ## [1.2.0](https://github.com/fishaudio/fish-audio-go/compare/v1.1.1...v1.2.0) (2026-11-27)
 
 
