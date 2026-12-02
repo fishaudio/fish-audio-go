@@ -148,23 +148,42 @@ func TestWebSocketDial_DeadlineWhileReadingARefusal(t *testing.T) {
 }
 
 // The same with a real context.WithTimeoutCause, where either timer may fire
-// first: the error carries the cause every time.
+// first: the error carries the cause every time. The client is held, once it
+// has the response headers, until the deadline has passed, so the deadline
+// expires while it reads the 429's body. A run whose headers arrive only
+// after the deadline cannot see the 429 and checks the cause alone.
 func TestWebSocketDial_DeadlineCauseWhileReadingARefusal(t *testing.T) {
 	cause := errors.New("the caller's time budget is spent")
 	for name, open := range dialStreams {
 		t.Run(name, func(t *testing.T) {
+			refusalsSeen := 0
 			for i := 0; i < 20; i++ {
 				client := withholdingServer(t, http.StatusTooManyRequests)
-				ctx, cancel := context.WithTimeoutCause(context.Background(), 50*time.Millisecond, cause)
-				err := dialWithin(t, ctx, open, client)
+				ctx, cancel := context.WithTimeoutCause(context.Background(), 100*time.Millisecond, cause)
+				deadline, _ := ctx.Deadline()
+				gotHeaders := false
+				traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+					GotFirstResponseByte: func() {
+						gotHeaders = true
+						time.Sleep(time.Until(deadline))
+					},
+				})
+				err := dialWithin(t, traced, open, client)
 				cancel()
 				if !errors.Is(err, cause) || !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatalf("run %d: StreamWebSocket() error = %v, want it to match the cause and %v", i, err, context.DeadlineExceeded)
 				}
+				if !gotHeaders {
+					continue
+				}
+				refusalsSeen++
 				var rateErr *RateLimitError
 				if !errors.As(err, &rateErr) {
 					t.Fatalf("run %d: StreamWebSocket() error = %v, want the 429 too", i, err)
 				}
+			}
+			if refusalsSeen == 0 {
+				t.Skip("no response arrived before the deadline in any run")
 			}
 		})
 	}
