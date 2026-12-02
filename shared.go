@@ -75,7 +75,6 @@ const (
 	// ModelS3Pro is the S3 Pro model and the SDK default.
 	ModelS3Pro Model = "s3-pro"
 	// ModelS3ProFree is the free tier of S3 Pro: the same model at $0 under
-	// fair-use limits, for testing and prototyping. Latency "low" is not
-	// available on it.
+	// fair-use limits, for testing and prototyping.
 	ModelS3ProFree Model = "s3-pro-free"
 )

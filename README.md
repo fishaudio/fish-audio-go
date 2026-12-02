@@ -109,7 +109,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits; latency `"low"` is not available), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31; requests that specify `s1` are then served by `s3-pro`). `ModelS21ProFree` (`s2.1-pro-free`) is the earlier name of `ModelS3ProFree`; the API still accepts it and serves it with `s3-pro-free`.
+Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31; requests that specify `s1` are then served by `s3-pro`). `ModelS21ProFree` (`s2.1-pro-free`) is the earlier name of `ModelS3ProFree`; the API still accepts it and serves it with `s3-pro-free`.
 
 The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
