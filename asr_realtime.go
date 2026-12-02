@@ -188,7 +188,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		err = asrStartupError(ctx, err)
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
-	conn.SetReadLimit(opts.MaxMessageSize)
+	conn.SetReadLimit(opts.readLimit())
 
 	stream := &ASRRealtimeStream{
 		Header:  resp.Header,
