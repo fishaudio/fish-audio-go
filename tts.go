@@ -54,7 +54,8 @@ type TTSConfig struct {
 	// ChunkLength is the text segment size for processing. Range: 100-300. When
 	// zero, the field is not sent and the API uses 300.
 	ChunkLength int `json:"chunk_length,omitempty"`
-	// Latency is the generation mode. Options: "normal", "balanced". Default: "balanced".
+	// Latency is the generation mode. Options: "normal", "balanced", "low"
+	// (LatencyLow, earlier first audio on s3-pro). Default: "balanced".
 	Latency LatencyMode `json:"latency,omitempty"`
 	// ReferenceID is the voice model ID from fish.audio.
 	ReferenceID string `json:"reference_id,omitempty"`

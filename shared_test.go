@@ -29,6 +29,7 @@ func TestLatencyMode_Values(t *testing.T) {
 	}{
 		{LatencyNormal, "normal"},
 		{LatencyBalanced, "balanced"},
+		{LatencyLow, "low"},
 	}
 
 	for _, tt := range tests {

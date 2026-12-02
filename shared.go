@@ -16,6 +16,10 @@ type LatencyMode string
 const (
 	LatencyNormal   LatencyMode = "normal"
 	LatencyBalanced LatencyMode = "balanced"
+	// LatencyLow gives earlier first audio on s3-pro. It is not available on
+	// s3-pro-free, which accepts it without a speed-up; s2.1-pro showed no
+	// speed-up either.
+	LatencyLow LatencyMode = "low"
 )
 
 // PaginatedResponse wraps paginated API responses.
