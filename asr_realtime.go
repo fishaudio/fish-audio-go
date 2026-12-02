@@ -173,6 +173,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		started: make(chan struct{}),
 		done:    make(chan struct{}),
 		aborted: make(chan struct{}),
+		letGo:   make(chan struct{}),
 	}
 
 	// From here on ctx is watched on its own, not by whichever goroutine is
@@ -276,6 +277,10 @@ type ASRRealtimeStream struct {
 	// otherwise.
 	aborted   chan struct{}
 	abortOnce sync.Once
+	// letGo is the channel Done returns. sendLoop closes it when it
+	// returns, which is after done: from then on nothing reads the
+	// caller's audio channel.
+	letGo chan struct{}
 
 	wg sync.WaitGroup
 
@@ -386,10 +391,10 @@ func (s *ASRRealtimeStream) Err() error {
 //
 // Events received before the end may still be waiting for Next.
 func (s *ASRRealtimeStream) Done() <-chan struct{} {
-	if s.done == nil {
+	if s.letGo == nil {
 		return closedChan // a zero value: StreamWebSocket did not start it
 	}
-	return s.done
+	return s.letGo
 }
 
 // closedChan is the Done channel of a zero-value ASRRealtimeStream.
@@ -815,6 +820,14 @@ func asrCloseError(err error, lastError *ASRErrorEvent, fatal bool) error {
 // It does not watch ctx: it can be stuck in a write when ctx is canceled.
 func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Duration) {
 	defer s.wg.Done()
+	// Done reports the end only once this loop has let go of audio: a chunk
+	// the caller hands over after that stays in the channel. Every way out
+	// of the loop is after done is closed; the wait only makes that order
+	// explicit.
+	defer func() {
+		<-s.done
+		close(s.letGo)
+	}()
 
 	var ping <-chan time.Time
 	if pingInterval > 0 {

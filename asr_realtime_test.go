@@ -1000,6 +1000,46 @@ func TestASRRealtime_DroppedConnection(t *testing.T) {
 		}
 		assertNoASRGoroutines(t)
 	})
+	// The server drops a session while the sender is busy taking audio. A
+	// chunk waiting in the channel once Done is closed stays there: Done
+	// closes only after the sender has let go of the channel.
+	t.Run("no audio taken after Done during a session", func(t *testing.T) {
+		for i := 0; i < 50; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() == nil {
+					return
+				}
+				for n := 0; n < 20; n++ {
+					if _, _, ok := c.recv(); !ok {
+						return
+					}
+				}
+				_ = c.conn.UnderlyingConn().Close()
+			})
+			audio := make(chan []byte, 1)
+			stream := mustStream(t, f, context.Background(), audio, nil)
+			go func() {
+				for stream.Next() {
+				}
+			}()
+			for sending := true; sending; {
+				select {
+				case audio <- []byte{1, 2}:
+				case <-stream.Done():
+					sending = false
+				}
+			}
+			select {
+			case audio <- []byte{3}: // the buffer was empty: fill it
+			default: // a chunk is already waiting
+			}
+			_ = stream.Close() // returns once the sender has exited
+			if len(audio) != 1 {
+				t.Fatalf("run %d: the session took a chunk after Done was closed", i)
+			}
+		}
+		assertNoASRGoroutines(t)
+	})
 	// After an error that ends the session, the server's error is the
 	// result: there is just no close code to go with it.
 	t.Run("after a fatal error", func(t *testing.T) {
