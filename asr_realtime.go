@@ -225,15 +225,25 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	stream.wg.Add(1)
 	go stream.readLoop()
 
+	if asrBeforeStartWait != nil {
+		asrBeforeStartWait(stream)
+	}
 	// Audio may only be sent after session_started.
 	select {
 	case <-stream.started:
 	case <-stream.done:
-		stream.wg.Wait()
-		if err := stream.Err(); err != nil {
-			return nil, err
+		// A session that started and then ended at once has both closed,
+		// and select picks either: it started, so return it, and Next
+		// delivers session_started before the end.
+		select {
+		case <-stream.started:
+		default:
+			stream.wg.Wait()
+			if err := stream.Err(); err != nil {
+				return nil, err
+			}
+			return nil, &WebSocketError{Message: "websocket closed before the session started"}
 		}
-		return nil, &WebSocketError{Message: "websocket closed before the session started"}
 	}
 
 	stream.wg.Add(1)
@@ -542,6 +552,10 @@ func closeAtOnce(c net.Conn) {
 	}
 	_ = c.Close()
 }
+
+// asrBeforeStartWait, if set, runs in StreamWebSocket just before it waits
+// for session_started. Tests use it to let the session end first.
+var asrBeforeStartWait func(*ASRRealtimeStream)
 
 // asrAfterDone, if set, runs in end right after done is closed. Tests use it
 // to look at a session at the moment it is marked as ended.

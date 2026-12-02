@@ -945,6 +945,34 @@ func TestASRRealtime_DroppedConnection(t *testing.T) {
 		}
 		assertNoASRGoroutines(t)
 	})
+	// The same, with the session over before StreamWebSocket looks: it had
+	// started, so StreamWebSocket returns it, every time. Before the fix it
+	// returned the drop about half the time.
+	t.Run("before StreamWebSocket returns", func(t *testing.T) {
+		asrBeforeStartWait = func(s *ASRRealtimeStream) {
+			select {
+			case <-s.done:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		defer func() { asrBeforeStartWait = nil }()
+		for i := 0; i < 20; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() != nil {
+					_ = c.conn.UnderlyingConn().Close()
+				}
+			})
+			stream := mustStream(t, f, context.Background(), make(chan []byte), nil)
+			if got, want := eventTypes(collect(t, stream)), []string{"session_started"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("run %d: events = %v, want %v", i, got, want)
+			}
+			var wsErr *WebSocketError
+			if !errors.As(stream.Err(), &wsErr) {
+				t.Errorf("run %d: Err() = %T (%v), want *WebSocketError", i, stream.Err(), stream.Err())
+			}
+		}
+		assertNoASRGoroutines(t)
+	})
 	// After an error that ends the session, the server's error is the
 	// result: there is just no close code to go with it.
 	t.Run("after a fatal error", func(t *testing.T) {
