@@ -105,21 +105,70 @@ func (e *ServerError) Unwrap() error {
 	return e.APIError
 }
 
-// WebSocketError is the error of a TTS WebSocket stream that the server ended
+// WebSocketError is a WebSocket failure.
+//
+// On a TTS WebSocket stream it is the error of a stream that the server ended
 // with an error. For a server "error" message, Message is the message's text,
 // or a text of the SDK's own when it has none; for a "finish" message with the
-// reason "error" it is always the SDK's own text. A stream can also fail with
-// the error of the connection or of a send, which are not WebSocketErrors, so
-// check for any non-nil error.
+// reason "error" it is always the SDK's own text. A TTS stream can also fail
+// with the error of the connection or of a send, which are not
+// WebSocketErrors, so check for any non-nil error.
+//
+// On a realtime speech-to-text session it is a failure on the SDK's side of
+// the connection: the dial, a send, a ping or pong, a lost connection, a
+// message that cannot be decoded, or a send after the session ended. Err is
+// the underlying error, if any. An error the server reports, or a close by
+// the server before session_done, is an ASRRealtimeError.
 type WebSocketError struct {
 	Message string
+	// Err is the underlying error, if any.
+	Err error
 }
 
 func (e *WebSocketError) Error() string {
 	return e.Message
 }
 
+// Unwrap returns the underlying error, if any.
+func (e *WebSocketError) Unwrap() error { return e.Err }
+
 func (e *WebSocketError) IsFishAudioError() {}
+
+// ASRRealtimeError is returned when the server ends a realtime speech-to-text
+// session abnormally: with an error it could not recover from, after
+// server_restarting, or by closing the WebSocket before session_done, with any
+// close code, 1000 included.
+type ASRRealtimeError struct {
+	// Message is a short English description, for humans.
+	Message string
+	// ErrorType is the server's error type, such as "invalid_config",
+	// "idle_timeout" or "server_restarting". Empty when the connection closed
+	// without an error message.
+	ErrorType string
+	// Code is the HTTP-style status of the server's error message, or 0.
+	Code int
+	// RequestID identifies the session to Fish Audio support.
+	RequestID string
+	// CloseCode is the WebSocket close code, such as 4400 or 1012, or 0 when
+	// the connection did not close with one.
+	CloseCode int
+}
+
+func (e *ASRRealtimeError) Error() string {
+	msg := "realtime ASR session failed"
+	if e.ErrorType != "" {
+		msg += " (" + e.ErrorType + ")"
+	}
+	if e.Message != "" {
+		msg += ": " + e.Message
+	}
+	if e.CloseCode != 0 {
+		msg += fmt.Sprintf(" [close code %d]", e.CloseCode)
+	}
+	return msg
+}
+
+func (e *ASRRealtimeError) IsFishAudioError() {}
 
 // newAPIError creates the appropriate error type based on status code.
 func newAPIError(statusCode int, message, body string, header http.Header) error {
