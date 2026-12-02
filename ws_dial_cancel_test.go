@@ -25,16 +25,19 @@ var dialStreams = map[string]func(context.Context, *Client) error{
 }
 
 // withholdingServer takes the upgrade request and sends nothing back until
-// the test ends. If status is not zero, it sends that status and its headers
-// first, and withholds the body.
+// the test ends. If status is not zero, it sends that status, its headers and
+// the first bytes of the body first, and withholds the rest of the body.
 func withholdingServer(t *testing.T, status int) *Client {
 	t.Helper()
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if status != 0 {
+			// Headers and the start of the body in one write, so the
+			// client has the headers as soon as it reads anything.
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Content-Length", "100")
 			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"status":`))
 			w.(http.Flusher).Flush()
 		}
 		<-release
@@ -85,21 +88,26 @@ func TestWebSocketDial_CancelRightAfterConnect(t *testing.T) {
 	}
 }
 
+// refusals are the refused handshakes the refusal tests use.
+var refusals = []struct {
+	status int
+	as     func(error) bool
+}{
+	{http.StatusUnauthorized, func(err error) bool { var e *AuthenticationError; return errors.As(err, &e) }},
+	{http.StatusTooManyRequests, func(err error) bool { var e *RateLimitError; return errors.As(err, &e) }},
+}
+
 // The server refuses the upgrade (headers sent, body withheld) and ctx is
-// canceled while the SDK reads the body: the error keeps both.
+// canceled once the client has started reading the response: the error
+// keeps both.
 func TestWebSocketDial_CancelWhileReadingARefusal(t *testing.T) {
-	for _, tc := range []struct {
-		status int
-		as     func(error) bool
-	}{
-		{http.StatusUnauthorized, func(err error) bool { var e *AuthenticationError; return errors.As(err, &e) }},
-		{http.StatusTooManyRequests, func(err error) bool { var e *RateLimitError; return errors.As(err, &e) }},
-	} {
+	for _, tc := range refusals {
 		for name, open := range dialStreams {
 			t.Run(name+"/"+http.StatusText(tc.status), func(t *testing.T) {
 				client := withholdingServer(t, tc.status)
 				ctx, cancel := context.WithCancel(context.Background())
-				time.AfterFunc(100*time.Millisecond, cancel)
+				defer cancel()
+				ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotFirstResponseByte: cancel})
 				err := dialWithin(t, ctx, open, client)
 				if !errors.Is(err, context.Canceled) {
 					t.Errorf("StreamWebSocket() error = %v, want it to match %v", err, context.Canceled)
@@ -109,6 +117,53 @@ func TestWebSocketDial_CancelWhileReadingARefusal(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// ctx's deadline passes while the client reads a refusal, and the socket's
+// timer fires before ctx is done (lateContext): gorilla drops the body read
+// error, so only the deadline tells. The error keeps the refusal and matches
+// context.DeadlineExceeded.
+func TestWebSocketDial_DeadlineWhileReadingARefusal(t *testing.T) {
+	shortSettle(t)
+	for name, open := range dialStreams {
+		t.Run(name, func(t *testing.T) {
+			client := withholdingServer(t, http.StatusTooManyRequests)
+			withDeadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
+			ctx := lateContext{Context: withDeadline, open: context.Background()}
+			err := dialWithin(t, ctx, open, client)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("StreamWebSocket() error = %v, want it to match %v", err, context.DeadlineExceeded)
+			}
+			var rateErr *RateLimitError
+			if !errors.As(err, &rateErr) {
+				t.Errorf("StreamWebSocket() error = %v, want the 429 too", err)
+			}
+		})
+	}
+}
+
+// The same with a real context.WithTimeoutCause, where either timer may fire
+// first: the error carries the cause every time.
+func TestWebSocketDial_DeadlineCauseWhileReadingARefusal(t *testing.T) {
+	cause := errors.New("the caller's time budget is spent")
+	for name, open := range dialStreams {
+		t.Run(name, func(t *testing.T) {
+			for i := 0; i < 20; i++ {
+				client := withholdingServer(t, http.StatusTooManyRequests)
+				ctx, cancel := context.WithTimeoutCause(context.Background(), 50*time.Millisecond, cause)
+				err := dialWithin(t, ctx, open, client)
+				cancel()
+				if !errors.Is(err, cause) || !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("run %d: StreamWebSocket() error = %v, want it to match the cause and %v", i, err, context.DeadlineExceeded)
+				}
+				var rateErr *RateLimitError
+				if !errors.As(err, &rateErr) {
+					t.Fatalf("run %d: StreamWebSocket() error = %v, want the 429 too", i, err)
+				}
+			}
+		})
 	}
 }
 

@@ -508,7 +508,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 				dial: err,
 				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
 			}
-			if ctxErr := contextError(ctx); ctxErr != nil {
+			if ctxErr := dueContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, fmt.Errorf("%w: %w", ctxErr, refused)
 			}

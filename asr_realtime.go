@@ -154,7 +154,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
 			apiErr := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-			if ctxErr := contextError(ctx); ctxErr != nil {
+			if ctxErr := dueContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
 			}
@@ -741,40 +741,59 @@ func contextError(ctx context.Context) error {
 }
 
 // startupError relates a failed dial or upgrade of either WebSocket stream to
-// ctx. If ctx ended it,
-// the result matches ctx.Err() and context.Cause(ctx) with errors.Is, and err
-// stays reachable.
+// ctx. If ctx ended it, the result matches ctx.Err() and context.Cause(ctx)
+// with errors.Is, and err stays reachable.
 //
 // The dialer reports a canceled upgrade as the I/O error of the connection
 // that was closed for it. It also puts ctx's deadline on the connection, whose
 // timer can fire before ctx's own: the upgrade then fails with a net timeout
 // while ctx.Err() is still nil. A timeout at or after ctx's deadline is
-// therefore ctx's deadline, whichever of the two reported it, and is
-// reported with ctx's cause.
+// therefore ctx's deadline, whichever of the two reported it (dueContextError).
 func startupError(ctx context.Context, err error) error {
 	ctxErr := contextError(ctx)
 	if ctxErr == nil {
-		deadline, ok := ctx.Deadline()
 		var netErr net.Error
-		if !ok || time.Now().Before(deadline) || !errors.As(err, &netErr) || !netErr.Timeout() {
+		if !errors.As(err, &netErr) || !netErr.Timeout() {
 			return err
 		}
-		// ctx is due: give it a moment to be done, since only then does it
-		// have its cause (context.WithTimeoutCause).
-		settle := time.NewTimer(ctxSettle)
-		select {
-		case <-ctx.Done():
-		case <-settle.C:
-		}
-		settle.Stop()
-		if ctxErr = contextError(ctx); ctxErr == nil {
-			ctxErr = context.DeadlineExceeded
+		if ctxErr = dueContextError(ctx); ctxErr == nil {
+			return err
 		}
 	}
 	if errors.Is(err, ctxErr) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ctxErr, err)
+}
+
+// dueContextError is contextError for a startup step that the connection's
+// deadline may have cut short: the deadline is ctx's, and its timer can fire
+// before ctx's own. Once ctx's deadline has passed, it gives ctx a moment to
+// be done, since only then does it have its cause (context.WithTimeoutCause),
+// and reports context.DeadlineExceeded if it is still not done. Before the
+// deadline it is contextError.
+//
+// A refused upgrade needs it too: gorilla drops the error of the read of the
+// refusal's body, so a body cut short by the deadline looks like a whole
+// refusal.
+func dueContextError(ctx context.Context) error {
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Now().Before(deadline) {
+		return nil
+	}
+	settle := time.NewTimer(ctxSettle)
+	select {
+	case <-ctx.Done():
+	case <-settle.C:
+	}
+	settle.Stop()
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	return context.DeadlineExceeded
 }
 
 // asrCloseError turns the error that ended reading into the session's error.
