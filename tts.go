@@ -500,19 +500,28 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	stopWatchingDial()
 	if err != nil {
-		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil && resp.StatusCode >= 400 {
-			// The server refused the handshake with an HTTP error response.
-			// gorilla keeps only the first 1024 bytes of its body.
-			body, _ := io.ReadAll(resp.Body)
-			refused := &refusedHandshakeError{
-				dial: err,
-				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
+			refused := err
+			if resp.StatusCode >= 400 {
+				// The server refused the handshake with an HTTP error
+				// response. gorilla keeps only the first 1024 bytes of its
+				// body.
+				body, _ := io.ReadAll(resp.Body)
+				refused = &refusedHandshakeError{
+					dial: err,
+					api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+				}
 			}
+			// Any response that did not upgrade, also a proxy's 200 or 302:
+			// gorilla drops the error of reading its body, which the
+			// deadline may have cut short.
 			if ctxErr := dueContextError(ctx); ctxErr != nil {
-				// ctx ended while the refusal was being read: report both.
-				return nil, fmt.Errorf("%w: %w", ctxErr, refused)
+				refused = fmt.Errorf("%w: %w", ctxErr, refused)
 			}
-			return nil, refused
+			if resp.StatusCode >= 400 {
+				return nil, refused
+			}
+			return nil, fmt.Errorf("websocket dial failed: %w", refused)
 		}
 		return nil, fmt.Errorf("websocket dial failed: %w", startupError(ctx, err))
 	}

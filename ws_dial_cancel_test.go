@@ -120,27 +120,30 @@ func TestWebSocketDial_CancelWhileReadingARefusal(t *testing.T) {
 	}
 }
 
-// ctx's deadline passes while the client reads a refusal, and the socket's
-// timer fires before ctx is done (lateContext): gorilla drops the body read
-// error, so only the deadline tells. The error keeps the refusal and matches
-// context.DeadlineExceeded.
+// ctx's deadline passes while the client reads a response that does not
+// upgrade (a refusal, or a proxy's 200 or 302), and the socket's timer fires
+// before ctx is done (lateContext): gorilla drops the body read error, so
+// only the deadline tells. The error matches context.DeadlineExceeded, and a
+// refusal keeps its API error.
 func TestWebSocketDial_DeadlineWhileReadingARefusal(t *testing.T) {
 	shortSettle(t)
-	for name, open := range dialStreams {
-		t.Run(name, func(t *testing.T) {
-			client := withholdingServer(t, http.StatusTooManyRequests)
-			withDeadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-			defer cancel()
-			ctx := lateContext{Context: withDeadline, open: context.Background()}
-			err := dialWithin(t, ctx, open, client)
-			if !errors.Is(err, context.DeadlineExceeded) {
-				t.Errorf("StreamWebSocket() error = %v, want it to match %v", err, context.DeadlineExceeded)
-			}
-			var rateErr *RateLimitError
-			if !errors.As(err, &rateErr) {
-				t.Errorf("StreamWebSocket() error = %v, want the 429 too", err)
-			}
-		})
+	for _, status := range []int{http.StatusOK, http.StatusFound, http.StatusTooManyRequests} {
+		for name, open := range dialStreams {
+			t.Run(name+"/"+http.StatusText(status), func(t *testing.T) {
+				client := withholdingServer(t, status)
+				withDeadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+				defer cancel()
+				ctx := lateContext{Context: withDeadline, open: context.Background()}
+				err := dialWithin(t, ctx, open, client)
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("StreamWebSocket() error = %v, want it to match %v", err, context.DeadlineExceeded)
+				}
+				var rateErr *RateLimitError
+				if status == http.StatusTooManyRequests && !errors.As(err, &rateErr) {
+					t.Errorf("StreamWebSocket() error = %v, want the 429 too", err)
+				}
+			})
+		}
 	}
 }
 
