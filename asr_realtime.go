@@ -728,8 +728,13 @@ func contextError(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
+	// A context type of the caller's own can report Err with no cause: on
+	// Go 1.22, Cause then returns its open parent's cause, nil.
 	cause := context.Cause(ctx)
-	if cause == nil || errors.Is(cause, err) {
+	if cause == nil {
+		return err
+	}
+	if errors.Is(cause, err) {
 		return cause
 	}
 	return fmt.Errorf("%w: %w", err, cause)
