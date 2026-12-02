@@ -90,10 +90,13 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 **Language of the text:**
 
 ```go
-// "$300" is read as "trescientos pesos" with es-MX, "trescientos dólares" with es
+// On s2.1-pro, "$300" is read as pesos with es-MX and as dólares with es.
+// s3-pro, the default, normalizes a regional tag with its base language and
+// reads this "$300" as pesos with es and es-MX alike.
 audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 	Text:     "La entrada cuesta $300.",
 	Language: "es-MX",
+	Model:    fishaudio.ModelS21Pro,
 })
 ```
 
@@ -122,7 +125,7 @@ config := &fishaudio.TTSConfig{
 	Prosody:     &fishaudio.Prosody{Speed: 1.2, Volume: -5},
 	ReferenceID: "933563129e564b19a115bedd57b7406a",
 	Format:      fishaudio.AudioFormatWAV,
-	Latency:     fishaudio.LatencyBalanced,
+	Latency:     fishaudio.LatencyBalanced, // LatencyLow: earlier first audio on s3-pro
 }
 
 // Reuse across generations
