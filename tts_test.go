@@ -857,8 +857,10 @@ func TestTTSService_Stream_DefaultModel(t *testing.T) {
 		params *StreamParams
 		want   string
 	}{
-		{"default", &StreamParams{Text: "Hello"}, "s2.1-pro"},
+		{"default", &StreamParams{Text: "Hello"}, "s3-pro"},
 		{"params model", &StreamParams{Text: "Hello", Model: ModelDrama3}, "drama-3"},
+		{"s3-pro model", &StreamParams{Text: "Hello", Model: ModelS3Pro}, "s3-pro"},
+		{"previous default kept explicitly", &StreamParams{Text: "Hello", Model: ModelS21Pro}, "s2.1-pro"},
 		{"config model", &StreamParams{Text: "Hello", Config: &TTSConfig{Model: ModelS21ProFree}}, "s2.1-pro-free"},
 		{"params over config", &StreamParams{Text: "Hello", Model: ModelS2Pro, Config: &TTSConfig{Model: ModelDrama3}}, "s2-pro"},
 	}
@@ -920,8 +922,8 @@ func TestTTSService_StreamWebSocket_DefaultModel(t *testing.T) {
 
 	select {
 	case got := <-modelCh:
-		if got != "s2.1-pro" {
-			t.Errorf("model header = %q, want %q", got, "s2.1-pro")
+		if got != "s3-pro" {
+			t.Errorf("model header = %q, want %q", got, "s3-pro")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timeout waiting for WebSocket upgrade request")
@@ -1063,8 +1065,8 @@ func TestTTSService_StreamWebSocket_HeaderCannotReplaceModel(t *testing.T) {
 	if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer test-key" {
 		t.Errorf("Authorization = %q, want [Bearer test-key]", v)
 	}
-	if v := h.Values("Model"); len(v) != 1 || v[0] != "s2.1-pro" {
-		t.Errorf("model = %q, want [s2.1-pro]", v)
+	if v := h.Values("Model"); len(v) != 1 || v[0] != "s3-pro" {
+		t.Errorf("model = %q, want [s3-pro]", v)
 	}
 	if !reflect.DeepEqual(opts.Header, before) {
 		t.Errorf("caller's Header changed: %v, want %v", opts.Header, before)
@@ -1114,8 +1116,8 @@ func TestTTSService_StreamWebSocket_NilAndDefaultOptionsHeaders(t *testing.T) {
 			if v := h.Values("Authorization"); len(v) != 1 || v[0] != "Bearer test-key" {
 				t.Errorf("Authorization = %q, want [Bearer test-key]", v)
 			}
-			if v := h.Values("Model"); len(v) != 1 || v[0] != "s2.1-pro" {
-				t.Errorf("model = %q, want [s2.1-pro]", v)
+			if v := h.Values("Model"); len(v) != 1 || v[0] != "s3-pro" {
+				t.Errorf("model = %q, want [s3-pro]", v)
 			}
 			if v := h.Values("User-Agent"); len(v) != 1 || v[0] != userAgent {
 				t.Errorf("User-Agent = %q, want [%q]", v, userAgent)
