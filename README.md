@@ -160,6 +160,9 @@ if err != nil {
 	log.Fatal(err)
 }
 audio, err := whole.Collect()
+if err != nil {
+	log.Fatal(err) // the audio is incomplete
+}
 ```
 
 [Learn more](https://docs.fish.audio/features/text-to-speech)
@@ -386,6 +389,9 @@ if err != nil {
 }
 audio, err := stream.Collect()
 traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
+if err != nil {
+	return fmt.Errorf("trace %s: %w", traceID, err)
+}
 ```
 
 `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
