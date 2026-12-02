@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 const (
@@ -145,17 +147,30 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// doRequest performs an HTTP request with authentication.
+// msgpackBody is a request body that doRequest sends as MessagePack instead
+// of JSON.
+type msgpackBody struct{ value any }
+
+// doRequest performs an HTTP request with authentication. The body is sent as
+// JSON, or as MessagePack when it is a msgpackBody.
 func (c *Client) doRequest(ctx context.Context, method, path string, body interface{}, opts *RequestOptions) (*http.Response, error) {
 	url := c.baseURL + path
 
 	var bodyReader io.Reader
+	contentType := "application/json"
 	if body != nil {
-		jsonBody, err := json.Marshal(body)
+		var data []byte
+		var err error
+		if mp, ok := body.(msgpackBody); ok {
+			data, err = msgpack.Marshal(mp.value)
+			contentType = "application/msgpack"
+		} else {
+			data, err = json.Marshal(body)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal request body: %w", err)
 		}
-		bodyReader = bytes.NewReader(jsonBody)
+		bodyReader = bytes.NewReader(data)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
@@ -167,7 +182,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	// Apply request options

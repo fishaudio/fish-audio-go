@@ -180,7 +180,15 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 		}
 	}
 
-	resp, err := s.client.doRequest(ctx, http.MethodPost, "/v1/tts", req, opts)
+	// Inline reference audio goes only in a MessagePack body: in JSON its
+	// bytes become base64, which the API rejects with 400 "Reference Audio is
+	// not valid". Other requests stay JSON.
+	var body any = req
+	if len(req.References) > 0 {
+		body = msgpackBody{req}
+	}
+
+	resp, err := s.client.doRequest(ctx, http.MethodPost, "/v1/tts", body, opts)
 	if err != nil {
 		return nil, err
 	}
