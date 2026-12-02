@@ -184,8 +184,10 @@ func TestTTSService_StreamWebSocket_DeadlineReportedByTheConnection(t *testing.T
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("StreamWebSocket() error = %v, want it to match %v", err, context.DeadlineExceeded)
 	}
-	var netErr net.Error
-	if !errors.As(err, &netErr) || !netErr.Timeout() {
-		t.Errorf("StreamWebSocket() error = %v, want the connection's timeout to stay reachable", err)
+	// context.DeadlineExceeded is a net.Error with Timeout() true itself:
+	// look for the socket's own error.
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) || !opErr.Timeout() {
+		t.Errorf("StreamWebSocket() error = %v, want the connection's *net.OpError timeout to stay reachable", err)
 	}
 }
