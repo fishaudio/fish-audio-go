@@ -61,9 +61,9 @@ func eventTypes(events []ASREvent) []string {
 // tests with a ctx that never is.
 func shortSettle(t *testing.T) {
 	t.Helper()
-	old := asrCtxSettle
-	asrCtxSettle = 20 * time.Millisecond
-	t.Cleanup(func() { asrCtxSettle = old })
+	old := ctxSettle
+	ctxSettle = 20 * time.Millisecond
+	t.Cleanup(func() { ctxSettle = old })
 }
 
 // shortGrace shortens the waits for a close frame and for the reason of a
@@ -2364,32 +2364,32 @@ func TestASRStartupError(t *testing.T) {
 	notDue, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
 	for name, ctx := range map[string]context.Context{"no deadline": context.Background(), "deadline not reached": notDue} {
-		if err := asrStartupError(ctx, timeout); err != error(timeout) {
+		if err := startupError(ctx, timeout); err != error(timeout) {
 			t.Errorf("%s: error = %v, want it unchanged", name, err)
 		}
 	}
 	past, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	refused := errors.New("connection refused")
-	if err := asrStartupError(lateContext{Context: past, open: context.Background()}, refused); err != refused {
+	if err := startupError(lateContext{Context: past, open: context.Background()}, refused); err != refused {
 		t.Errorf("not a timeout: error = %v, want it unchanged", err)
 	}
 	errMicrophone := errors.New("microphone unplugged")
 	failed, fail := context.WithCancelCause(context.Background())
 	fail(errMicrophone)
-	err := asrStartupError(failed, refused)
+	err := startupError(failed, refused)
 	for _, want := range []error{context.Canceled, errMicrophone, refused} {
 		if !errors.Is(err, want) {
 			t.Errorf("canceled with a cause: error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	err = asrStartupError(failed, context.Canceled)
+	err = startupError(failed, context.Canceled)
 	for _, want := range []error{context.Canceled, errMicrophone} {
 		if !errors.Is(err, want) {
 			t.Errorf("dialer returned ctx.Err(): error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	if err := asrStartupError(notDueDone(), context.DeadlineExceeded); err != context.DeadlineExceeded {
+	if err := startupError(notDueDone(), context.DeadlineExceeded); err != context.DeadlineExceeded {
 		t.Errorf("error = %v, want context.DeadlineExceeded as it is", err)
 	}
 }

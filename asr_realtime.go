@@ -42,10 +42,10 @@ var (
 	// asrPongTimeout bounds the write of a pong, as gorilla's default ping
 	// handler does.
 	asrPongTimeout = time.Second
-	// asrCtxSettle is how long a failed dial waits for a ctx whose deadline
+	// ctxSettle is how long a failed dial waits for a ctx whose deadline
 	// has passed to be done. A context's timer fires within moments of its
 	// deadline; this only bounds a ctx that never does.
-	asrCtxSettle = time.Second
+	ctxSettle = time.Second
 )
 
 // StreamWebSocket opens a realtime speech-to-text session and streams audio to
@@ -154,13 +154,13 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
 			apiErr := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-			if ctxErr := asrContextError(ctx); ctxErr != nil {
+			if ctxErr := contextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
 			}
 			return nil, apiErr
 		}
-		err = asrStartupError(ctx, err)
+		err = startupError(ctx, err)
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
 	conn.SetReadLimit(opts.readLimit())
@@ -188,7 +188,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if err := conn.WriteMessage(websocket.BinaryMessage, config); err != nil {
 		// If ctx is done, that is the error: this one is only the write
 		// failing on the connection that was closed for it.
-		if ctxErr := asrContextError(ctx); ctxErr != nil {
+		if ctxErr := contextError(ctx); ctxErr != nil {
 			stream.abort(ctxErr)
 		} else {
 			stream.abort(&WebSocketError{Message: "failed to send config: " + err.Error(), Err: err})
@@ -604,7 +604,7 @@ func (s *ASRRealtimeStream) finish(err error) {
 
 // ctxDone runs when ctx is done while it is watched.
 func (s *ASRRealtimeStream) ctxDone(ctx context.Context) {
-	s.abort(asrContextError(ctx))
+	s.abort(contextError(ctx))
 }
 
 // abort ends the session from this side (ctx, a failed startup) and drops
@@ -720,10 +720,10 @@ func (s *ASRRealtimeStream) deliver(event ASREvent) bool {
 	}
 }
 
-// asrContextError returns the error of a ctx that is done, or nil. It matches
+// contextError returns the error of a ctx that is done, or nil. It matches
 // both ctx.Err() and context.Cause(ctx) with errors.Is, so that a caller can
 // test for context.Canceled whether or not a cause was given.
-func asrContextError(ctx context.Context) error {
+func contextError(ctx context.Context) error {
 	err := ctx.Err()
 	if err == nil {
 		return nil
@@ -735,7 +735,8 @@ func asrContextError(ctx context.Context) error {
 	return fmt.Errorf("%w: %w", err, cause)
 }
 
-// asrStartupError relates a failed dial or upgrade to ctx. If ctx ended it,
+// startupError relates a failed dial or upgrade of either WebSocket stream to
+// ctx. If ctx ended it,
 // the result matches ctx.Err() and context.Cause(ctx) with errors.Is, and err
 // stays reachable.
 //
@@ -745,8 +746,8 @@ func asrContextError(ctx context.Context) error {
 // while ctx.Err() is still nil. A timeout at or after ctx's deadline is
 // therefore ctx's deadline, whichever of the two reported it, and is
 // reported with ctx's cause.
-func asrStartupError(ctx context.Context, err error) error {
-	ctxErr := asrContextError(ctx)
+func startupError(ctx context.Context, err error) error {
+	ctxErr := contextError(ctx)
 	if ctxErr == nil {
 		deadline, ok := ctx.Deadline()
 		var netErr net.Error
@@ -755,13 +756,13 @@ func asrStartupError(ctx context.Context, err error) error {
 		}
 		// ctx is due: give it a moment to be done, since only then does it
 		// have its cause (context.WithTimeoutCause).
-		settle := time.NewTimer(asrCtxSettle)
+		settle := time.NewTimer(ctxSettle)
 		select {
 		case <-ctx.Done():
 		case <-settle.C:
 		}
 		settle.Stop()
-		if ctxErr = asrContextError(ctx); ctxErr == nil {
+		if ctxErr = contextError(ctx); ctxErr == nil {
 			ctxErr = context.DeadlineExceeded
 		}
 	}

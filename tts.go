@@ -504,16 +504,17 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			// The server refused the handshake with an HTTP error response.
 			// gorilla keeps only the first 1024 bytes of its body.
 			body, _ := io.ReadAll(resp.Body)
-			return nil, &refusedHandshakeError{
+			refused := &refusedHandshakeError{
 				dial: err,
 				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
 			}
+			if ctxErr := contextError(ctx); ctxErr != nil {
+				// ctx ended while the refusal was being read: report both.
+				return nil, fmt.Errorf("%w: %w", ctxErr, refused)
+			}
+			return nil, refused
 		}
-		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
-			// The upgrade was interrupted by closing its connection.
-			err = fmt.Errorf("%w: %w", ctxErr, err)
-		}
-		return nil, fmt.Errorf("websocket dial failed: %w", err)
+		return nil, fmt.Errorf("websocket dial failed: %w", startupError(ctx, err))
 	}
 
 	conn.SetReadLimit(opts.readLimit())
@@ -535,7 +536,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	err = conn.WriteMessage(websocket.BinaryMessage, startData)
 	if !stopWatchingCtx() {
 		_ = conn.Close()
-		return nil, fmt.Errorf("failed to send start event: %w", ctx.Err())
+		return nil, fmt.Errorf("failed to send start event: %w", contextError(ctx))
 	}
 	if err != nil {
 		_ = conn.Close()
@@ -797,25 +798,33 @@ func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
 // closeDialOnCancel makes the end of ctx interrupt dialer's dial, the HTTP
 // upgrade included. The dialer applies ctx's deadline to the upgrade but does
 // not watch for cancellation once the TCP connection is up, so that
-// connection is closed when ctx is done. Call the returned function as soon
-// as the dial has returned.
+// connection is closed when ctx is done. A connection that comes up after
+// ctx is done is closed before the dialer gets it. Call the returned function
+// as soon as the dial has returned.
 func closeDialOnCancel(ctx context.Context, dialer *websocket.Dialer) (stop func() bool) {
 	var (
-		mu      sync.Mutex
-		dialing net.Conn
+		mu       sync.Mutex
+		dialing  net.Conn
+		canceled bool
 	)
-	dialer.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		netConn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		if err == nil {
-			mu.Lock()
-			dialing = netConn
-			mu.Unlock()
+	dialer.NetDialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		netConn, err := (&net.Dialer{}).DialContext(dialCtx, network, addr)
+		if err != nil {
+			return nil, err
 		}
-		return netConn, err
+		mu.Lock()
+		defer mu.Unlock()
+		if canceled {
+			_ = netConn.Close()
+			return nil, ctx.Err()
+		}
+		dialing = netConn
+		return netConn, nil
 	}
 	return context.AfterFunc(ctx, func() {
 		mu.Lock()
 		defer mu.Unlock()
+		canceled = true
 		if dialing != nil {
 			_ = dialing.Close()
 		}
