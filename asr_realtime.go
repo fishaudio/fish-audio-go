@@ -137,10 +137,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if model == "" {
 		model = ASRModelTranscribeStream1
 	}
-	header := http.Header{}
-	header.Set("Authorization", "Bearer "+s.client.apiKey)
-	header.Set("User-Agent", userAgent)
-	header.Set("model", string(model))
+	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
 
 	dialer := websocket.Dialer{
 		Proxy:            http.ProxyFromEnvironment,

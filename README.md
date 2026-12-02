@@ -387,7 +387,7 @@ client := fishaudio.NewClient(fishaudio.WithHTTPClient(&http.Client{
 }))
 ```
 
-`TTS.StreamWebSocket` does not use that client. Put the trace on its handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
+`TTS.StreamWebSocket` and `ASR.StreamWebSocket` do not use that client. Put the trace on their handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
 
 ```go
 h := http.Header{}
