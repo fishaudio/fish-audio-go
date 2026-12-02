@@ -67,8 +67,11 @@ type WebSocketOptions struct {
 	// DefaultWebSocketOptions sets it to 20 seconds.
 	PingInterval time.Duration
 
-	// MaxMessageSize is the maximum message size in bytes.
-	// Default: 10 MiB.
+	// MaxMessageSize is the largest message in bytes the SDK reads from the
+	// server; it bounds each incoming message, not what the SDK sends. The
+	// size is counted on the wire: a compressed message is measured before
+	// it is decompressed.
+	// Zero means the default (10 MiB). A negative value means no limit.
 	MaxMessageSize int64
 
 	// ReadBufferSize is the size of the read buffer.
@@ -94,13 +97,31 @@ type WebSocketOptions struct {
 	Header http.Header
 }
 
+// defaultMaxMessageSize is the default MaxMessageSize: 10 MiB, as audio
+// chunks can be large.
+const defaultMaxMessageSize = 10 * 1024 * 1024
+
+// readLimit returns the limit to pass to websocket.Conn.SetReadLimit for
+// MaxMessageSize: zero gives the default, a negative value gives 0 (no
+// limit), and a positive value is used as it is.
+func (o *WebSocketOptions) readLimit() int64 {
+	switch {
+	case o.MaxMessageSize == 0:
+		return defaultMaxMessageSize
+	case o.MaxMessageSize < 0:
+		return 0
+	default:
+		return o.MaxMessageSize
+	}
+}
+
 // DefaultWebSocketOptions returns WebSocketOptions with default values.
 func DefaultWebSocketOptions() *WebSocketOptions {
 	return &WebSocketOptions{
 		PingTimeout:     20 * time.Second,
 		PingInterval:    20 * time.Second,
-		MaxMessageSize:  10 * 1024 * 1024, // 10 MiB - audio chunks can be large
-		ReadBufferSize:  32 * 1024,        // 32 KiB
-		WriteBufferSize: 32 * 1024,        // 32 KiB
+		MaxMessageSize:  defaultMaxMessageSize,
+		ReadBufferSize:  32 * 1024, // 32 KiB
+		WriteBufferSize: 32 * 1024, // 32 KiB
 	}
 }
