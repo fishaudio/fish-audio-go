@@ -98,6 +98,7 @@ func TestModel_Values(t *testing.T) {
 		{ModelS21ProFree, "s2.1-pro-free"},
 		{ModelDrama3, "drama-3"},
 		{ModelS3Pro, "s3-pro"},
+		{ModelS3ProFree, "s3-pro-free"},
 	}
 
 	for _, tt := range tests {

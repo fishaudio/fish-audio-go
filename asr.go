@@ -41,9 +41,14 @@ type ASRModel string
 
 const (
 	// ASRModelTranscribe1 is the API's default model for file transcription.
+	// It is deprecated and retires on 2026-12-31; after that date, the
+	// requests it serves, including those with no model header, are served by
+	// transcribe-2-pro.
 	ASRModelTranscribe1 ASRModel = "transcribe-1"
-	// ASRModelTranscribe1Pro is the recommended model for file transcription.
+	// ASRModelTranscribe1Pro is the Transcribe 1 Pro model for file transcription.
 	ASRModelTranscribe1Pro ASRModel = "transcribe-1-pro"
+	// ASRModelTranscribe2Pro is the recommended model for file transcription.
+	ASRModelTranscribe2Pro ASRModel = "transcribe-2-pro"
 	// ASRModelTranscribeStream1 is the realtime model (Preview), used by
 	// ASRService.StreamWebSocket.
 	ASRModelTranscribeStream1 ASRModel = "transcribe-stream-1"
@@ -51,7 +56,7 @@ const (
 
 // TranscribeParams contains parameters for ASR transcription.
 type TranscribeParams struct {
-	// Model is the ASR model, e.g. ASRModelTranscribe1Pro (recommended). It is
+	// Model is the ASR model, e.g. ASRModelTranscribe2Pro (recommended). It is
 	// sent as the "model" header. If empty, no header is sent and the request
 	// runs on the API's default model.
 	Model ASRModel
@@ -72,7 +77,7 @@ type ASRService struct {
 //
 //	audio, _ := os.ReadFile("audio.mp3")
 //	result, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
-//	    Model:    fishaudio.ASRModelTranscribe1Pro,
+//	    Model:    fishaudio.ASRModelTranscribe2Pro,
 //	    Language: "en",
 //	})
 //	fmt.Println(result.Text)

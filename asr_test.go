@@ -300,6 +300,7 @@ func TestASRService_Transcribe_Model(t *testing.T) {
 		{"nil params sends no model header", nil, nil},
 		{"empty model sends no model header", &TranscribeParams{Language: "en"}, nil},
 		{"model is sent as header", &TranscribeParams{Model: ASRModelTranscribe1Pro}, []string{"transcribe-1-pro"}},
+		{"recommended model is sent as header", &TranscribeParams{Model: ASRModelTranscribe2Pro}, []string{"transcribe-2-pro"}},
 		{"custom model string", &TranscribeParams{Model: "some-future-model"}, []string{"some-future-model"}},
 	}
 	for _, tt := range tests {
