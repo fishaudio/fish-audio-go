@@ -41,9 +41,10 @@ type ASRModel string
 
 const (
 	// ASRModelTranscribe1 is the API's default model for file transcription.
-	// It is deprecated and retires on 2026-12-31; after that date, the
+	//
+	// Deprecated: transcribe-1 retires on 2026-12-31; after that date, the
 	// requests it serves, including those with no model header, are served by
-	// transcribe-2-pro.
+	// transcribe-2-pro. Use ASRModelTranscribe2Pro instead.
 	ASRModelTranscribe1 ASRModel = "transcribe-1"
 	// ASRModelTranscribe1Pro is the Transcribe 1 Pro model for file transcription.
 	ASRModelTranscribe1Pro ASRModel = "transcribe-1-pro"
