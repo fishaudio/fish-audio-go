@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -174,9 +175,9 @@ func TestASRService_Transcribe_WithoutProOptionsUnchanged(t *testing.T) {
 	}
 }
 
-// speaker_turns is parsed as the API returns it. An empty list (speakers
-// looked for, no speech found) stays distinct from an absent field, also
-// when the result is encoded back to JSON.
+// speaker_turns is parsed as the API returns it. On the decoded value, an
+// empty list (speakers looked for, no speech found) is a non-nil empty slice
+// and an absent field is nil.
 func TestASRService_Transcribe_SpeakerTurns(t *testing.T) {
 	// Shaped as a live transcribe-2-pro response with timestamps.
 	const withTurns = `{"text":"<|speaker:0|> Hi. <|speaker:1|> [laughing] Hello.","duration":3.2,
@@ -197,31 +198,43 @@ func TestASRService_Transcribe_SpeakerTurns(t *testing.T) {
 	tests := []struct {
 		name, response string
 		wantNil        bool
-		wantJSON       string
 	}{
-		{"empty list", `{"text":"","segments":[],"speaker_turns":[]}`, false, `[]`},
-		{"absent", `{"text":"Hi.","segments":[]}`, true, ``},
+		{"empty list", `{"text":"","segments":[],"speaker_turns":[]}`, false},
+		{"absent", `{"text":"Hi.","segments":[]}`, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, result := transcribeParts(t, nil, tt.response)
-			if (result.SpeakerTurns == nil) != tt.wantNil {
-				t.Fatalf("SpeakerTurns = %#v, want nil: %v", result.SpeakerTurns, tt.wantNil)
-			}
-			b, err := json.Marshal(result)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var encoded map[string]json.RawMessage
-			_ = json.Unmarshal(b, &encoded)
-			if got := string(encoded["speaker_turns"]); got != tt.wantJSON {
-				t.Errorf("encoded speaker_turns = %s, want %s", got, tt.wantJSON)
-			}
-			var back ASRResponse
-			_ = json.Unmarshal(b, &back)
-			if (back.SpeakerTurns == nil) != tt.wantNil {
-				t.Errorf("decoded again: SpeakerTurns = %#v, want nil: %v", back.SpeakerTurns, tt.wantNil)
+			if (result.SpeakerTurns == nil) != tt.wantNil || len(result.SpeakerTurns) != 0 {
+				t.Errorf("SpeakerTurns = %#v, want an empty slice that is nil: %v", result.SpeakerTurns, tt.wantNil)
 			}
 		})
+	}
+}
+
+// A caller's struct that embeds ASRResponse encodes with its own fields too:
+// ASRResponse has no MarshalJSON for the wrapper to inherit.
+func TestASRResponse_EmbeddedKeepsCallerFields(t *testing.T) {
+	type job struct {
+		ASRResponse
+		JobID string `json:"job_id"`
+	}
+	b, err := json.Marshal(job{ASRResponse: ASRResponse{Text: "Hi."}, JobID: "123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(b, &got)
+	if got["job_id"] != "123" || got["text"] != "Hi." {
+		t.Errorf("json.Marshal(wrapper) = %s, want job_id and text", b)
+	}
+
+	type jobByPointer struct {
+		*ASRResponse
+		JobID string `json:"job_id"`
+	}
+	b, err = json.Marshal(jobByPointer{JobID: "123"})
+	if err != nil || !strings.Contains(string(b), `"job_id":"123"`) {
+		t.Errorf("json.Marshal(wrapper with nil *ASRResponse) = %s, %v; want job_id", b, err)
 	}
 }

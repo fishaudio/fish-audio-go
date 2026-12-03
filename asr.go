@@ -45,30 +45,16 @@ type ASRResponse struct {
 	Segments []ASRSegment `json:"segments"`
 	// SpeakerTurns lists who spoke when, in order. The Pro models return it
 	// when timestamps are included and ASRProOptions.Diarize is not
-	// Bool(false), as an empty list if no speech was found; otherwise it is
-	// nil. Encoded back to JSON, nil is left out and an empty list is [].
-	SpeakerTurns []ASRSpeakerTurn `json:"speaker_turns"`
+	// Bool(false). SpeakerTurns == nil means the API sent no turns, and a
+	// non-nil empty slice means it looked for speakers and found no speech;
+	// re-encoding with encoding/json does not keep that difference.
+	SpeakerTurns []ASRSpeakerTurn `json:"speaker_turns,omitempty"`
 	// RequestID identifies this request; quote it when reporting a problem
 	// with a transcription. Empty if the API did not return one.
 	RequestID string `json:"request_id,omitempty"`
 	// Header holds the headers of the HTTP response, for example
 	// x-fish-trace-id.
 	Header http.Header `json:"-"`
-}
-
-// MarshalJSON encodes the response as the API sent it: speaker_turns is left
-// out when SpeakerTurns is nil and is [] when it is empty, so "no speech
-// found" stays distinct from "no turns requested".
-func (r ASRResponse) MarshalJSON() ([]byte, error) {
-	type plain ASRResponse // the same fields, without this method
-	var turns *[]ASRSpeakerTurn
-	if r.SpeakerTurns != nil {
-		turns = &r.SpeakerTurns
-	}
-	return json.Marshal(struct {
-		plain
-		SpeakerTurns *[]ASRSpeakerTurn `json:"speaker_turns,omitempty"`
-	}{plain(r), turns})
 }
 
 // ASRModel specifies a speech-to-text model.
@@ -140,8 +126,10 @@ type ASRProOptions struct {
 	// It cannot be combined with MinSpeakers or MaxSpeakers, nor with
 	// Diarize set to Bool(false). 0 sends nothing.
 	NumSpeakers int
-	// MinSpeakers and MaxSpeakers bound the number of speakers, with the
-	// same rules as NumSpeakers. 0 sends nothing.
+	// MinSpeakers and MaxSpeakers bound the number of speakers, a best-effort
+	// hint. Either may be given alone, or both with MinSpeakers <=
+	// MaxSpeakers; neither may be combined with NumSpeakers, nor with
+	// Diarize set to Bool(false). 0 sends nothing.
 	MinSpeakers int
 	MaxSpeakers int
 	// TextFormat chooses how numbers, dates, times and amounts are written
