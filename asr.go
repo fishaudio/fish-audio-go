@@ -191,11 +191,12 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 		return nil, fmt.Errorf("failed to write audio: %w", err)
 	}
 
+	// Form fields, in the order they are sent
+	var fields [][2]string
+
 	// Add language if specified
 	if params.Language != "" {
-		if err := writer.WriteField("language", params.Language); err != nil {
-			return nil, fmt.Errorf("failed to write language: %w", err)
-		}
+		fields = append(fields, [2]string{"language", params.Language})
 	}
 
 	// Add ignore_timestamps field
@@ -203,11 +204,10 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	if params.IncludeTimestamps != nil {
 		includeTimestamps = *params.IncludeTimestamps
 	}
-	if err := writer.WriteField("ignore_timestamps", fmt.Sprintf("%t", !includeTimestamps)); err != nil {
-		return nil, fmt.Errorf("failed to write ignore_timestamps: %w", err)
-	}
+	fields = append(fields, [2]string{"ignore_timestamps", fmt.Sprintf("%t", !includeTimestamps)})
 
-	if err := writeProFields(writer, params.Pro); err != nil {
+	fields = append(fields, proFields(params.Pro)...)
+	if err := writeFields(writer, fields); err != nil {
 		return nil, err
 	}
 
@@ -251,10 +251,20 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	return &result, nil
 }
 
-// writeProFields adds the Pro model fields that are set. In multipart forms
+// writeFields writes the form fields in order and returns the first error.
+func writeFields(writer *multipart.Writer, fields [][2]string) error {
+	for _, f := range fields {
+		if err := writer.WriteField(f[0], f[1]); err != nil {
+			return fmt.Errorf("failed to write %s: %w", f[0], err)
+		}
+	}
+	return nil
+}
+
+// proFields returns the Pro model fields that are set. In multipart forms
 // the API reads booleans as "true" or "false", and a list as one field per
 // item.
-func writeProFields(writer *multipart.Writer, params *ASRProOptions) error {
+func proFields(params *ASRProOptions) [][2]string {
 	if params == nil {
 		return nil
 	}
@@ -282,10 +292,5 @@ func writeProFields(writer *multipart.Writer, params *ASRProOptions) error {
 	for _, term := range params.Keyterms {
 		fields = append(fields, [2]string{"keyterms", term})
 	}
-	for _, f := range fields {
-		if err := writer.WriteField(f[0], f[1]); err != nil {
-			return fmt.Errorf("failed to write %s: %w", f[0], err)
-		}
-	}
-	return nil
+	return fields
 }

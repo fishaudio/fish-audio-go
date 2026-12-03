@@ -1,8 +1,10 @@
 package fishaudio
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -236,5 +238,33 @@ func TestASRResponse_EmbeddedKeepsCallerFields(t *testing.T) {
 	b, err = json.Marshal(jobByPointer{JobID: "123"})
 	if err != nil || !strings.Contains(string(b), `"job_id":"123"`) {
 		t.Errorf("json.Marshal(wrapper with nil *ASRResponse) = %s, %v; want job_id", b, err)
+	}
+}
+
+// failingWriter accepts n bytes, then refuses every write.
+type failingWriter struct{ n int }
+
+func (w *failingWriter) Write(p []byte) (int, error) {
+	if len(p) > w.n {
+		return 0, errors.New("disk full")
+	}
+	w.n -= len(p)
+	return len(p), nil
+}
+
+// writeFields stops at the first field the writer refuses and names it.
+func TestWriteFields_FirstErrorNamesField(t *testing.T) {
+	var first bytes.Buffer
+	_ = multipart.NewWriter(&first).WriteField("language", "en")
+
+	// Room for the first field only.
+	writer := multipart.NewWriter(&failingWriter{n: first.Len()})
+	err := writeFields(writer, [][2]string{
+		{"language", "en"},
+		{"ignore_timestamps", "false"},
+		{"diarize", "true"},
+	})
+	if err == nil || err.Error() != "failed to write ignore_timestamps: disk full" {
+		t.Errorf("writeFields() error = %v, want the ignore_timestamps write error", err)
 	}
 }
