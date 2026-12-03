@@ -1116,7 +1116,7 @@ func TestWSResult_FirstCommitWins(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				if result.commit(errs[n]) {
+				if result.commit(errs[n], n%2 == 0) {
 					winners.Add(1)
 					winner.Store(int32(n))
 				}
@@ -1130,6 +1130,9 @@ func TestWSResult_FirstCommitWins(t *testing.T) {
 		}
 		if got, want := result.get(), errs[winner.Load()]; got != want {
 			t.Fatalf("run %d: get() = %v, want the first commit %v", i, got, want)
+		}
+		if got, want := result.discarded(), winner.Load()%2 == 0; got != want {
+			t.Fatalf("run %d: discarded() = %v, want the first commit's %v", i, got, want)
 		}
 		select {
 		case <-result.done:

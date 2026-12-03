@@ -316,6 +316,9 @@ type wsResult struct {
 	mu        sync.Mutex
 	committed bool
 	err       error
+	// discard is decided with the result: the committer drops the audio not
+	// read yet (Close, or a CloseWithError that decided the result).
+	discard bool
 	// done is closed by the commit.
 	done chan struct{}
 }
@@ -324,9 +327,10 @@ func newWSResult() *wsResult {
 	return &wsResult{done: make(chan struct{})}
 }
 
-// commit records err as the result and reports whether this call was the
-// first.
-func (r *wsResult) commit(err error) bool {
+// commit records err as the result, and whether the audio not read yet is
+// dropped, and reports whether this call was the first. Both are published
+// together, so a caller that lost sees the winner's decision at once.
+func (r *wsResult) commit(err error, discard bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.committed {
@@ -334,8 +338,16 @@ func (r *wsResult) commit(err error) bool {
 	}
 	r.committed = true
 	r.err = err
+	r.discard = discard
 	close(r.done)
 	return true
+}
+
+// discarded reports whether the committed result drops the unread audio.
+func (r *wsResult) discarded() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.discard
 }
 
 // get returns the committed result; nil while there is none.
@@ -365,15 +377,33 @@ type wsSession struct {
 	closeOnce sync.Once
 
 	wg sync.WaitGroup
+
+	// writerDone is closed when the text goroutine has returned and the
+	// connection is closed: the session has ended and the SDK reads no more
+	// text. It does not wait for the audio goroutine, which may still be
+	// handing received audio to the caller.
+	writerDone chan struct{}
 }
 
 // finish commits the stream's result. The first call also closes the
 // connection, which unblocks the other goroutine if it is reading or writing.
 func (w *wsSession) finish(result error) {
-	if w.result.commit(result) {
-		_ = w.conn.Close()
-		close(w.released)
+	w.end(result, false, false)
+}
+
+// end commits result with its discard decision and, if this call was the
+// first, closes the connection, closes released and reports true. With
+// atOnce it does not wait for the peer while closing (see closeAtOnce).
+func (w *wsSession) end(result error, discard, atOnce bool) bool {
+	if !w.result.commit(result, discard) {
+		return false
 	}
+	if atOnce {
+		closeAtOnce(w.conn.NetConn())
+	}
+	_ = w.conn.Close()
+	close(w.released)
+	return true
 }
 
 // close ends the stream for the caller. It returns when both goroutines have
@@ -475,8 +505,15 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
-// does not end a stream that has started; call Close to stop one. To stop
-// the stream when ctx ends, call Close from context.AfterFunc(ctx, ...).
+// does not end a stream that has started; call Close or CloseWithError to stop
+// one. To stop the stream when ctx ends and have it report why, call
+// CloseWithError from context.AfterFunc:
+//
+//	stop := context.AfterFunc(ctx, func() { stream.CloseWithError(context.Cause(ctx)) })
+//	defer stop()
+//
+// A plain Close there would end the stream with Err() == nil, so audio cut
+// short would look complete.
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
@@ -563,18 +600,22 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSocketAudioStream {
 	audioChan := make(chan []byte, 100)
 	sess := &wsSession{
-		conn:     conn,
-		result:   newWSResult(),
-		released: make(chan struct{}),
-		closed:   make(chan struct{}),
+		conn:       conn,
+		result:     newWSResult(),
+		released:   make(chan struct{}),
+		closed:     make(chan struct{}),
+		writerDone: make(chan struct{}),
 	}
 
 	sess.wg.Add(2)
 
-	// Goroutine to send text chunks
+	// Goroutine to send text chunks. Once it has returned the SDK reads no
+	// more text; once the result is committed too, the session has ended.
 	go func() {
 		defer sess.wg.Done()
 		sess.sendText(textChan)
+		<-sess.released
+		close(sess.writerDone)
 	}()
 
 	// Goroutine to receive audio chunks. It is the only one that closes
@@ -596,13 +637,35 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 
 // WebSocketAudioStream wraps WebSocket audio chunks for iteration.
 //
-// A stream that fails reports an error to a caller that reads it to its end:
-// a *WebSocketError when the server ended it with an error, otherwise the
-// error of the connection or of the send that failed, whichever the SDK saw
-// first. Check for any non-nil error from Err, Collect or Read.
+// A stream has one result, decided once; the first of these wins:
+//   - the server's finish: nil;
+//   - the server's error (a *WebSocketError), or the error of the connection
+//     or of a text send that failed;
+//   - CloseWithError(err): err;
+//   - Close: nil.
+//
+// Audio received before the result was decided belongs to the caller: Next
+// and Read return it, then the result. Collect returns the audio only when
+// the result is nil, otherwise just the error. Two calls change that. Close
+// drops audio not read yet. CloseWithError(err) that decides the result drops
+// it too, and the stream then reports err, so the caller cannot mistake part
+// of the audio for all of it; CloseWithError on a stream that has already
+// ended changes nothing, so its audio stays readable.
+//
+// Keep reading audio until the end, or call Close: the stream holds up to
+// 100 chunks the caller has not read. When the next chunk arrives while 100
+// wait, the SDK holds it until the caller reads one and meanwhile reads
+// nothing more from the server, so it does not see the server's finish or
+// error either.
+//
+// A stream that fails reports its error to a caller that reads it to its
+// end. Check for any non-nil error from Err, Collect or Read.
 //
 // Use Next, Bytes, Read and Collect from one goroutine. Err and Close may be
-// called from any goroutine.
+// called from any goroutine. They may be mixed: Read and Next take audio from
+// the same queue, and the rest of a chunk that Read has started comes first,
+// from Read, or from Next as one chunk, or at the start of what Collect
+// returns. Bytes returns the chunk Next last returned, not what Read holds.
 //
 // Call Close when you stop reading before the stream has ended; it releases
 // the connection. When Next has returned false, or Read has returned an error
@@ -620,8 +683,10 @@ type WebSocketAudioStream struct {
 	// sess is the stream's session; nil on a stream without one.
 	sess *wsSession
 
-	mu  sync.Mutex // guards buf
-	buf []byte
+	mu  sync.Mutex // guards buf and tail
+	buf []byte     // the chunk Next last returned (Bytes)
+	// tail is the part of a chunk that Read has started and not returned yet.
+	tail []byte
 
 	// ended is set when the caller has seen the end of the audio or has
 	// called Close, and only once the result is committed. Until then Err
@@ -634,7 +699,11 @@ type WebSocketAudioStream struct {
 // recv waits for the next chunk of audio. ok is false when there is none
 // left.
 func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
-	if s.closed.Load() {
+	if s.audioChan == nil { // a zero-value stream has no audio
+		s.ended.Store(true)
+		return nil, false
+	}
+	if s.stopped() {
 		s.waitReleased()
 		return nil, false
 	}
@@ -643,6 +712,12 @@ func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
 		s.ended.Store(true)
 	}
 	return chunk, ok
+}
+
+// stopped reports whether the caller gets no more audio: Close was called,
+// or the result that was committed drops the unread audio.
+func (s *WebSocketAudioStream) stopped() bool {
+	return s.closed.Load() || (s.result != nil && s.result.discarded())
 }
 
 // waitReleased returns once the connection is closed. Close sets closed
@@ -662,6 +737,12 @@ func (s *WebSocketAudioStream) Next() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if len(s.tail) > 0 && !s.stopped() {
+		// The rest of a chunk that Read has started comes first.
+		s.buf, s.tail = s.tail, nil
+		return true
+	}
+	s.tail = nil
 	chunk, ok := s.recv()
 	if !ok {
 		return false
@@ -682,7 +763,7 @@ func (s *WebSocketAudioStream) Bytes() []byte {
 // error or io.EOF) or has called Close, and nil after a stream that finished
 // normally or that Close ended. It does not wait for audio.
 func (s *WebSocketAudioStream) Err() error {
-	if !s.ended.Load() || s.result == nil {
+	if s.result == nil || (!s.ended.Load() && !s.result.discarded()) {
 		return nil
 	}
 	return s.result.get()
@@ -703,41 +784,51 @@ func (s *WebSocketAudioStream) Collect() ([]byte, error) {
 
 // Read implements io.Reader interface. After the audio it returns the error
 // that ended the stream, also after Close, or io.EOF if the stream finished
-// normally or Close ended it.
+// normally or Close ended it. A result that is io.EOF itself (for example
+// from CloseWithError(io.EOF)) is returned as io.ErrUnexpectedEOF, so that
+// io.Copy and io.ReadAll do not take a stream cut short for a complete one;
+// Err returns io.EOF. An error that only wraps io.EOF is returned as it is:
+// io.Copy and io.ReadAll treat only io.EOF itself as the end.
 func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed.Load() {
+	if s.stopped() {
 		s.waitReleased()
 		// A failure the stream had already ended with is still the answer:
 		// a caller such as io.Copy sees only what Read returns.
-		if err := s.Err(); err != nil {
-			return 0, err
-		}
-		return 0, io.EOF
+		return 0, s.endOfRead()
 	}
 
 	// If we have buffered data, return it
-	if len(s.buf) > 0 {
-		n = copy(p, s.buf)
-		s.buf = s.buf[n:]
+	if len(s.tail) > 0 {
+		n = copy(p, s.tail)
+		s.tail = s.tail[n:]
 		return n, nil
 	}
 
 	// Try to get more data
 	chunk, ok := s.recv()
 	if !ok {
-		if err := s.Err(); err != nil {
-			return 0, err
-		}
-		return 0, io.EOF
+		return 0, s.endOfRead()
 	}
 	n = copy(p, chunk)
 	if n < len(chunk) {
-		s.buf = chunk[n:]
+		s.tail = chunk[n:]
 	}
 	return n, nil
+}
+
+// endOfRead is what Read returns once there is no more audio.
+func (s *WebSocketAudioStream) endOfRead() error {
+	switch err := s.Err(); err { //nolint:errorlint // only io.EOF itself reads as a clean end
+	case nil:
+		return io.EOF
+	case io.EOF:
+		return io.ErrUnexpectedEOF
+	default:
+		return err
+	}
 }
 
 // Close ends the stream and releases its connection. When it returns, the
@@ -746,20 +837,123 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 // error the stream had already ended with, or io.EOF.
 // A Next or Read that was already waiting in another goroutine returns too;
 // it may still return one chunk, or the error the stream had ended with.
-// If the stream had already ended, Err still returns how it ended.
+// If the stream had already ended, Err still returns how it ended; if Close
+// decided the result, Err is nil.
 // It is safe to call more than once and from any goroutine.
 func (s *WebSocketAudioStream) Close() error {
-	// Commit first, so that a result committed before Close stays the one
-	// Err returns, also to a Next or Read that sees closed below.
+	// Commit first, so that a result committed before stays the one Err
+	// returns, also to a Next or Read that sees closed below.
 	if s.sess != nil {
-		s.sess.finish(nil)
+		s.sess.end(nil, true, false)
 	}
-	s.ended.Store(true) // before closed: a recv that sees closed lets Err report
-	s.closed.Store(true)
+	s.closeLocal()
+	return nil
+}
+
+// closeLocal marks the stream closed for the caller, after its result is
+// committed, and waits for the session's goroutines.
+func (s *WebSocketAudioStream) closeLocal() {
+	s.markClosed()
 	if s.sess != nil {
 		s.sess.close()
+		s.dropQueued()
 	}
+}
+
+// dropQueued releases the chunks still queued once the session's goroutines
+// have exited (audioChan is closed then). Nothing reads them after Close or
+// an abort that decided the result.
+func (s *WebSocketAudioStream) dropQueued() {
+	for range s.audioChan { //nolint:revive // draining
+	}
+	s.mu.Lock()
+	s.tail = nil
+	s.mu.Unlock()
+}
+
+// markClosed makes Next and Read stop and Err report the committed result.
+func (s *WebSocketAudioStream) markClosed() {
+	s.ended.Store(true) // before closed: a recv that sees closed lets Err report
+	s.closed.Store(true)
+}
+
+// CloseWithError ends the stream at once with err: Err, Collect and Read then
+// report err, as given, and audio not read yet is dropped. Use it when the
+// source of your text failed, instead of closing the text channel (which
+// finishes the stream normally), or to end the stream when ctx ends:
+//
+//	stop := context.AfterFunc(ctx, func() { stream.CloseWithError(context.Cause(ctx)) })
+//	defer stop()
+//
+// If the stream had already ended, a CloseWithError with a non-nil err
+// changes nothing: the stream keeps its result, and the audio it had
+// received and not dropped stays readable (after the server's finish or
+// error, all of it; after Close or an earlier CloseWithError, none). When
+// another CloseWithError is ending the stream at the same moment, the one
+// that loses returns at once, and the winner's error is already what Err and
+// Read report. Call Close when you are done with the stream.
+//
+// CloseWithError(nil) is Close: it drops the audio not read yet, also after
+// the server's finish. To end a stream normally, close the text channel.
+//
+// A CloseWithError with a non-nil err that ends the stream does not wait for
+// the server: the connection is closed without the TLS close_notify alert,
+// which could otherwise hold it for 5 seconds when the server has stopped
+// reading. Close, and so CloseWithError(nil), closes the connection with
+// Go's normal TLS shutdown. CloseWithError always returns nil, and is safe
+// to call more than once and from any goroutine.
+//
+// An err that is io.EOF itself is returned by Read as io.ErrUnexpectedEOF
+// (see Read); Err returns it as given.
+func (s *WebSocketAudioStream) CloseWithError(err error) error {
+	if err == nil {
+		return s.Close()
+	}
+	if s.sess == nil {
+		s.markClosed()
+		return nil
+	}
+	// The result and the decision to drop the unread audio are committed
+	// together, so a CloseWithError that loses returns at once: whatever won
+	// is already what Err, Next and Read see.
+	if !s.sess.end(err, true, true) {
+		return nil // the stream had already ended: keep its result and audio
+	}
+	s.closeLocal()
 	return nil
+}
+
+// Done is for the goroutine that sends text. It returns a channel that is
+// closed once the stream has ended, for any reason, and the SDK no longer
+// reads the text channel; the connection is closed by then. A producer
+// selects on it at each send, so that it stops when the stream does:
+//
+//	select {
+//	case textChan <- text:
+//	case <-stream.Done():
+//		return
+//	}
+//
+// Done does not wait for the caller to read the audio received before the
+// end. It is not a signal for the reader, though: the SDK sees the server's
+// finish or error only after the audio before it, and when a chunk arrives
+// while 100 unread chunks wait, it holds that chunk and reads nothing more
+// until the caller reads one. A caller that waits for Done before it reads
+// can then wait forever. Read concurrently, or call Close when you give up
+// on the audio. Done does not end the stream; use Close or CloseWithError
+// for that.
+//
+// Use a new text channel for each stream. Done means the SDK takes nothing
+// more from the channel, not that the producer has stopped: select picks at
+// random among ready cases, so a producer whose send stays ready (a
+// buffered channel, or another reader of the channel) can send more than
+// once after Done is closed, and that text goes to whoever reads the channel
+// next.
+func (s *WebSocketAudioStream) Done() <-chan struct{} {
+	if s.sess == nil {
+		return closedChan // a stream without a session has nothing running
+	}
+	return s.sess.writerDone
 }
 
 // handshakeHeader returns the headers of a WebSocket handshake: the caller's
