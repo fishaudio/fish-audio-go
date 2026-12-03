@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -84,9 +83,10 @@ type CreateVoiceParams struct {
 	Voices [][]byte
 	// Description is the voice description.
 	Description string
-	// Texts are transcripts for voice samples.
+	// Texts are the transcripts of the samples in Voices, one per sample, in
+	// the same order. A transcript may contain commas.
 	Texts []string
-	// Tags are tags for categorization.
+	// Tags are tags for categorization, each stored as its own tag.
 	Tags []string
 	// CoverImage is the cover image bytes.
 	CoverImage []byte
@@ -194,104 +194,42 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 		return nil, fmt.Errorf("voices are required")
 	}
 
-	// Build multipart form
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-
-	// Add title
-	if err := writer.WriteField("title", params.Title); err != nil {
-		return nil, err
-	}
-
-	// Add description
-	if params.Description != "" {
-		if err := writer.WriteField("description", params.Description); err != nil {
-			return nil, err
-		}
-	}
-
-	// Add visibility
 	visibility := params.Visibility
 	if visibility == "" {
 		visibility = VisibilityPrivate
 	}
-	if err := writer.WriteField("visibility", string(visibility)); err != nil {
-		return nil, err
-	}
-
-	// Add type
-	if err := writer.WriteField("type", "tts"); err != nil {
-		return nil, err
-	}
-
-	// Add train_mode
 	trainMode := params.TrainMode
 	if trainMode == "" {
 		trainMode = TrainModeFast
 	}
-	if err := writer.WriteField("train_mode", string(trainMode)); err != nil {
-		return nil, err
-	}
-
-	// Add enhance_audio_quality
 	enhanceQuality := true
 	if params.EnhanceAudioQuality != nil {
 		enhanceQuality = *params.EnhanceAudioQuality
 	}
-	if err := writer.WriteField("enhance_audio_quality", strconv.FormatBool(enhanceQuality)); err != nil {
-		return nil, err
-	}
 
-	// Add texts
-	if len(params.Texts) > 0 {
-		if err := writer.WriteField("texts", strings.Join(params.Texts, ",")); err != nil {
-			return nil, err
+	req, err := s.client.newFormRequest(ctx, http.MethodPost, "/model", func(f *form) {
+		f.field("title", params.Title)
+		if params.Description != "" {
+			f.field("description", params.Description)
 		}
-	}
-
-	// Add tags
-	if len(params.Tags) > 0 {
-		if err := writer.WriteField("tags", strings.Join(params.Tags, ",")); err != nil {
-			return nil, err
+		f.field("visibility", string(visibility))
+		f.field("type", "tts")
+		f.field("train_mode", string(trainMode))
+		f.field("enhance_audio_quality", strconv.FormatBool(enhanceQuality))
+		// Lists are sent as one field per item: the API does not split a
+		// value on commas, and a transcript can contain one.
+		f.list("texts", params.Texts)
+		f.list("tags", params.Tags)
+		for i, voice := range params.Voices {
+			f.file("voices", fmt.Sprintf("voice_%d.wav", i), voice)
 		}
-	}
-
-	// Add voice files
-	for i, voice := range params.Voices {
-		part, err := writer.CreateFormFile("voices", fmt.Sprintf("voice_%d.wav", i))
-		if err != nil {
-			return nil, err
+		if len(params.CoverImage) > 0 {
+			f.file("cover_image", "cover.png", params.CoverImage)
 		}
-		if _, err := part.Write(voice); err != nil {
-			return nil, err
-		}
-	}
-
-	// Add cover image
-	if len(params.CoverImage) > 0 {
-		part, err := writer.CreateFormFile("cover_image", "cover.png")
-		if err != nil {
-			return nil, err
-		}
-		if _, err := part.Write(params.CoverImage); err != nil {
-			return nil, err
-		}
-	}
-
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-
-	// Create request
-	urlStr := s.client.baseURL + "/model"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, urlStr, &buf)
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	req.Header.Set("Authorization", "Bearer "+s.client.apiKey)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
@@ -318,58 +256,24 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 		return nil
 	}
 
-	// Build multipart form
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-
-	if params.Title != "" {
-		if err := writer.WriteField("title", params.Title); err != nil {
-			return err
+	req, err := s.client.newFormRequest(ctx, http.MethodPatch, "/model/"+voiceID, func(f *form) {
+		if params.Title != "" {
+			f.field("title", params.Title)
 		}
-	}
-
-	if params.Description != "" {
-		if err := writer.WriteField("description", params.Description); err != nil {
-			return err
+		if params.Description != "" {
+			f.field("description", params.Description)
 		}
-	}
-
-	if params.Visibility != "" {
-		if err := writer.WriteField("visibility", string(params.Visibility)); err != nil {
-			return err
+		if params.Visibility != "" {
+			f.field("visibility", string(params.Visibility))
 		}
-	}
-
-	if len(params.Tags) > 0 {
-		if err := writer.WriteField("tags", strings.Join(params.Tags, ",")); err != nil {
-			return err
+		f.list("tags", params.Tags)
+		if len(params.CoverImage) > 0 {
+			f.file("cover_image", "cover.png", params.CoverImage)
 		}
-	}
-
-	if len(params.CoverImage) > 0 {
-		part, err := writer.CreateFormFile("cover_image", "cover.png")
-		if err != nil {
-			return err
-		}
-		if _, err := part.Write(params.CoverImage); err != nil {
-			return err
-		}
-	}
-
-	if err := writer.Close(); err != nil {
-		return err
-	}
-
-	// Create request
-	urlStr := s.client.baseURL + "/model/" + voiceID
-	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, &buf)
+	})
 	if err != nil {
 		return err
 	}
-
-	req.Header.Set("Authorization", "Bearer "+s.client.apiKey)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
@@ -393,4 +297,69 @@ func (s *VoicesService) Delete(ctx context.Context, voiceID string) error {
 	}
 	_ = resp.Body.Close()
 	return nil
+}
+
+// form writes a multipart form and keeps the first error, as bufio.Writer
+// does: after an error every call does nothing, and finish reports the error.
+type form struct {
+	writer *multipart.Writer
+	err    error
+}
+
+func newForm(w io.Writer) *form {
+	return &form{writer: multipart.NewWriter(w)}
+}
+
+// field writes one form field.
+func (f *form) field(name, value string) {
+	if f.err == nil {
+		f.err = f.writer.WriteField(name, value)
+	}
+}
+
+// list writes one form field named name for each value, in order.
+func (f *form) list(name string, values []string) {
+	for _, v := range values {
+		f.field(name, v)
+	}
+}
+
+// file writes a file part.
+func (f *form) file(field, filename string, data []byte) {
+	if f.err != nil {
+		return
+	}
+	part, err := f.writer.CreateFormFile(field, filename)
+	if err == nil {
+		_, err = part.Write(data)
+	}
+	f.err = err
+}
+
+// finish closes the form and returns its content type and the first error.
+func (f *form) finish() (string, error) {
+	if f.err == nil {
+		f.err = f.writer.Close()
+	}
+	return f.writer.FormDataContentType(), f.err
+}
+
+// newFormRequest returns a request to path whose body is the multipart form
+// that build writes, with the SDK's headers.
+func (c *Client) newFormRequest(ctx context.Context, method, path string, build func(*form)) (*http.Request, error) {
+	var body bytes.Buffer
+	f := newForm(&body)
+	build(f)
+	contentType, err := f.finish()
+	var req *http.Request
+	if err == nil {
+		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, &body)
+	}
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("User-Agent", userAgent)
+	return req, nil
 }

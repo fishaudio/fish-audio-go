@@ -1,10 +1,15 @@
 package fishaudio
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -274,27 +279,35 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		if r.FormValue("visibility") != "public" {
 			t.Errorf("visibility = %q, want %q", r.FormValue("visibility"), "public")
 		}
-		if r.FormValue("texts") != "hello,world" {
-			t.Errorf("texts = %q, want %q", r.FormValue("texts"), "hello,world")
+		// One sample per file and one transcript per sample, paired by
+		// position; a transcript keeps its commas.
+		type sample struct{ file, audio, text string }
+		var got []sample
+		texts := r.MultipartForm.Value["texts"]
+		for i, fh := range r.MultipartForm.File["voices"] {
+			var audio []byte
+			if f, err := fh.Open(); err == nil {
+				audio, _ = io.ReadAll(f)
+				_ = f.Close()
+			}
+			s := sample{file: fh.Filename, audio: string(audio)}
+			if i < len(texts) {
+				s.text = texts[i]
+			}
+			got = append(got, s)
 		}
-		if r.FormValue("tags") != "english,female" {
-			t.Errorf("tags = %q, want %q", r.FormValue("tags"), "english,female")
+		want := []sample{
+			{"voice_0.wav", "first audio", "Hello, world."},
+			{"voice_1.wav", "second audio", "Yes, it is."},
+		}
+		if !reflect.DeepEqual(got, want) || len(texts) != len(want) {
+			t.Errorf("samples = %q (texts %q), want %q", got, texts, want)
+		}
+		if got, want := r.MultipartForm.Value["tags"], []string{"english", "female"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("tags = %q, want %q", got, want)
 		}
 		if r.FormValue("enhance_audio_quality") != "false" {
 			t.Errorf("enhance_audio_quality = %q, want %q", r.FormValue("enhance_audio_quality"), "false")
-		}
-
-		// Check voice file
-		file, header, err := r.FormFile("voices")
-		if err != nil {
-			t.Errorf("FormFile(voices) error = %v", err)
-			http.Error(w, "unexpected request", http.StatusBadRequest)
-			return
-		}
-		defer func() { _ = file.Close() }()
-
-		if header.Filename != "voice_0.wav" {
-			t.Errorf("voice filename = %q, want %q", header.Filename, "voice_0.wav")
 		}
 
 		// Check cover image
@@ -320,8 +333,8 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		Title:               "My Voice",
 		Description:         "A test voice",
 		Visibility:          VisibilityPublic,
-		Voices:              [][]byte{[]byte("audio data")},
-		Texts:               []string{"hello", "world"},
+		Voices:              [][]byte{[]byte("first audio"), []byte("second audio")},
+		Texts:               []string{"Hello, world.", "Yes, it is."},
 		Tags:                []string{"english", "female"},
 		CoverImage:          []byte("image data"),
 		EnhanceAudioQuality: &enhanceQuality,
@@ -430,8 +443,8 @@ func TestVoicesService_Update_AllFields(t *testing.T) {
 		if r.FormValue("visibility") != "public" {
 			t.Errorf("visibility = %q, want %q", r.FormValue("visibility"), "public")
 		}
-		if r.FormValue("tags") != "tag1,tag2" {
-			t.Errorf("tags = %q, want %q", r.FormValue("tags"), "tag1,tag2")
+		if got, want := r.MultipartForm.Value["tags"], []string{"tag1", "tag2"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("tags = %q, want %q", got, want)
 		}
 
 		// Check cover image
@@ -520,5 +533,76 @@ func TestVoicesService_Update_ErrorResponse(t *testing.T) {
 				t.Fatal("expected error, got nil")
 			}
 		})
+	}
+}
+
+var errDiskFull = errors.New("disk full")
+
+// limitedWriter accepts room bytes, then refuses every write. It counts the
+// writes it is asked for.
+type limitedWriter struct{ room, writes int }
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	w.writes++
+	if len(p) > w.room {
+		return 0, errDiskFull
+	}
+	w.room -= len(p)
+	return len(p), nil
+}
+
+// The form keeps its first error: later calls write nothing, and finish
+// reports that error.
+func TestForm_KeepsFirstError(t *testing.T) {
+	t.Run("field", func(t *testing.T) {
+		w := &limitedWriter{}
+		f := newForm(w)
+		f.field("title", "T")
+		f.list("tags", []string{"a", "b"})
+		f.file("voices", "voice_0.wav", []byte("audio"))
+		if _, err := f.finish(); !errors.Is(err, errDiskFull) {
+			t.Errorf("finish() error = %v, want the first write error", err)
+		}
+		if w.writes != 1 {
+			t.Errorf("writer was asked for %d writes, want 1: nothing after the error", w.writes)
+		}
+	})
+	t.Run("file data", func(t *testing.T) {
+		// Room for the file part's header only.
+		var header bytes.Buffer
+		_, _ = multipart.NewWriter(&header).CreateFormFile("voices", "voice_0.wav")
+		w := &limitedWriter{room: header.Len()}
+		f := newForm(w)
+		f.file("voices", "voice_0.wav", []byte("audio"))
+		f.field("title", "T")
+		if _, err := f.finish(); !errors.Is(err, errDiskFull) {
+			t.Errorf("finish() error = %v, want the audio write error", err)
+		}
+		if w.writes != 2 {
+			t.Errorf("writer was asked for %d writes, want 2 (header, then the refused data)", w.writes)
+		}
+	})
+}
+
+// A request that cannot be built is not sent, and its error is returned.
+func TestVoicesService_RequestThatCannotBeBuilt(t *testing.T) {
+	var reached int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached++
+	}))
+	defer server.Close()
+
+	client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
+	err := client.Voices.Update(context.Background(), "bad\x7fid", &UpdateVoiceParams{Title: "t"})
+	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
+		t.Errorf("Update() error = %v, want the URL error", err)
+	}
+	bad := NewClient(WithAPIKey("k"), WithBaseURL(server.URL+"/\x7f"))
+	_, err = bad.Voices.Create(context.Background(), &CreateVoiceParams{Title: "t", Voices: [][]byte{[]byte("a")}})
+	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
+		t.Errorf("Create() error = %v, want the URL error", err)
+	}
+	if reached != 0 {
+		t.Errorf("server reached %d times, want 0", reached)
 	}
 }
