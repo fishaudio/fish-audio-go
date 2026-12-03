@@ -592,12 +592,13 @@ func TestVoicesService_RequestThatCannotBeBuilt(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
-	err := client.Voices.Update(context.Background(), "bad\x7fid", &UpdateVoiceParams{Title: "t"})
+	// The voice ID is path-escaped, so the control character is in the base
+	// URL.
+	bad := NewClient(WithAPIKey("k"), WithBaseURL(server.URL+"/\x7f"))
+	err := bad.Voices.Update(context.Background(), "id", &UpdateVoiceParams{Title: "t"})
 	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
 		t.Errorf("Update() error = %v, want the URL error", err)
 	}
-	bad := NewClient(WithAPIKey("k"), WithBaseURL(server.URL+"/\x7f"))
 	_, err = bad.Voices.Create(context.Background(), &CreateVoiceParams{Title: "t", Voices: [][]byte{[]byte("a")}})
 	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
 		t.Errorf("Create() error = %v, want the URL error", err)
