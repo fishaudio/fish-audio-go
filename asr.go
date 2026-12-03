@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 )
 
 // ASRSegment represents a timestamped segment of transcribed text.
@@ -20,6 +21,20 @@ type ASRSegment struct {
 	End float64 `json:"end"`
 }
 
+// ASRSpeakerTurn is one turn of one speaker in a Pro model transcript.
+type ASRSpeakerTurn struct {
+	// Speaker is the label "speaker:N", where N matches the "<|speaker:N|>"
+	// marker in the transcript. Labels hold within one response only.
+	Speaker string `json:"speaker"`
+	// Text is the turn's speech without speaker markers. It keeps sound
+	// tags such as "[laughter]" unless TagAudioEvents is Bool(false).
+	Text string `json:"text"`
+	// Start is the turn start time in seconds.
+	Start float64 `json:"start"`
+	// End is the turn end time in seconds.
+	End float64 `json:"end"`
+}
+
 // ASRResponse contains the result of speech-to-text transcription.
 type ASRResponse struct {
 	// Text is the complete transcription of the audio.
@@ -28,6 +43,10 @@ type ASRResponse struct {
 	Duration float64 `json:"duration"`
 	// Segments contains timestamped text segments.
 	Segments []ASRSegment `json:"segments"`
+	// SpeakerTurns lists who spoke when, in order. The Pro models return it
+	// when timestamps are included and Diarize is not Bool(false); otherwise
+	// it is nil.
+	SpeakerTurns []ASRSpeakerTurn `json:"speaker_turns,omitempty"`
 	// RequestID identifies this request; quote it when reporting a problem
 	// with a transcription. Empty if the API did not return one.
 	RequestID string `json:"request_id,omitempty"`
@@ -57,7 +76,26 @@ const (
 	ASRModelTranscribeStream1 ASRModel = "transcribe-stream-1"
 )
 
+// ASRTextFormat chooses how transcribe-2-pro writes numbers, dates, times
+// and amounts.
+type ASRTextFormat string
+
+const (
+	// ASRTextFormatWritten writes them in digits and symbols, such as "3:30"
+	// and "20%". The API's default.
+	ASRTextFormatWritten ASRTextFormat = "written"
+	// ASRTextFormatSpoken writes them in words, the way they were said, such
+	// as "twenty-five dollars".
+	ASRTextFormatSpoken ASRTextFormat = "spoken"
+)
+
 // TranscribeParams contains parameters for ASR transcription.
+//
+// The fields after IncludeTimestamps are for the Pro models
+// (transcribe-1-pro and transcribe-2-pro); TextFormat, Verbatim and Keyterms
+// are for transcribe-2-pro only. Other models ignore the fields they do not
+// use. A field left at its zero value is not sent, and the API's default
+// applies.
 type TranscribeParams struct {
 	// Model is the ASR model, e.g. ASRModelTranscribe2Pro (recommended). It is
 	// sent as the "model" header. If empty, no header is sent and the request
@@ -72,6 +110,33 @@ type TranscribeParams struct {
 	Language string
 	// IncludeTimestamps indicates whether to include timestamp information. Default: true.
 	IncludeTimestamps *bool
+
+	// Diarize controls speaker identification: the "<|speaker:N|>" markers
+	// in Text and SpeakerTurns. Default (nil): on. Bool(false) removes both;
+	// the rest of the transcript does not change.
+	Diarize *bool
+	// TagAudioEvents controls sound and emotion tags such as "[laughter]" in
+	// Text and SpeakerTurns. Default (nil): on. Bool(false) removes them.
+	TagAudioEvents *bool
+	// NumSpeakers is the expected number of speakers, a best-effort hint.
+	// It cannot be combined with MinSpeakers or MaxSpeakers, nor with
+	// Diarize set to Bool(false). 0 sends nothing.
+	NumSpeakers int
+	// MinSpeakers and MaxSpeakers bound the number of speakers, with the
+	// same rules as NumSpeakers. 0 sends nothing.
+	MinSpeakers int
+	MaxSpeakers int
+	// TextFormat chooses how numbers, dates, times and amounts are written
+	// (transcribe-2-pro only). Empty: the API's default, ASRTextFormatWritten.
+	TextFormat ASRTextFormat
+	// Verbatim keeps filler words, stutters and false starts
+	// (transcribe-2-pro only). Default (nil): kept. Bool(false) leaves them
+	// out.
+	Verbatim *bool
+	// Keyterms are words or short phrases likely to be spoken, such as names
+	// and products, to spell as listed (transcribe-2-pro only): up to 128,
+	// each without an ASCII comma. Each term is sent as its own form field.
+	Keyterms []string
 }
 
 // ASRService provides speech-to-text operations.
@@ -89,6 +154,15 @@ type ASRService struct {
 //	    Language: "en",
 //	})
 //	fmt.Println(result.Text)
+//
+// A plain transcript on transcribe-2-pro, without speaker markers or sound
+// tags:
+//
+//	result, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
+//	    Model:          fishaudio.ASRModelTranscribe2Pro,
+//	    Diarize:        fishaudio.Bool(false),
+//	    TagAudioEvents: fishaudio.Bool(false),
+//	})
 func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *TranscribeParams) (*ASRResponse, error) {
 	if params == nil {
 		params = &TranscribeParams{}
@@ -121,6 +195,10 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	}
 	if err := writer.WriteField("ignore_timestamps", fmt.Sprintf("%t", !includeTimestamps)); err != nil {
 		return nil, fmt.Errorf("failed to write ignore_timestamps: %w", err)
+	}
+
+	if err := writeProFields(writer, params); err != nil {
+		return nil, err
 	}
 
 	if err := writer.Close(); err != nil {
@@ -161,4 +239,40 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	result.Header = resp.Header
 
 	return &result, nil
+}
+
+// writeProFields adds the Pro model fields that are set. In multipart forms
+// the API reads booleans as "true" or "false", and a list as one field per
+// item.
+func writeProFields(writer *multipart.Writer, params *TranscribeParams) error {
+	var fields [][2]string
+	if params.Diarize != nil {
+		fields = append(fields, [2]string{"diarize", strconv.FormatBool(*params.Diarize)})
+	}
+	if params.TagAudioEvents != nil {
+		fields = append(fields, [2]string{"tag_audio_events", strconv.FormatBool(*params.TagAudioEvents)})
+	}
+	for _, n := range []struct {
+		name  string
+		value int
+	}{{"num_speakers", params.NumSpeakers}, {"min_speakers", params.MinSpeakers}, {"max_speakers", params.MaxSpeakers}} {
+		if n.value != 0 {
+			fields = append(fields, [2]string{n.name, strconv.Itoa(n.value)})
+		}
+	}
+	if params.TextFormat != "" {
+		fields = append(fields, [2]string{"text_format", string(params.TextFormat)})
+	}
+	if params.Verbatim != nil {
+		fields = append(fields, [2]string{"verbatim", strconv.FormatBool(*params.Verbatim)})
+	}
+	for _, term := range params.Keyterms {
+		fields = append(fields, [2]string{"keyterms", term})
+	}
+	for _, f := range fields {
+		if err := writer.WriteField(f[0], f[1]); err != nil {
+			return fmt.Errorf("failed to write %s: %w", f[0], err)
+		}
+	}
+	return nil
 }

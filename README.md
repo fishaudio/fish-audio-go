@@ -189,6 +189,37 @@ for _, seg := range result.Segments {
 
 Set `Model`. Without it, the SDK sends no model header and the request runs on the API's default model. The default is `transcribe-1` until it is retired on December 31, 2026. After that date, requests without a model are served and billed as `transcribe-2-pro`, and transcripts can include speaker markers (`<|speaker:0|>`) and audio-event tags (`[laughter]`). Set a model, for example `Model: fishaudio.ASRModelTranscribe2Pro`, to choose it yourself. The SDK prints no warning at run time, either for a request without a model or for one that names `transcribe-1`. See the [migration guide](https://docs.fish.audio/developer-guide/models-pricing/migrate-from-transcribe-1).
 
+**Plain transcript on `transcribe-2-pro`.** The Pro models mark speakers (`<|speaker:0|>`) and sound cues (`[laughter]`) in `Text` by default. Turn both off for the plain text:
+
+```go
+result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
+	Model:          fishaudio.ASRModelTranscribe2Pro,
+	Diarize:        fishaudio.Bool(false), // no speaker markers, no SpeakerTurns
+	TagAudioEvents: fishaudio.Bool(false), // no [laughter] or other cues
+})
+```
+
+**Pro model options.** Leave an option at its zero value to get the API's default; nothing is sent for it.
+
+| Field | API field | Models | Effect |
+|---|---|---|---|
+| `Diarize` | `diarize` | Pro | `Bool(false)` removes speaker markers and `SpeakerTurns`. Default: on. |
+| `TagAudioEvents` | `tag_audio_events` | Pro | `Bool(false)` removes sound and emotion cues. Default: on. |
+| `NumSpeakers`, `MinSpeakers`, `MaxSpeakers` | `num_speakers`, `min_speakers`, `max_speakers` | Pro | Best-effort speaker-count hints. Not with `Diarize: Bool(false)`. |
+| `TextFormat` | `text_format` | `transcribe-2-pro` | `ASRTextFormatSpoken` writes numbers as words ("twenty-five dollars"); default `ASRTextFormatWritten` ("$25"). |
+| `Verbatim` | `verbatim` | `transcribe-2-pro` | `Bool(false)` leaves out filler words, stutters and false starts. Default: kept. |
+| `Keyterms` | `keyterms` | `transcribe-2-pro` | Up to 128 names or phrases to spell as listed; no ASCII comma in a term. |
+
+Other models ignore the fields they do not use. The API checks the values: an invalid one returns `*fishaudio.APIError` with status 400, and its `Body` names the field.
+
+**Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when:
+
+```go
+for _, turn := range result.SpeakerTurns {
+	fmt.Printf("[%6.2fs] %s: %s\n", turn.Start, turn.Speaker, turn.Text)
+}
+```
+
 [Learn more](https://docs.fish.audio/features/speech-to-text)
 
 ### Realtime Speech-to-Text
