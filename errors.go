@@ -175,35 +175,46 @@ func (e *ASRRealtimeError) Error() string {
 
 func (e *ASRRealtimeError) IsFishAudioError() {}
 
-// maxReasonExcerpt bounds, in bytes, the part of an error body shown when
-// the body has no reason the SDK can read.
-const maxReasonExcerpt = 300
+// maxMessage bounds, in bytes, the message shown for an API error.
+const maxMessage = 300
 
-// apiErrorMessage is the reason shown for an API error. If body is a JSON
-// object, it is its "message" field, else its "detail" field (the first that
-// is not null, false, 0, "", [] or {}), when that field is a string. When it
-// is a list of validation entries, each with a string "msg", it is each
-// entry's msg, after the entry's location when that is a list of strings and
-// numbers ("page_size: Must be at least 1"), joined by "; "; no other field
-// of an entry is shown. The "errors" field is read the same way when neither
-// "message" nor "detail" is set. Other JSON gives status (such as "400 Bad
-// Request"), since its other fields may echo the request. A body that is not
-// JSON gives its start, at most maxReasonExcerpt bytes, or status when it is
-// empty. The result is valid UTF-8.
+// maxValidationEntries is how many validation entries the message names.
+const maxValidationEntries = 3
+
+// apiErrorMessage is the message shown for an API error. It is exactly one of:
+//
+//  1. the body's string "message" field, else its string "detail" field
+//     (the first of the two that is not null, false, 0, "", [] or {});
+//  2. for a list of validation entries in that field, or in "errors" when
+//     neither is set, each entry's msg after its location ("page_size: Must
+//     be at least 1"), the first few, then "(and N more)"; no other field of
+//     an entry, which may echo the request, is shown;
+//  3. for a body that is not JSON, valid UTF-8 and not declared in another
+//     charset, the start of the body;
+//  4. otherwise status, such as "400 Bad Request".
+//
+// A body that is declared JSON, or starts like JSON, and does not parse whole
+// into one of the shapes above gets status: it may be cut short, and its
+// other fields may echo the request. The result is cut to maxMessage bytes
+// and has control characters escaped.
 func apiErrorMessage(status, body string, header http.Header) string {
-	text := displayText(body, header)
-	if json.Valid([]byte(text)) {
-		// JSON fields other than the reason may echo the request: show none.
+	mediaType, params, _ := mime.ParseMediaType(header.Get("Content-Type"))
+	text := strings.TrimLeft(strings.TrimPrefix(body, "\uFEFF"), " \t\r\n")
+	if mediaType == "application/json" || strings.HasSuffix(mediaType, "+json") ||
+		strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[") {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal([]byte(text), &fields) == nil {
 			if reason := jsonReason(fields); reason != "" {
-				return reason
+				return displayText(reason)
 			}
 		}
 		return status
 	}
-	if excerpt := excerpt(text); excerpt != "" {
-		return excerpt
+	switch strings.ToLower(params["charset"]) {
+	case "", "utf-8", "utf8", "us-ascii":
+		if text = strings.TrimSpace(text); text != "" && utf8.ValidString(text) {
+			return displayText(text)
+		}
 	}
 	return status
 }
@@ -225,9 +236,9 @@ func jsonReason(fields map[string]json.RawMessage) string {
 	return validationReason(fields["errors"])
 }
 
-// validationReason joins the msg of each entry of a list of validation
-// entries, each after its location. It is "" unless raw is a non-empty list
-// whose entries all have a string msg.
+// validationReason names the first entries of a list of validation entries,
+// each as its msg after its location, and how many more there are. It is ""
+// unless raw is a non-empty list whose entries all have a string msg.
 func validationReason(raw json.RawMessage) string {
 	var entries []struct {
 		Loc json.RawMessage `json:"loc"`
@@ -236,14 +247,20 @@ func validationReason(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
 		return ""
 	}
-	reasons := make([]string, 0, len(entries))
-	for _, entry := range entries {
+	reasons := make([]string, 0, maxValidationEntries)
+	for i, entry := range entries {
 		if entry.Msg == nil {
 			return ""
 		}
-		reasons = append(reasons, locationPrefix(entry.Loc)+*entry.Msg)
+		if i < maxValidationEntries {
+			reasons = append(reasons, locationPrefix(entry.Loc)+*entry.Msg)
+		}
 	}
-	return strings.Join(reasons, "; ")
+	reason := strings.Join(reasons, "; ")
+	if more := len(entries) - len(reasons); more > 0 {
+		reason += fmt.Sprintf(" (and %d more)", more)
+	}
+	return reason
 }
 
 // locationPrefix is "a.b: " for the location ["a", "b"], and "" unless the
@@ -291,100 +308,41 @@ func isEmptyJSON(raw json.RawMessage) bool {
 	return false
 }
 
-// displayText is body as valid UTF-8: decoded from Latin-1 when the
-// Content-Type says so, with any other invalid bytes replaced by U+FFFD.
-func displayText(body string, header http.Header) string {
-	if utf8.ValidString(body) {
-		return body
-	}
-	if _, params, err := mime.ParseMediaType(header.Get("Content-Type")); err == nil {
-		switch strings.ToLower(params["charset"]) {
-		case "iso-8859-1", "latin1", "latin-1", "us-ascii":
-			runes := make([]rune, len(body))
-			for i := 0; i < len(body); i++ {
-				runes[i] = rune(body[i])
-			}
-			return string(runes)
+// displayText is s on one line, in one pass that stops once the result is
+// full: control characters are escaped (a newline as \n), and the text is cut
+// on a rune boundary to at most maxMessage bytes, followed by an ellipsis.
+// s must be valid UTF-8.
+func displayText(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		piece := s[i : i+size]
+		i += size
+		switch {
+		case r == '\n':
+			piece = `\n`
+		case r == '\r':
+			piece = `\r`
+		case r == '\t':
+			piece = `\t`
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
+			piece = fmt.Sprintf(`\u%04x`, r)
 		}
-	}
-	return strings.ToValidUTF8(body, "\uFFFD")
-}
-
-// excerpt is text on one line, cut on a rune boundary to at most
-// maxReasonExcerpt bytes and an ellipsis.
-func excerpt(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if len(text) <= maxReasonExcerpt {
-		return text
-	}
-	cut := maxReasonExcerpt
-	for cut > 0 && !utf8.RuneStart(text[cut]) {
-		cut--
-	}
-	return text[:cut] + "…"
-}
-
-// handshakeBodyLimit is how many bytes of a refused WebSocket handshake's
-// body the gorilla/websocket dialer keeps.
-const handshakeBodyLimit = 1024
-
-// newHandshakeAPIError is newAPIError for a refused WebSocket handshake,
-// whose body the dialer may have cut at handshakeBodyLimit bytes. A body
-// that may be incomplete is not shown: the message is a string "message"
-// field read from the start of a JSON body, or else the HTTP status. Body
-// holds the bytes received.
-func newHandshakeAPIError(resp *http.Response, body []byte) error {
-	if len(body) < handshakeBodyLimit || resp.ContentLength == int64(len(body)) || json.Valid(body) {
-		return newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	}
-	message := prefixMessage(body)
-	if message == "" {
-		message = resp.Status
-	}
-	return apiErrorFor(resp.StatusCode, message, string(body), resp.Header)
-}
-
-// prefixMessage is the "message" field of the JSON object that body starts
-// with, when the field is a non-empty string and is read whole before body
-// ends; otherwise "". Only "message" is read, since a "detail" field counts
-// only if no "message" follows, which a cut body cannot tell.
-func prefixMessage(body []byte) string {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return ""
-	}
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return ""
+		if b.Len()+len(piece) > maxMessage {
+			b.WriteString("…")
+			break
 		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return ""
-		}
-		if key != "message" {
-			continue
-		}
-		var text string
-		if json.Unmarshal(value, &text) != nil {
-			return ""
-		}
-		return text
+		b.WriteString(piece)
 	}
-	return ""
+	return b.String()
 }
 
 // newAPIError creates the appropriate error type based on status code. Its
-// Message is the API's reason (apiErrorMessage).
+// Message is the API's reason (apiErrorMessage); Body is the body as received.
 func newAPIError(statusCode int, status, body string, header http.Header) error {
-	return apiErrorFor(statusCode, apiErrorMessage(status, body, header), body, header)
-}
-
-// apiErrorFor creates the error type for statusCode with the given Message.
-func apiErrorFor(statusCode int, message, body string, header http.Header) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    message,
+		Message:    apiErrorMessage(status, body, header),
 		Body:       body,
 		Header:     header,
 	}

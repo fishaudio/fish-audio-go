@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,132 +11,206 @@ import (
 	"unicode/utf8"
 )
 
-// The message rule, case by case. Where main is the reference (it showed
-// the status only), the case says so.
-func TestNewAPIError_Message(t *testing.T) {
-	big := strings.Repeat("9", 316)
-	tests := []struct {
-		name, body, want string
-	}{
-		{"message", `{"message":"speed must be in [0.5, 2.0]","status":400}`, "speed must be in [0.5, 2.0]"},
-		{"detail", `{"detail":"Reference not found"}`, "Reference not found"},
-		{"message wins over detail", `{"message":"m","detail":"d"}`, "m"},
-		{"empty message, then detail", `{"message":"","detail":"d"}`, "d"},
-		{"null message, then detail", `{"message":null,"detail":"d"}`, "d"},
-		{"zero message, then detail", `{"message":-0.0e3,"detail":"d"}`, "d"},
-		{"validation detail: msg after location, nothing else",
-			`{"detail":[{"type":"greater_than_equal","loc":["query","page_size"],"msg":"Must be at least 1","input":"0"},` +
-				`{"loc":["body","voices",0],"msg":"Field required","input":{"text":"my private words"}}]}`,
-			"query.page_size: Must be at least 1; body.voices.0: Field required"},
-		{"validation errors list", `{"errors":[{"loc":["page_size"],"msg":"Must be at least 1","input":"my private words"}]}`,
-			"page_size: Must be at least 1"},
-		{"location that is not a list of names", `{"detail":[{"loc":[{"x":1}],"msg":"bad"},{"loc":"body","msg":"worse"}]}`, "bad; worse"},
-		// main is the reference for JSON without a reason: the status.
-		{"validation entry without msg: the status", `{"detail":[{"loc":["text"],"input":"my private words"}]}`, "400 Bad Request"},
-		{"structured message: the status", `{"message":{"code":7},"detail":"d"}`, "400 Bad Request"},
-		{"number message: the status", `{"message":42}`, "400 Bad Request"},
-		{"huge number in message still counts as set", `{"message":{"n":` + big + `},"detail":"unknown"}`, "400 Bad Request"},
-		{"neither field: the status", `{"error":"invalid_token","input":"my private words"}`, "400 Bad Request"},
-		{"empty fields: the status", `{"message":false,"detail":""}`, "400 Bad Request"},
-		{"JSON that is not an object: the status", `["my private words"]`, "400 Bad Request"},
-		{"text body", "upstream timed out\n", "upstream timed out"},
-		{"empty body: the status", "", "400 Bad Request"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := newAPIError(http.StatusBadRequest, "400 Bad Request", tt.body, http.Header{"X-Test": {"1"}})
-			var apiErr *APIError
-			if !errors.As(err, &apiErr) {
-				t.Fatalf("newAPIError() = %T, want *APIError", err)
-			}
-			if apiErr.Message != tt.want {
-				t.Errorf("Message = %q, want %q", apiErr.Message, tt.want)
-			}
-			if got, want := err.Error(), "HTTP 400: "+tt.want; got != want {
-				t.Errorf("Error() = %q, want %q", got, want)
-			}
-			if strings.Contains(err.Error(), "private") {
-				t.Errorf("Error() = %q shows request data", err.Error())
-			}
-			// Body, status and headers are as before.
-			if apiErr.Body != tt.body || apiErr.StatusCode != 400 || apiErr.Header.Get("X-Test") != "1" {
-				t.Errorf("APIError = %+v, want Body, StatusCode and Header unchanged", apiErr)
-			}
-		})
-	}
-}
+const private = "my private words"
 
-// A body that is not JSON is shown as a short excerpt on one line, cut on a
-// rune boundary; Body keeps all of it.
-func TestNewAPIError_LongBodyExcerpt(t *testing.T) {
-	page := "<html>\n<body>" + strings.Repeat("é", 40000) + "</body>\n</html>"
-	err := newAPIError(http.StatusBadGateway, "502 Bad Gateway", page, http.Header{"Content-Type": {"text/html; charset=utf-8"}})
+// checkMessage builds an APIError from body and checks its message, that
+// no submitted text reaches Error(), and that Body is the body as received.
+func checkMessage(t *testing.T, contentType, body, want string) {
+	t.Helper()
+	header := http.Header{"X-Test": {"1"}}
+	if contentType != "" {
+		header.Set("Content-Type", contentType)
+	}
+	err := newAPIError(http.StatusBadRequest, "400 Bad Request", body, header)
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		t.Fatalf("newAPIError() = %T, want *APIError", err)
 	}
-	msg := apiErr.Message
-	if len(msg) > maxReasonExcerpt+len("…") || !strings.HasPrefix(msg, "<html> <body>é") || !strings.HasSuffix(msg, "é…") {
-		t.Errorf("Message = %q (%d bytes), want the page's start, at most %d bytes and an ellipsis", msg, len(msg), maxReasonExcerpt)
+	if apiErr.Message != want {
+		t.Errorf("Message = %q, want %q", apiErr.Message, want)
 	}
-	if !utf8.ValidString(msg) || apiErr.Body != page {
-		t.Errorf("Message valid UTF-8 = %v, Body kept = %v; want both", utf8.ValidString(msg), apiErr.Body == page)
+	if got := err.Error(); got != "HTTP 400: "+want || strings.Contains(got, private) {
+		t.Errorf("Error() = %q, want %q and no submitted text", got, "HTTP 400: "+want)
+	}
+	if apiErr.Body != body || apiErr.StatusCode != 400 || apiErr.Header.Get("X-Test") != "1" {
+		t.Errorf("Body, StatusCode or Header changed: %+v", apiErr)
 	}
 }
 
-// The display text is valid UTF-8; Body keeps the bytes as received.
-func TestNewAPIError_TextIsUTF8(t *testing.T) {
-	latin1 := "dur\xe9e invalide"
+// The message is exactly one of: the API's string message or detail;
+// validation entries; an excerpt of a body that is not JSON; the status.
+func TestNewAPIError_Message(t *testing.T) {
+	big := strings.Repeat("9", 316)
+	const status = "400 Bad Request"
 	tests := []struct {
-		name, contentType, want string
+		name, contentType, body, want string
 	}{
-		{"declared Latin-1", "text/plain; charset=iso-8859-1", "durée invalide"},
-		{"undeclared bytes", "text/plain", "dur�e invalide"},
+		// (a) the API's string message, else detail.
+		{"message", "application/json", `{"message":"speed must be in [0.5, 2.0]","status":400}`, "speed must be in [0.5, 2.0]"},
+		{"detail", "application/json", `{"detail":"Reference not found"}`, "Reference not found"},
+		{"message wins over detail", "", `{"message":"m","detail":"d"}`, "m"},
+		{"empty message, then detail", "", `{"message":"","detail":"d"}`, "d"},
+		{"null message, then detail", "", `{"message":null,"detail":"d"}`, "d"},
+		{"zero message, then detail", "", `{"message":-0.0e3,"detail":"d"}`, "d"},
+		{"BOM and whitespace before JSON", "application/json", "\uFEFF \n" + `{"message":"m","input":"` + private + `"}`, "m"},
+		// (b) validation entries.
+		{"validation detail: msg after location, nothing else", "application/json",
+			`{"detail":[{"type":"greater_than_equal","loc":["query","page_size"],"msg":"Must be at least 1","input":"0"},` +
+				`{"loc":["body","voices",0],"msg":"Field required","input":{"text":"` + private + `"}}]}`,
+			"query.page_size: Must be at least 1; body.voices.0: Field required"},
+		{"validation errors list", "", `{"errors":[{"loc":["page_size"],"msg":"Must be at least 1","input":"` + private + `"}]}`,
+			"page_size: Must be at least 1"},
+		{"location that is not a list of names", "", `{"detail":[{"loc":[{"x":1}],"msg":"bad"},{"loc":"body","msg":"worse"}]}`, "bad; worse"},
+		// (c) an excerpt of a body that is not JSON.
+		{"text body", "text/plain", "  upstream timed out\n", "upstream timed out"},
+		{"text body, no content type", "", "upstream timed out", "upstream timed out"},
+		{"text with control characters", "text/plain; charset=utf-8", "line one\r\nline\ttwo\x1b[31m", `line one\r\nline\ttwo\u001b[31m`},
+		// (d) the status.
+		{"validation entry without msg", "", `{"detail":[{"loc":["text"],"input":"` + private + `"}]}`, status},
+		{"structured message", "", `{"message":{"code":7},"detail":"d"}`, status},
+		{"number message", "", `{"message":42}`, status},
+		{"huge number in message still counts as set", "", `{"message":{"n":` + big + `},"detail":"unknown"}`, status},
+		{"neither field", "application/json", `{"error":"invalid_token","input":"` + private + `"}`, status},
+		{"empty fields", "", `{"message":false,"detail":""}`, status},
+		{"JSON array", "", `["` + private + `"]`, status},
+		{"truncated JSON", "", `{"detail":[{"loc":["text"],"msg":"too long","input":"` + private, status},
+		{"truncated JSON after a BOM", "", "\uFEFF" + `{"detail":[{"msg":"x","input":"` + private, status},
+		{"declared JSON that is not JSON", "application/problem+json", private, status},
+		{"declared Latin-1", "text/plain; charset=iso-8859-1", "dur\xe9e invalide", status},
+		{"declared Latin-1 that is valid UTF-8", "text/plain; charset=iso-8859-1", "price \xc2\xa3", status},
+		{"invalid UTF-8", "text/plain", "dur\xe9e invalide", status},
+		{"empty body", "", "", status},
+		{"whitespace body", "text/plain", " \n ", status},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := newAPIError(http.StatusBadRequest, "400 Bad Request", latin1, http.Header{"Content-Type": {tt.contentType}})
+			checkMessage(t, tt.contentType, tt.body, tt.want)
+		})
+	}
+}
+
+// Whatever is chosen is cut to maxMessage bytes on a rune boundary, on one
+// line; Body keeps all of it.
+func TestNewAPIError_MessageIsBounded(t *testing.T) {
+	long := strings.Repeat("é", 8000) + "\n" + strings.Repeat("x", 8000) // 24 KB
+	entries := make([]string, 1000)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`{"loc":["field%d"],"msg":"bad","input":"%s"}`, i, private)
+	}
+	tests := []struct {
+		name, contentType, body, wantPrefix string
+	}{
+		{"16 KB message with a newline", "application/json", `{"message":"` + strings.Repeat("a", 8000) + `\n` + strings.Repeat("b", 8000) + `"}`, "aaa"},
+		{"long text body", "text/html", "<html>" + long, "<html>é"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := newAPIError(http.StatusBadGateway, "502 Bad Gateway", tt.body, http.Header{"Content-Type": {tt.contentType}})
+			var apiErr *APIError
+			_ = errors.As(err, &apiErr)
+			msg := apiErr.Message
+			if len(msg) > maxMessage+len("…") || !strings.HasPrefix(msg, tt.wantPrefix) || !strings.HasSuffix(msg, "…") {
+				t.Errorf("Message = %q (%d bytes), want at most %d bytes and an ellipsis", msg, len(msg), maxMessage)
+			}
+			if !utf8.ValidString(msg) || strings.ContainsAny(msg, "\n\r") || apiErr.Body != tt.body {
+				t.Errorf("Message valid UTF-8 on one line, Body kept: %v %v %v", utf8.ValidString(msg), !strings.ContainsAny(msg, "\n\r"), apiErr.Body == tt.body)
+			}
+		})
+	}
+	t.Run("1,000 validation entries", func(t *testing.T) {
+		checkMessage(t, "application/json", `{"detail":[`+strings.Join(entries, ",")+`]}`,
+			"field0: bad; field1: bad; field2: bad (and 997 more)")
+	})
+}
+
+// The excerpt of a large text body is made in one pass that stops when it
+// is full: the work does not grow with the body.
+func TestNewAPIError_LargeBodyAllocations(t *testing.T) {
+	body := strings.Repeat("word ", 1<<20/5) // 1 MiB
+	header := http.Header{"Content-Type": {"text/plain"}}
+	allocs := testing.AllocsPerRun(20, func() {
+		_ = newAPIError(http.StatusBadGateway, "502 Bad Gateway", body, header)
+	})
+	if allocs > 10 {
+		t.Errorf("newAPIError with a 1 MiB body: %v allocations per call, want at most 10", allocs)
+	}
+	result := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = newAPIError(http.StatusBadGateway, "502 Bad Gateway", body, header)
+		}
+	})
+	if bytes := result.AllocedBytesPerOp(); bytes > 4096 {
+		t.Errorf("newAPIError with a 1 MiB body: %d bytes allocated per call, want at most 4096", bytes)
+	}
+}
+
+// rawServer answers every request, also a WebSocket upgrade, with response
+// written as is on the connection, which it then closes.
+func rawServer(t *testing.T, response string) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("Hijack: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString(response)
+		_ = buf.Flush()
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+// A JSON body cut short shows the status, on the HTTP path and on both
+// WebSocket handshakes; Body holds the bytes received.
+func TestAPIError_TruncatedJSON(t *testing.T) {
+	partial := `{"detail":[{"loc":["body","text"],"msg":"too long","input":"` + private
+	response := "HTTP/1.1 422 Unprocessable Entity\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n" + partial
+	calls := map[string]func(context.Context, *Client) error{
+		"Voices.Get": func(ctx context.Context, c *Client) error {
+			_, err := c.Voices.Get(ctx, "v")
+			return err
+		},
+		"TTS.StreamWebSocket": dialStreams["TTS"],
+		"ASR.StreamWebSocket": dialStreams["ASR"],
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			client := NewClient(WithAPIKey("k"), WithBaseURL(rawServer(t, response)))
+			err := call(context.Background(), client)
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) {
-				t.Fatalf("newAPIError() = %T, want *APIError", err)
+				t.Fatalf("error = %v, want an *APIError", err)
 			}
-			if apiErr.Message != tt.want || apiErr.Body != latin1 {
-				t.Errorf("Message = %q, Body = %q; want %q and the bytes received", apiErr.Message, apiErr.Body, tt.want)
+			if apiErr.Message != "422 Unprocessable Entity" || strings.Contains(err.Error(), private) {
+				t.Errorf("Message = %q, Error() = %q; want the status and no submitted text", apiErr.Message, err.Error())
+			}
+			if apiErr.Body != partial {
+				t.Errorf("Body = %q, want the bytes received", apiErr.Body)
 			}
 		})
 	}
 }
 
-// bodyRefusingServer refuses every WebSocket handshake with status 400 and body.
-func bodyRefusingServer(t *testing.T, contentType, body string) *Client {
-	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", contentType)
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(server.Close)
-	return NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
-}
-
 // gorilla keeps only the first 1024 bytes of a refused handshake's body. A
-// body cut there is not shown: the message is a "message" read whole from its
-// start, or else the status, as on main. A body that fits is read as usual.
+// JSON body cut there shows the status; a text body shows its start; a body
+// that fits is read as usual.
 func TestRefusedHandshake_CutBody(t *testing.T) {
 	padding := strings.Repeat("x", 2000)
 	tests := []struct {
 		name, contentType, body, want string
 	}{
-		{"fits", "application/json", `{"message":"bad speed","pad":"` + padding[:900] + `"}`, "bad speed"},
-		{"cut, message first", "application/json", `{"status":400,"message":"bad speed","pad":"` + padding + `"}`, "bad speed"},
-		{"cut, message after the cut", "application/json", `{"pad":"` + padding + `","message":"bad speed"}`, "400 Bad Request"},
-		{"cut, detail only: may not be the reason", "application/json", `{"detail":"d","pad":"` + padding + `"}`, "400 Bad Request"},
-		{"cut, not JSON", "text/html", "<html>" + padding + "</html>", "400 Bad Request"},
+		{"JSON that fits", "application/json", `{"message":"bad speed","pad":"` + padding[:900] + `"}`, "bad speed"},
+		{"JSON cut, message first", "application/json", `{"status":400,"message":"bad speed","pad":"` + padding + `"}`, "400 Bad Request"},
+		{"text cut", "text/plain", "upstream refused " + padding, "upstream refused " + padding[:maxMessage-len("upstream refused ")] + "…"},
 	}
 	for _, tt := range tests {
 		for name, dial := range dialStreams {
 			t.Run(tt.name+"/"+name, func(t *testing.T) {
-				err := dial(context.Background(), bodyRefusingServer(t, tt.contentType, tt.body))
+				response := fmt.Sprintf("HTTP/1.1 400 Bad Request\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s", tt.contentType, len(tt.body), tt.body)
+				err := dial(context.Background(), NewClient(WithAPIKey("k"), WithBaseURL(rawServer(t, response))))
 				var apiErr *APIError
 				if !errors.As(err, &apiErr) {
 					t.Fatalf("error = %v, want an *APIError", err)
@@ -212,21 +285,5 @@ func TestAPIError_MessageOnEveryPath(t *testing.T) {
 				t.Errorf("Error() = %q, want it to contain %q", err.Error(), message)
 			}
 		})
-	}
-}
-
-// What prefixMessage reads from the start of a cut JSON body.
-func TestPrefixMessage(t *testing.T) {
-	tests := []struct{ name, body, want string }{
-		{"message read whole", `{"status":400,"message":"bad speed","pad":"xx`, "bad speed"},
-		{"cut inside the message", `{"status":400,"message":"bad sp`, ""},
-		{"cut inside a key", `{"status":400,"mess`, ""},
-		{"message not a string", `{"message":{"code":7},"pad":"xx`, ""},
-		{"not an object", `["bad speed",`, ""},
-	}
-	for _, tt := range tests {
-		if got := prefixMessage([]byte(tt.body)); got != tt.want {
-			t.Errorf("%s: prefixMessage(%q) = %q, want %q", tt.name, tt.body, got, tt.want)
-		}
 	}
 }
