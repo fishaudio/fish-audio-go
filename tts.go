@@ -144,24 +144,21 @@ type ttsRequest struct {
 	Temperature float64          `json:"temperature,omitempty" msgpack:"temperature,omitempty"`
 }
 
+// errNilParams is returned by the methods whose params carry the request
+// itself, so that a nil params pointer cannot be sent as an empty request.
+var errNilParams = errors.New("fishaudio: params is nil")
+
 // TTSService provides text-to-speech operations.
 type TTSService struct {
 	client *Client
 }
 
 // Convert generates speech from text and returns the complete audio.
+// params must not be nil.
 func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte, error) {
-	stream, err := s.Stream(ctx, &StreamParams{
-		Text:        params.Text,
-		Model:       params.Model,
-		ReferenceID: params.ReferenceID,
-		References:  params.References,
-		Format:      params.Format,
-		Latency:     params.Latency,
-		Language:    params.Language,
-		Speed:       params.Speed,
-		Config:      params.Config,
-	})
+	// ConvertParams and StreamParams have the same fields, so the conversion
+	// passes every one; Stream rejects a nil params.
+	stream, err := s.Stream(ctx, (*StreamParams)(params))
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +166,11 @@ func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte
 }
 
 // Stream generates speech from text and returns an audio stream.
+// params must not be nil.
 func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioStream, error) {
+	if params == nil {
+		return nil, errNilParams
+	}
 	req := s.buildRequest(params)
 
 	// Build request options with model header

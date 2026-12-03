@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -179,11 +180,42 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	return &result, nil
 }
 
-// Get returns a voice by ID.
+// voicePath returns the API path of one voice, with the ID path-escaped so
+// that it stays one path segment, or an error, before any request is made,
+// for an ID that would not: an empty ID, "." or "..", or an ID containing
+// "/". The server decodes "%2F" and resolves "." and ".." before it picks a
+// route, so escaping alone does not keep those IDs in one segment. Every
+// other ID is sent and the API decides; a segment can still name another
+// operation of the API (see Get). The error does not quote the ID, only says
+// what is wrong and its length, so a large input is not copied into it.
+func voicePath(voiceID string) (string, error) {
+	var problem string
+	switch {
+	case voiceID == "":
+		problem = "it is empty"
+	case voiceID == "." || voiceID == "..":
+		problem = `it is "." or ".."`
+	case strings.Contains(voiceID, "/"):
+		problem = `it contains "/"`
+	default:
+		return "/model/" + url.PathEscape(voiceID), nil
+	}
+	return "", fmt.Errorf("fishaudio: invalid voice ID (%d bytes): %s", len(voiceID), problem)
+}
+
+// Get returns a voice by ID. A response without the voice's ID is an error:
+// some IDs name another operation of the API rather than a voice.
 func (s *VoicesService) Get(ctx context.Context, voiceID string) (*Voice, error) {
-	var result Voice
-	if err := s.client.doJSONRequest(ctx, http.MethodGet, "/model/"+voiceID, nil, &result, nil); err != nil {
+	path, err := voicePath(voiceID)
+	if err != nil {
 		return nil, err
+	}
+	var result Voice
+	if err := s.client.doJSONRequest(ctx, http.MethodGet, path, nil, &result, nil); err != nil {
+		return nil, err
+	}
+	if result.ID == "" {
+		return nil, fmt.Errorf("fishaudio: Get got a response without a voice _id; the voice ID (%d bytes) may name another API endpoint", len(voiceID))
 	}
 	return &result, nil
 }
@@ -255,8 +287,12 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	if params == nil {
 		return nil
 	}
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return err
+	}
 
-	req, err := s.client.newFormRequest(ctx, http.MethodPatch, "/model/"+voiceID, func(f *form) {
+	req, err := s.client.newFormRequest(ctx, http.MethodPatch, path, func(f *form) {
 		if params.Title != "" {
 			f.field("title", params.Title)
 		}
@@ -291,7 +327,11 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 
 // Delete deletes a voice.
 func (s *VoicesService) Delete(ctx context.Context, voiceID string) error {
-	resp, err := s.client.doRequest(ctx, http.MethodDelete, "/model/"+voiceID, nil, nil)
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return err
+	}
+	resp, err := s.client.doRequest(ctx, http.MethodDelete, path, nil, nil)
 	if err != nil {
 		return err
 	}

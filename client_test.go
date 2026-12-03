@@ -380,6 +380,8 @@ func TestWithHTTPClient_CarriesEveryHTTPCall(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{}`))
+		case "/model/v1":
+			_, _ = w.Write([]byte(`{"_id":"v1"}`))
 		default:
 			_, _ = w.Write([]byte(`{}`))
 		}
