@@ -42,10 +42,10 @@ var (
 	// asrPongTimeout bounds the write of a pong, as gorilla's default ping
 	// handler does.
 	asrPongTimeout = time.Second
-	// asrCtxSettle is how long a failed dial waits for a ctx whose deadline
+	// ctxSettle is how long a failed dial waits for a ctx whose deadline
 	// has passed to be done. A context's timer fires within moments of its
 	// deadline; this only bounds a ctx that never does.
-	asrCtxSettle = time.Second
+	ctxSettle = time.Second
 )
 
 // StreamWebSocket opens a realtime speech-to-text session and streams audio to
@@ -137,10 +137,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if model == "" {
 		model = ASRModelTranscribeStream1
 	}
-	header := http.Header{}
-	header.Set("Authorization", "Bearer "+s.client.apiKey)
-	header.Set("User-Agent", userAgent)
-	header.Set("model", string(model))
+	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
 
 	dialer := websocket.Dialer{
 		Proxy:            http.ProxyFromEnvironment,
@@ -148,29 +145,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		ReadBufferSize:   opts.ReadBufferSize,
 		WriteBufferSize:  opts.WriteBufferSize,
 	}
-	// The dialer applies ctx's deadline to the upgrade but does not watch for
-	// cancellation once the TCP connection is up: close that connection when
-	// ctx is done, so that a stalled upgrade ends with ctx too.
-	var (
-		dialMu  sync.Mutex
-		dialing net.Conn
-	)
-	dialer.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		netConn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
-		if err == nil {
-			dialMu.Lock()
-			dialing = netConn
-			dialMu.Unlock()
-		}
-		return netConn, err
-	}
-	stopWatchingDial := context.AfterFunc(ctx, func() {
-		dialMu.Lock()
-		defer dialMu.Unlock()
-		if dialing != nil {
-			_ = dialing.Close()
-		}
-	})
+	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
 	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
 	stopWatchingDial()
 	if err != nil {
@@ -179,13 +154,13 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
 			apiErr := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-			if ctxErr := asrContextError(ctx); ctxErr != nil {
+			if ctxErr := dueContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
 			}
 			return nil, apiErr
 		}
-		err = asrStartupError(ctx, err)
+		err = startupError(ctx, err)
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
 	conn.SetReadLimit(opts.readLimit())
@@ -198,6 +173,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		started: make(chan struct{}),
 		done:    make(chan struct{}),
 		aborted: make(chan struct{}),
+		letGo:   make(chan struct{}),
 	}
 
 	// From here on ctx is watched on its own, not by whichever goroutine is
@@ -212,7 +188,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if err := conn.WriteMessage(websocket.BinaryMessage, config); err != nil {
 		// If ctx is done, that is the error: this one is only the write
 		// failing on the connection that was closed for it.
-		if ctxErr := asrContextError(ctx); ctxErr != nil {
+		if ctxErr := contextError(ctx); ctxErr != nil {
 			stream.abort(ctxErr)
 		} else {
 			stream.abort(&WebSocketError{Message: "failed to send config: " + err.Error(), Err: err})
@@ -228,15 +204,25 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	stream.wg.Add(1)
 	go stream.readLoop()
 
+	if asrBeforeStartWait != nil {
+		asrBeforeStartWait(stream)
+	}
 	// Audio may only be sent after session_started.
 	select {
 	case <-stream.started:
 	case <-stream.done:
-		stream.wg.Wait()
-		if err := stream.Err(); err != nil {
-			return nil, err
+		// A session that started and then ended at once has both closed,
+		// and select picks either: it started, so return it, and Next
+		// delivers session_started before the end.
+		select {
+		case <-stream.started:
+		default:
+			stream.wg.Wait()
+			if err := stream.Err(); err != nil {
+				return nil, err
+			}
+			return nil, &WebSocketError{Message: "websocket closed before the session started"}
 		}
-		return nil, &WebSocketError{Message: "websocket closed before the session started"}
 	}
 
 	stream.wg.Add(1)
@@ -291,6 +277,10 @@ type ASRRealtimeStream struct {
 	// otherwise.
 	aborted   chan struct{}
 	abortOnce sync.Once
+	// letGo is the channel Done returns. sendLoop closes it when it
+	// returns, which is after done: from then on nothing reads the
+	// caller's audio channel.
+	letGo chan struct{}
 
 	wg sync.WaitGroup
 
@@ -401,10 +391,10 @@ func (s *ASRRealtimeStream) Err() error {
 //
 // Events received before the end may still be waiting for Next.
 func (s *ASRRealtimeStream) Done() <-chan struct{} {
-	if s.done == nil {
+	if s.letGo == nil {
 		return closedChan // a zero value: StreamWebSocket did not start it
 	}
-	return s.done
+	return s.letGo
 }
 
 // closedChan is the Done channel of a zero-value ASRRealtimeStream.
@@ -546,6 +536,10 @@ func closeAtOnce(c net.Conn) {
 	_ = c.Close()
 }
 
+// asrBeforeStartWait, if set, runs in StreamWebSocket just before it waits
+// for session_started. Tests use it to let the session end first.
+var asrBeforeStartWait func(*ASRRealtimeStream)
+
 // asrAfterDone, if set, runs in end right after done is closed. Tests use it
 // to look at a session at the moment it is marked as ended.
 var asrAfterDone func(*ASRRealtimeStream)
@@ -610,7 +604,7 @@ func (s *ASRRealtimeStream) finish(err error) {
 
 // ctxDone runs when ctx is done while it is watched.
 func (s *ASRRealtimeStream) ctxDone(ctx context.Context) {
-	s.abort(asrContextError(ctx))
+	s.abort(contextError(ctx))
 }
 
 // abort ends the session from this side (ctx, a failed startup) and drops
@@ -726,55 +720,80 @@ func (s *ASRRealtimeStream) deliver(event ASREvent) bool {
 	}
 }
 
-// asrContextError returns the error of a ctx that is done, or nil. It matches
+// contextError returns the error of a ctx that is done, or nil. It matches
 // both ctx.Err() and context.Cause(ctx) with errors.Is, so that a caller can
 // test for context.Canceled whether or not a cause was given.
-func asrContextError(ctx context.Context) error {
+func contextError(ctx context.Context) error {
 	err := ctx.Err()
 	if err == nil {
 		return nil
 	}
+	// A context type of the caller's own can report Err with no cause: on
+	// Go 1.22, Cause then returns its open parent's cause, nil.
 	cause := context.Cause(ctx)
-	if cause == nil || errors.Is(cause, err) {
+	if cause == nil {
+		return err
+	}
+	if errors.Is(cause, err) {
 		return cause
 	}
 	return fmt.Errorf("%w: %w", err, cause)
 }
 
-// asrStartupError relates a failed dial or upgrade to ctx. If ctx ended it,
-// the result matches ctx.Err() and context.Cause(ctx) with errors.Is, and err
-// stays reachable.
+// startupError relates a failed dial or upgrade of either WebSocket stream to
+// ctx. If ctx ended it, the result matches ctx.Err() and context.Cause(ctx)
+// with errors.Is, and err stays reachable.
 //
 // The dialer reports a canceled upgrade as the I/O error of the connection
 // that was closed for it. It also puts ctx's deadline on the connection, whose
 // timer can fire before ctx's own: the upgrade then fails with a net timeout
 // while ctx.Err() is still nil. A timeout at or after ctx's deadline is
-// therefore ctx's deadline, whichever of the two reported it, and is
-// reported with ctx's cause.
-func asrStartupError(ctx context.Context, err error) error {
-	ctxErr := asrContextError(ctx)
+// therefore ctx's deadline, whichever of the two reported it (dueContextError).
+func startupError(ctx context.Context, err error) error {
+	ctxErr := contextError(ctx)
 	if ctxErr == nil {
-		deadline, ok := ctx.Deadline()
 		var netErr net.Error
-		if !ok || time.Now().Before(deadline) || !errors.As(err, &netErr) || !netErr.Timeout() {
+		if !errors.As(err, &netErr) || !netErr.Timeout() {
 			return err
 		}
-		// ctx is due: give it a moment to be done, since only then does it
-		// have its cause (context.WithTimeoutCause).
-		settle := time.NewTimer(asrCtxSettle)
-		select {
-		case <-ctx.Done():
-		case <-settle.C:
-		}
-		settle.Stop()
-		if ctxErr = asrContextError(ctx); ctxErr == nil {
-			ctxErr = context.DeadlineExceeded
+		if ctxErr = dueContextError(ctx); ctxErr == nil {
+			return err
 		}
 	}
 	if errors.Is(err, ctxErr) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ctxErr, err)
+}
+
+// dueContextError is contextError for a startup step that the connection's
+// deadline may have cut short: the deadline is ctx's, and its timer can fire
+// before ctx's own. Once ctx's deadline has passed, it gives ctx a moment to
+// be done, since only then does it have its cause (context.WithTimeoutCause),
+// and reports context.DeadlineExceeded if it is still not done. Before the
+// deadline it is contextError.
+//
+// A refused upgrade needs it too: gorilla drops the error of the read of the
+// refusal's body, so a body cut short by the deadline looks like a whole
+// refusal.
+func dueContextError(ctx context.Context) error {
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Now().Before(deadline) {
+		return nil
+	}
+	settle := time.NewTimer(ctxSettle)
+	select {
+	case <-ctx.Done():
+	case <-settle.C:
+	}
+	settle.Stop()
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	return context.DeadlineExceeded
 }
 
 // asrCloseError turns the error that ended reading into the session's error.
@@ -826,6 +845,14 @@ func asrCloseError(err error, lastError *ASRErrorEvent, fatal bool) error {
 // It does not watch ctx: it can be stuck in a write when ctx is canceled.
 func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Duration) {
 	defer s.wg.Done()
+	// Done reports the end only once this loop has let go of audio: a chunk
+	// the caller hands over after that stays in the channel. Every way out
+	// of the loop is after done is closed; the wait only makes that order
+	// explicit.
+	defer func() {
+		<-s.done
+		close(s.letGo)
+	}()
 
 	var ping <-chan time.Time
 	if pingInterval > 0 {
@@ -849,6 +876,16 @@ func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Dura
 	}
 
 	for {
+		// Once the session is over, take nothing more from the caller: the
+		// select below picks at random among ready cases, and could take a
+		// waiting chunk although done is closed. This holds whichever way the
+		// session ended, also before StreamWebSocket returned.
+		select {
+		case <-s.done:
+			return
+		default:
+		}
+
 		// A control message that is waiting goes first. Left to the select
 		// below, it would be chosen at random against waiting audio, and a
 		// finalize could trail behind chunks of the next turn.

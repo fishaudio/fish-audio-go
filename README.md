@@ -61,7 +61,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	os.WriteFile("output.mp3", audio, 0644)
+	if err := os.WriteFile("output.mp3", audio, 0644); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
@@ -153,8 +155,14 @@ if err := stream.Err(); err != nil {
 }
 
 // Or collect all chunks at once
-stream, _ := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
-audio, err := stream.Collect()
+whole, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
+if err != nil {
+	log.Fatal(err)
+}
+audio, err := whole.Collect()
+if err != nil {
+	log.Fatal(err) // the audio is incomplete
+}
 ```
 
 [Learn more](https://docs.fish.audio/features/text-to-speech)
@@ -247,13 +255,19 @@ if err := stream.Err(); err != nil {
 Stream dynamically generated text for conversational AI and live applications:
 
 ```go
-textChan := make(chan string)
+ctx, cancel := context.WithCancel(ctx)
+defer cancel() // on return, also stops the producer below
 
+textChan := make(chan string)
 go func() {
 	defer close(textChan)
-	textChan <- "Hello, "
-	textChan <- "this is "
-	textChan <- "streaming!"
+	for _, text := range []string{"Hello, ", "this is ", "streaming!"} {
+		select {
+		case textChan <- text:
+		case <-ctx.Done(): // the stream was stopped: stop sending
+			return
+		}
+	}
 }()
 
 wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, &fishaudio.StreamParams{
@@ -263,6 +277,8 @@ if err != nil {
 	log.Fatal(err)
 }
 defer wsStream.Close() // releases the connection if you stop reading early
+stop := context.AfterFunc(ctx, func() { wsStream.Close() }) // canceling ctx stops the stream
+defer stop()
 
 for wsStream.Next() {
 	chunk := wsStream.Bytes()
@@ -271,7 +287,14 @@ for wsStream.Next() {
 if err := wsStream.Err(); err != nil {
 	log.Fatal(err)
 }
+if err := ctx.Err(); err != nil {
+	log.Fatal(err) // ctx ended: AfterFunc's Close cut the audio short
+}
 ```
+
+`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `wsStream.Close()` when `ctx` ends; `Close` is safe from any goroutine. Close the text channel to finish normally. Once the stream has ended, for any reason, the SDK stops reading the text channel, so the producer selects on `ctx.Done()` at each send. `Next` returning false does not mean the SDK has let go of the channel: it may still take one more item until `Close()` has returned. To reuse the channel for another stream, call `Close()` first. After your own `Close()`, including the one `AfterFunc` makes, `Next` returns false and `Err()` is nil, as after a complete stream; if you need the whole audio, also check `ctx.Err()` as the example does.
+
+Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
 [Learn more](https://docs.fish.audio/features/realtime-streaming)
 
@@ -369,6 +392,9 @@ if err != nil {
 }
 audio, err := stream.Collect()
 traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
+if err != nil {
+	return fmt.Errorf("trace %s: %w", traceID, err)
+}
 ```
 
 `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
@@ -387,7 +413,7 @@ client := fishaudio.NewClient(fishaudio.WithHTTPClient(&http.Client{
 }))
 ```
 
-`TTS.StreamWebSocket` does not use that client. Put the trace on its handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
+`TTS.StreamWebSocket` and `ASR.StreamWebSocket` do not use that client. Put the trace on their handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
 
 ```go
 h := http.Header{}

@@ -61,9 +61,9 @@ func eventTypes(events []ASREvent) []string {
 // tests with a ctx that never is.
 func shortSettle(t *testing.T) {
 	t.Helper()
-	old := asrCtxSettle
-	asrCtxSettle = 20 * time.Millisecond
-	t.Cleanup(func() { asrCtxSettle = old })
+	old := ctxSettle
+	ctxSettle = 20 * time.Millisecond
+	t.Cleanup(func() { ctxSettle = old })
 }
 
 // shortGrace shortens the waits for a close frame and for the reason of a
@@ -942,6 +942,101 @@ func TestASRRealtime_DroppedConnection(t *testing.T) {
 		var closeErr *websocket.CloseError
 		if !errors.As(err, &closeErr) || closeErr.Code != websocket.CloseAbnormalClosure {
 			t.Errorf("the cause is not reachable through Unwrap: %v", err)
+		}
+		assertNoASRGoroutines(t)
+	})
+	// The same, with the session over before StreamWebSocket looks: it had
+	// started, so StreamWebSocket returns it, every time. Before the fix it
+	// returned the drop about half the time.
+	t.Run("before StreamWebSocket returns", func(t *testing.T) {
+		asrBeforeStartWait = func(s *ASRRealtimeStream) {
+			select {
+			case <-s.done:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		defer func() { asrBeforeStartWait = nil }()
+		for i := 0; i < 20; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() != nil {
+					_ = c.conn.UnderlyingConn().Close()
+				}
+			})
+			stream := mustStream(t, f, context.Background(), make(chan []byte), nil)
+			if got, want := eventTypes(collect(t, stream)), []string{"session_started"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("run %d: events = %v, want %v", i, got, want)
+			}
+			var wsErr *WebSocketError
+			if !errors.As(stream.Err(), &wsErr) {
+				t.Errorf("run %d: Err() = %T (%v), want *WebSocketError", i, stream.Err(), stream.Err())
+			}
+		}
+		assertNoASRGoroutines(t)
+	})
+	// The session returned that way is already over: it takes no audio from
+	// the caller, who may reuse the channel for a retry.
+	t.Run("takes no audio once it is over", func(t *testing.T) {
+		asrBeforeStartWait = func(s *ASRRealtimeStream) {
+			select {
+			case <-s.done:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		defer func() { asrBeforeStartWait = nil }()
+		for i := 0; i < 20; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() != nil {
+					_ = c.conn.UnderlyingConn().Close()
+				}
+			})
+			audio := make(chan []byte, 1)
+			audio <- []byte{1, 2}
+			stream := mustStream(t, f, context.Background(), audio, nil)
+			collect(t, stream)
+			_ = stream.Close() // returns once the sender has exited
+			if len(audio) != 1 {
+				t.Fatalf("run %d: the session took the chunk after Done was closed", i)
+			}
+		}
+		assertNoASRGoroutines(t)
+	})
+	// The server drops a session while the sender is busy taking audio. A
+	// chunk waiting in the channel once Done is closed stays there: Done
+	// closes only after the sender has let go of the channel.
+	t.Run("no audio taken after Done during a session", func(t *testing.T) {
+		for i := 0; i < 50; i++ {
+			f := newFakeASRServer(t, func(c *fakeASRConn) {
+				if c.start() == nil {
+					return
+				}
+				for n := 0; n < 20; n++ {
+					if _, _, ok := c.recv(); !ok {
+						return
+					}
+				}
+				_ = c.conn.UnderlyingConn().Close()
+			})
+			audio := make(chan []byte, 1)
+			stream := mustStream(t, f, context.Background(), audio, nil)
+			go func() {
+				for stream.Next() {
+				}
+			}()
+			for sending := true; sending; {
+				select {
+				case audio <- []byte{1, 2}:
+				case <-stream.Done():
+					sending = false
+				}
+			}
+			select {
+			case audio <- []byte{3}: // the buffer was empty: fill it
+			default: // a chunk is already waiting
+			}
+			_ = stream.Close() // returns once the sender has exited
+			if len(audio) != 1 {
+				t.Fatalf("run %d: the session took a chunk after Done was closed", i)
+			}
 		}
 		assertNoASRGoroutines(t)
 	})
@@ -2269,32 +2364,32 @@ func TestASRStartupError(t *testing.T) {
 	notDue, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
 	for name, ctx := range map[string]context.Context{"no deadline": context.Background(), "deadline not reached": notDue} {
-		if err := asrStartupError(ctx, timeout); err != error(timeout) {
+		if err := startupError(ctx, timeout); err != error(timeout) {
 			t.Errorf("%s: error = %v, want it unchanged", name, err)
 		}
 	}
 	past, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	refused := errors.New("connection refused")
-	if err := asrStartupError(lateContext{Context: past, open: context.Background()}, refused); err != refused {
+	if err := startupError(lateContext{Context: past, open: context.Background()}, refused); err != refused {
 		t.Errorf("not a timeout: error = %v, want it unchanged", err)
 	}
 	errMicrophone := errors.New("microphone unplugged")
 	failed, fail := context.WithCancelCause(context.Background())
 	fail(errMicrophone)
-	err := asrStartupError(failed, refused)
+	err := startupError(failed, refused)
 	for _, want := range []error{context.Canceled, errMicrophone, refused} {
 		if !errors.Is(err, want) {
 			t.Errorf("canceled with a cause: error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	err = asrStartupError(failed, context.Canceled)
+	err = startupError(failed, context.Canceled)
 	for _, want := range []error{context.Canceled, errMicrophone} {
 		if !errors.Is(err, want) {
 			t.Errorf("dialer returned ctx.Err(): error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	if err := asrStartupError(notDueDone(), context.DeadlineExceeded); err != context.DeadlineExceeded {
+	if err := startupError(notDueDone(), context.DeadlineExceeded); err != context.DeadlineExceeded {
 		t.Errorf("error = %v, want context.DeadlineExceeded as it is", err)
 	}
 }

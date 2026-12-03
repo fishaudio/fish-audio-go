@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -180,7 +181,15 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 		}
 	}
 
-	resp, err := s.client.doRequest(ctx, http.MethodPost, "/v1/tts", req, opts)
+	// Inline reference audio goes only in a MessagePack body: in JSON its
+	// bytes become base64, which the API rejects with 400 "Reference Audio is
+	// not valid". Other requests stay JSON.
+	var body any = req
+	if len(req.References) > 0 {
+		body = msgpackBody{req}
+	}
+
+	resp, err := s.client.doRequest(ctx, http.MethodPost, "/v1/tts", body, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +474,8 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
-// does not end a stream that has started; call Close to stop one.
+// does not end a stream that has started; call Close to stop one. To stop
+// the stream when ctx ends, call Close from context.AfterFunc(ctx, ...).
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
@@ -484,57 +494,36 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		WriteBufferSize: opts.WriteBufferSize,
 	}
 
-	// Copy the caller's headers, then set auth and model. A caller's
-	// Authorization replaces the API key; model is always the one params
-	// choose. A caller's User-Agent is appended to the SDK's.
-	header := http.Header{}
-	var userAgentKeys, authorizationKeys []string
-	for k, v := range opts.Header {
-		switch {
-		case strings.EqualFold(k, "model"):
-		case strings.EqualFold(k, "Authorization"):
-			authorizationKeys = append(authorizationKeys, k)
-		case strings.EqualFold(k, "User-Agent"):
-			userAgentKeys = append(userAgentKeys, k)
-		default:
-			header[k] = append([]string(nil), v...)
-		}
-	}
-	authorization := "Bearer " + s.client.apiKey
-	// With two spellings, the last value in key order, so every run sends
-	// the same one.
-	sort.Strings(authorizationKeys)
-	for _, k := range authorizationKeys {
-		if v := opts.Header[k]; len(v) > 0 {
-			authorization = v[len(v)-1]
-		}
-	}
-	// Every value the caller gave, in key order, so that two spellings of
-	// the name give the same result on every run.
-	sort.Strings(userAgentKeys)
-	var callerUserAgent []string
-	for _, k := range userAgentKeys {
-		callerUserAgent = append(callerUserAgent, opts.Header[k]...)
-	}
-	header.Set("Authorization", authorization)
-	// Without this, the handshake would carry Go's default Go-http-client/1.1.
-	header.Set("User-Agent", userAgentWith(strings.Join(callerUserAgent, " ")))
-	if model := s.getModel(params); model != "" {
-		header.Set("model", string(model))
-	}
+	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
 
+	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
 	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
+	stopWatchingDial()
 	if err != nil {
-		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil && resp.StatusCode >= 400 {
-			// The server refused the handshake with an HTTP error response.
-			// gorilla keeps only the first 1024 bytes of its body.
-			body, _ := io.ReadAll(resp.Body)
-			return nil, &refusedHandshakeError{
-				dial: err,
-				api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
+			refused := err
+			if resp.StatusCode >= 400 {
+				// The server refused the handshake with an HTTP error
+				// response. gorilla keeps only the first 1024 bytes of its
+				// body.
+				body, _ := io.ReadAll(resp.Body)
+				refused = &refusedHandshakeError{
+					dial: err,
+					api:  newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+				}
 			}
+			// Any response that did not upgrade, also a proxy's 200 or 302:
+			// gorilla drops the error of reading its body, which the
+			// deadline may have cut short.
+			if ctxErr := dueContextError(ctx); ctxErr != nil {
+				refused = fmt.Errorf("%w: %w", ctxErr, refused)
+			}
+			if resp.StatusCode >= 400 {
+				return nil, refused
+			}
+			return nil, fmt.Errorf("websocket dial failed: %w", refused)
 		}
-		return nil, fmt.Errorf("websocket dial failed: %w", err)
+		return nil, fmt.Errorf("websocket dial failed: %w", startupError(ctx, err))
 	}
 
 	conn.SetReadLimit(opts.readLimit())
@@ -556,7 +545,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	err = conn.WriteMessage(websocket.BinaryMessage, startData)
 	if !stopWatchingCtx() {
 		_ = conn.Close()
-		return nil, fmt.Errorf("failed to send start event: %w", ctx.Err())
+		return nil, fmt.Errorf("failed to send start event: %w", contextError(ctx))
 	}
 	if err != nil {
 		_ = conn.Close()
@@ -770,4 +759,83 @@ func (s *WebSocketAudioStream) Close() error {
 		s.sess.close()
 	}
 	return nil
+}
+
+// handshakeHeader returns the headers of a WebSocket handshake: the caller's
+// extra headers (WebSocketOptions.Header), then auth, User-Agent and model.
+// A caller's Authorization replaces the API key; model is always the one
+// given here. A caller's User-Agent is appended to the SDK's.
+func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
+	header := http.Header{}
+	var userAgentKeys, authorizationKeys []string
+	for k, v := range extra {
+		switch {
+		case strings.EqualFold(k, "model"):
+		case strings.EqualFold(k, "Authorization"):
+			authorizationKeys = append(authorizationKeys, k)
+		case strings.EqualFold(k, "User-Agent"):
+			userAgentKeys = append(userAgentKeys, k)
+		default:
+			header[k] = append([]string(nil), v...)
+		}
+	}
+	authorization := "Bearer " + apiKey
+	// With two spellings, the last value in key order, so every run sends
+	// the same one.
+	sort.Strings(authorizationKeys)
+	for _, k := range authorizationKeys {
+		if v := extra[k]; len(v) > 0 {
+			authorization = v[len(v)-1]
+		}
+	}
+	// Every value the caller gave, in key order, so that two spellings of
+	// the name give the same result on every run.
+	sort.Strings(userAgentKeys)
+	var callerUserAgent []string
+	for _, k := range userAgentKeys {
+		callerUserAgent = append(callerUserAgent, extra[k]...)
+	}
+	header.Set("Authorization", authorization)
+	// Without this, the handshake would carry Go's default Go-http-client/1.1.
+	header.Set("User-Agent", userAgentWith(strings.Join(callerUserAgent, " ")))
+	if model != "" {
+		header.Set("model", model)
+	}
+	return header
+}
+
+// closeDialOnCancel makes the end of ctx interrupt dialer's dial, the HTTP
+// upgrade included. The dialer applies ctx's deadline to the upgrade but does
+// not watch for cancellation once the TCP connection is up, so that
+// connection is closed when ctx is done. A connection that comes up after
+// ctx is done is closed before the dialer gets it. Call the returned function
+// as soon as the dial has returned.
+func closeDialOnCancel(ctx context.Context, dialer *websocket.Dialer) (stop func() bool) {
+	var (
+		mu       sync.Mutex
+		dialing  net.Conn
+		canceled bool
+	)
+	dialer.NetDialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		netConn, err := (&net.Dialer{}).DialContext(dialCtx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if canceled {
+			_ = netConn.Close()
+			return nil, ctx.Err()
+		}
+		dialing = netConn
+		return netConn, nil
+	}
+	return context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		canceled = true
+		if dialing != nil {
+			_ = dialing.Close()
+		}
+	})
 }

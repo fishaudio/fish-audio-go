@@ -766,6 +766,63 @@ func TestTTSService_StreamWebSocket_ContextCoversConnectingOnly(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
+// The README's realtime TTS example: context.AfterFunc calls Close when ctx
+// ends, which releases a Next that is waiting for audio, and the producer,
+// which selects on ctx.Done at each send, exits although the SDK has
+// stopped reading the text channel.
+func TestTTSService_StreamWebSocket_ReadmeCancelExample(t *testing.T) {
+	release := make(chan struct{})
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) { <-release })
+	defer close(release)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	textChan := make(chan string)
+	producerDone := make(chan struct{})
+	go func() {
+		defer close(producerDone)
+		defer close(textChan)
+		for {
+			select {
+			case textChan <- "Hello, ":
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	stream, err := client.TTS.StreamWebSocket(ctx, textChan, nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	defer stop()
+
+	next := make(chan bool, 1)
+	go func() { next <- stream.Next() }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case ok := <-next:
+		if ok {
+			t.Error("Next() = true after cancel, want false")
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("Next() still waiting after ctx was canceled")
+	}
+	if err := stream.Err(); err != nil {
+		t.Errorf("Err() = %v, want nil after Close", err)
+	}
+	select {
+	case <-producerDone:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the producer is still blocked after ctx was canceled")
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+}
+
 func TestTTSService_StreamWebSocket_ContextCancelledBeforeDial(t *testing.T) {
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {})
 
@@ -777,6 +834,44 @@ func TestTTSService_StreamWebSocket_ContextCancelledBeforeDial(t *testing.T) {
 		t.Errorf("StreamWebSocket() error = %v, want %v", err, context.Canceled)
 	}
 	requireNoStreamGoroutines(t, 0)
+}
+
+// The server takes the upgrade request and withholds its response. ctx has
+// no deadline, so only its cancellation can end the wait.
+func TestTTSService_StreamWebSocket_ContextCancelDuringUpgrade(t *testing.T) {
+	release := make(chan struct{})
+	gotRequest := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRequest <- struct{}{}
+		<-release
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.TTS.StreamWebSocket(ctx, closedTextChan(), nil, nil)
+		done <- err
+	}()
+	select {
+	case <-gotRequest:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the server got no upgrade request")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("StreamWebSocket() error = %v, want %v", err, context.Canceled)
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("StreamWebSocket() still waiting for the upgrade response after ctx was canceled")
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
 func TestTTSService_StreamWebSocket_ContextCancelDuringStartEvent(t *testing.T) {
