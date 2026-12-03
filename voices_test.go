@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -275,29 +276,35 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		if r.FormValue("visibility") != "public" {
 			t.Errorf("visibility = %q, want %q", r.FormValue("visibility"), "public")
 		}
-		// One field per item; a transcript keeps its commas.
-		wantTexts := []string{"Hello, world.", "Yes, it is."}
-		if got := r.MultipartForm.Value["texts"]; !reflect.DeepEqual(got, wantTexts) {
-			t.Errorf("texts = %q, want %q", got, wantTexts)
+		// One sample per file and one transcript per sample, paired by
+		// position; a transcript keeps its commas.
+		type sample struct{ file, audio, text string }
+		var got []sample
+		texts := r.MultipartForm.Value["texts"]
+		for i, fh := range r.MultipartForm.File["voices"] {
+			var audio []byte
+			if f, err := fh.Open(); err == nil {
+				audio, _ = io.ReadAll(f)
+				_ = f.Close()
+			}
+			s := sample{file: fh.Filename, audio: string(audio)}
+			if i < len(texts) {
+				s.text = texts[i]
+			}
+			got = append(got, s)
+		}
+		want := []sample{
+			{"voice_0.wav", "first audio", "Hello, world."},
+			{"voice_1.wav", "second audio", "Yes, it is."},
+		}
+		if !reflect.DeepEqual(got, want) || len(texts) != len(want) {
+			t.Errorf("samples = %q (texts %q), want %q", got, texts, want)
 		}
 		if got, want := r.MultipartForm.Value["tags"], []string{"english", "female"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("tags = %q, want %q", got, want)
 		}
 		if r.FormValue("enhance_audio_quality") != "false" {
 			t.Errorf("enhance_audio_quality = %q, want %q", r.FormValue("enhance_audio_quality"), "false")
-		}
-
-		// Check voice file
-		file, header, err := r.FormFile("voices")
-		if err != nil {
-			t.Errorf("FormFile(voices) error = %v", err)
-			http.Error(w, "unexpected request", http.StatusBadRequest)
-			return
-		}
-		defer func() { _ = file.Close() }()
-
-		if header.Filename != "voice_0.wav" {
-			t.Errorf("voice filename = %q, want %q", header.Filename, "voice_0.wav")
 		}
 
 		// Check cover image
@@ -323,7 +330,7 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		Title:               "My Voice",
 		Description:         "A test voice",
 		Visibility:          VisibilityPublic,
-		Voices:              [][]byte{[]byte("audio data")},
+		Voices:              [][]byte{[]byte("first audio"), []byte("second audio")},
 		Texts:               []string{"Hello, world.", "Yes, it is."},
 		Tags:                []string{"english", "female"},
 		CoverImage:          []byte("image data"),
