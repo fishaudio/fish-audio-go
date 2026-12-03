@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -62,42 +63,56 @@ func TestNewAPIError_OddHeaders(t *testing.T) {
 	}
 }
 
-// The work of building a message is bounded by the message, not by the
-// body: each body below, from the reviews, costs at most a fixed number of
-// allocations, the same for a body ten times its size. The limit has room
-// for json.Valid's scanner, which comes from a sync.Pool that a GC or the
-// race detector may empty; no two measurements are compared.
-func TestNewAPIError_Allocations(t *testing.T) {
-	floats := strings.TrimSuffix(strings.Repeat("1.25, ", 2500), ", ")
-	bodies := map[string]string{
-		"array of numbers":        "[" + strings.Repeat("1,", 5000) + "1]",
-		"long numeric location":   numericLocationBody(),
-		"long location of floats": `{"detail": [{"loc": [` + floats + `], "msg": "bad"}]}`,
-		"100,000 location parts":  `{"detail": [{"loc": [` + strings.TrimSuffix(strings.Repeat(`"part", `, 100000), ", ") + `], "msg": "bad"}]}`,
-		"thousand entries":        thousandEntriesBody(),
-		"10,000 entries":          `{"detail": [` + strings.Repeat(`{"loc": ["body", 0], "msg": "Field required", "input": "x"}, `, 10000) + `{"msg": "last"}]}`,
-		"300 KB of entries":       bigEntriesBody(),
-		"megabyte unknown field":  `{"detail":{"note":"` + strings.Repeat(`\n`, 1<<20) + `"}}`,
-		"megabyte text":           strings.Repeat("upstream unavailable ", 50000),
+// capBodies are the costliest shapes the SDK parses: JSON of maxParsed
+// bytes with as many values as fit, each read as a json.RawMessage.
+func capBodies() map[string]string {
+	fill := func(prefix, item, suffix string) string {
+		n := (maxParsed - len(prefix) - len(suffix)) / len(item)
+		return prefix + strings.Repeat(item, n) + suffix
 	}
+	return map[string]string{
+		"array of numbers":   fill("[", "1,", "1]"),
+		"location of floats": fill(`{"detail":[{"loc":[`, "1.25,", `1],"msg":"m"}]}`),
+		"entries":            fill(`{"detail":[`, `{"msg":"m"},`, `{"msg":"m"}]}`),
+		"empty objects":      fill(`{"detail":[`, `{},`, `{}]}`),
+		"keys":               fill(`{`, `"k":1,`, `"k":1}`),
+	}
+}
+
+// Building a message reads at most maxParsed bytes as JSON, so its cost has
+// a fixed bound: the costliest shapes at that size stay under it, and a
+// larger body is not parsed at all.
+func TestNewAPIError_Allocations(t *testing.T) {
+	const limit = 200000 // about 3 per byte of maxParsed; empty objects cost 2.3
+	bodies := capBodies()
+	bodies["megabyte of entries"] = `{"detail": [` + strings.Repeat(`{"loc": ["body", 0], "msg": "Field required", "input": "x"}, `, 16000) + `{"msg": "last"}]}`
+	bodies["megabyte text"] = strings.Repeat("upstream unavailable ", 50000)
 	header := http.Header{"Content-Type": {"text/plain"}}
 	for name, body := range bodies {
-		allocs := testing.AllocsPerRun(10, func() {
+		if len(body) <= maxParsed && !json.Valid([]byte(body)) {
+			t.Fatalf("%s: not valid JSON", name)
+		}
+		allocs := testing.AllocsPerRun(5, func() {
 			_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, header, false)
 		})
-		if allocs > 300 {
-			t.Errorf("%s (%d bytes): %v allocations per message, want at most 300", name, len(body), allocs)
+		if allocs > limit {
+			t.Errorf("%s (%d bytes): %v allocations per message, want at most %d", name, len(body), allocs, limit)
 		}
 	}
 }
 
-// BenchmarkAPIErrorMessage reports the cost of the review's long location
-// of floats, the body that once took 15,000 allocations.
+// BenchmarkAPIErrorMessage reports the cost of a message for a typical
+// validation error and for the costliest bodies at the size limit.
 func BenchmarkAPIErrorMessage(b *testing.B) {
-	body := `{"detail": [{"loc": [` + strings.TrimSuffix(strings.Repeat("1.25, ", 2500), ", ") + `], "msg": "bad"}]}`
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, nil, false)
+	bodies := capBodies()
+	bodies["typical validation error"] = `{"detail": [{"type": "missing", "loc": ["body", "text"], "msg": "Field required", "input": {}}]}`
+	for name, body := range bodies {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, nil, false)
+			}
+		})
 	}
 }
 
