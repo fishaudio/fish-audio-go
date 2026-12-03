@@ -156,20 +156,9 @@ type TTSService struct {
 // Convert generates speech from text and returns the complete audio.
 // params must not be nil.
 func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte, error) {
-	if params == nil {
-		return nil, errNilParams
-	}
-	stream, err := s.Stream(ctx, &StreamParams{
-		Text:        params.Text,
-		Model:       params.Model,
-		ReferenceID: params.ReferenceID,
-		References:  params.References,
-		Format:      params.Format,
-		Latency:     params.Latency,
-		Language:    params.Language,
-		Speed:       params.Speed,
-		Config:      params.Config,
-	})
+	// ConvertParams and StreamParams have the same fields, so the conversion
+	// passes every one; Stream rejects a nil params.
+	stream, err := s.Stream(ctx, (*StreamParams)(params))
 	if err != nil {
 		return nil, err
 	}

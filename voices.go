@@ -179,16 +179,32 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	return &result, nil
 }
 
-// voicePath returns the API path of one voice. The ID is escaped as a single
-// path segment, so that characters such as "/", "?" or "#" stay part of the
-// ID. An empty ID, "." or ".." cannot be one segment of that path: the request
-// would reach another endpoint, so it is an error.
+// voicePath returns the API path of one voice, or an error, before any
+// request is made, for an ID the API cannot have issued. The API's rule for a
+// voice ID (its 400 message for reference_id) is 1 to 128 characters of
+// A-Z, a-z, 0-9, "_" and "-"; every ID it issues is 32 lowercase hex
+// characters. Escaping alone is not enough: the server decodes "%2F" before it
+// picks a route, so an ID with "/" could still reach another endpoint.
 func voicePath(voiceID string) (string, error) {
-	switch voiceID {
-	case "", ".", "..":
-		return "", fmt.Errorf("fishaudio: invalid voice ID %q", voiceID)
+	if !validVoiceID(voiceID) {
+		return "", fmt.Errorf("fishaudio: invalid voice ID %q: want 1 to 128 characters of A-Z, a-z, 0-9, _ and -", voiceID)
 	}
-	return "/model/" + url.PathEscape(voiceID), nil
+	return "/model/" + voiceID, nil
+}
+
+func validVoiceID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Get returns a voice by ID.
@@ -333,6 +349,10 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	if params == nil {
 		return nil
 	}
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return err
+	}
 
 	// Build multipart form
 	var buf bytes.Buffer
@@ -377,10 +397,6 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	}
 
 	// Create request
-	path, err := voicePath(voiceID)
-	if err != nil {
-		return err
-	}
 	urlStr := s.client.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, &buf)
 	if err != nil {
