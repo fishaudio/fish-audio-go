@@ -398,7 +398,7 @@ defer stream.Close()
 audio, err := stream.Collect()
 ```
 
-Without a deadline on the context, nothing stops a request that stalls. `WithTimeout(0)` also applies to a client passed with `WithHTTPClient`. WebSocket streams (`TTS.StreamWebSocket`) do not use this limit: they end with their context or `Close`.
+Without a deadline on the context, nothing stops a request that stalls. `WithTimeout(0)` also applies to a client passed with `WithHTTPClient`. WebSocket streams (`TTS.StreamWebSocket`, realtime transcription) do not use this limit.
 
 ## Error Handling
 
