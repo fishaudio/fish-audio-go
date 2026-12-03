@@ -322,3 +322,66 @@ func TestNewHandshakeAPIError_InvalidEnd(t *testing.T) {
 		t.Errorf("error = %v, want the text without the cut character", err)
 	}
 }
+
+// A text body that ends early, after `"sample` of a declared 22 bytes, gives
+// the status text on the HTTP path and on both handshakes: text that starts
+// with a quote is never shown, cut or not.
+func TestNewAPIError_QuotedTextCutShort(t *testing.T) {
+	response := "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: 22\r\n\r\n\"sample"
+	calls := map[string]func(context.Context, *Client) error{
+		"Account.GetPackage":  func(ctx context.Context, c *Client) error { _, err := c.Account.GetPackage(ctx); return err },
+		"TTS.StreamWebSocket": dialStreams["TTS"],
+		"ASR.StreamWebSocket": dialStreams["ASR"],
+	}
+	for name, call := range calls {
+		err := call(context.Background(), NewClient(WithAPIKey("k"), WithBaseURL(rawServer(t, response))))
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Message != "Bad Request" {
+			t.Errorf("%s: error = %v, want an APIError with the status text", name, err)
+		}
+	}
+}
+
+// Text that is a JSON value once trimmed (a number, true, false, null) is
+// not shown, whatever whitespace follows it; text that only starts with a
+// digit is.
+func TestNewAPIError_JSONScalarAsText(t *testing.T) {
+	header := http.Header{"Content-Type": {"text/plain"}}
+	for body, want := range map[string]string{
+		"12345":                              "Unprocessable Entity",
+		"12345" + strings.Repeat(" ", 65536): "Unprocessable Entity",
+		"\f-1.5e3\n":                         "Unprocessable Entity",
+		"\ftrue":                             "Unprocessable Entity",
+		"\fnull\f":                           "Unprocessable Entity",
+		`  "quoted, and complete"`:           "Unprocessable Entity",
+		"429 try again":                      "429 try again",
+		"1.2.3":                              "1.2.3",
+	} {
+		if got := apiErrorMessage(http.StatusUnprocessableEntity, "", body, header, false); got != want {
+			t.Errorf("body %.20q: message %q, want %q", body, got, want)
+		}
+	}
+}
+
+// longFirstEntryBody is a 56 KiB first message followed by 99 short entries.
+func longFirstEntryBody() string {
+	return `{"detail": [{"msg": "` + strings.Repeat("x", 56<<10) + `"}` + strings.Repeat(`, {"loc": ["body", "speed"], "msg": "bad"}`, 99) + `]}`
+}
+
+// The validation line is built once. For a long first entry followed by
+// short ones, the bytes allocated stay near a few copies of the 57 KB body
+// (they were 6.9 MB when the line was joined again for each entry taken
+// back). testing.Benchmark counts the bytes, which AllocsPerRun does not.
+func TestNewAPIError_EntriesLineBytes(t *testing.T) {
+	body := longFirstEntryBody()
+	result := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, nil, false)
+		}
+	})
+	t.Logf("%d bytes, %d allocations per message", result.AllocedBytesPerOp(), result.AllocsPerOp())
+	if bytes := result.AllocedBytesPerOp(); bytes > 1<<20 {
+		t.Errorf("%d bytes allocated per message for a %d-byte body, want at most 1 MiB", bytes, len(body))
+	}
+}

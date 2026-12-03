@@ -213,17 +213,16 @@ const (
 //     maxMediaType bytes, with the type text/plain or text/html (such as a
 //     proxy's HTML page). The charset must be UTF-8, or ASCII-compatible
 //     with an ASCII body; the body must be valid UTF-8, without NUL
-//     characters or a byte order mark past its start, and must not start
-//     with "{" or "[" once trimmed;
+//     characters or a byte order mark past its start; and once trimmed it
+//     must not start with "{", "[" or a quote, nor be a JSON value (a
+//     number, true, false, null), as it may be JSON, whole or cut;
 //  3. else the status phrase: the reason the server sent, else the
 //     standard text for statusCode, else "Error".
 //
 // mayBeCut says the body may be only the start of the response's body, as
-// for a refused WebSocket handshake. A cut body does not parse as JSON
-// unless it is complete. Its text is not shown if it starts with a quote
-// (it may be a JSON string whose end was cut), nor is that of a body over
-// maxParsed, which is not parsed; and an incomplete last UTF-8 character is
-// dropped.
+// for a refused WebSocket handshake: an incomplete last UTF-8 character of
+// its text is dropped. A cut body does not parse as JSON unless it is
+// complete.
 //
 // The message is one line of at most maxMessage characters: control
 // characters, U+2028 and U+2029 are escaped, and a cut message ends with an
@@ -238,7 +237,7 @@ func apiErrorMessage(statusCode int, status, body string, header http.Header, ma
 			return fit(statusReason(statusCode, status))
 		}
 	}
-	if text, ok := readableText(body, header, mayBeCut, mayBeCut || len(body) > maxParsed); ok {
+	if text, ok := readableText(body, header, mayBeCut); ok {
 		return fit(text)
 	}
 	return fit(statusReason(statusCode, status))
@@ -262,9 +261,8 @@ var asciiCharsets = map[string]bool{"us-ascii": true, "ascii": true, "iso-8859-1
 	"latin-1": true, "latin1": true, "windows-1252": true, "cp1252": true}
 
 // readableText is the text of a body that is not read as JSON, to show, if
-// it may be shown (rule 2). cut drops an incomplete last character;
-// unparsed also refuses text that starts with a quote.
-func readableText(body string, header http.Header, cut, unparsed bool) (string, bool) {
+// it may be shown (rule 2). cut drops an incomplete last character.
+func readableText(body string, header http.Header, cut bool) (string, bool) {
 	values := header.Values("Content-Type")
 	if len(values) != 1 || len(strings.Trim(values[0], " \t")) > maxMediaType {
 		return "", false
@@ -288,10 +286,19 @@ func readableText(body string, header http.Header, cut, unparsed bool) (string, 
 	// Checked on the text as shown, so whitespace that strip removes (a form
 	// feed, a no-break space) never hides a JSON body.
 	text = strip(text)
-	if text == "" || text[0] == '{' || text[0] == '[' || (unparsed && text[0] == '"') {
+	if text == "" || strings.ContainsRune(`{["`, rune(text[0])) || isJSONScalar(text) {
 		return "", false
 	}
 	return text, true
+}
+
+// isJSONScalar reports whether text is a JSON number, true, false or null.
+// Only text made of a number's characters is copied for json.Valid.
+func isJSONScalar(text string) bool {
+	if text == "true" || text == "false" || text == "null" {
+		return true
+	}
+	return strings.Trim(text, "0123456789+-.eE") == "" && json.Valid([]byte(text))
 }
 
 // dropCutRune is s without an incomplete UTF-8 character at its end, as a
@@ -349,36 +356,57 @@ func stringOf(raw json.RawMessage) string {
 
 // entriesLine is the entries of the JSON list raw that show something, as
 // "loc: msg" joined with "; ", within maxMessage characters; "" when none
-// shows anything or raw is not a list. It is the most entries that fit
-// with " (and N more)" counting the others; if not even the first fits, the
-// first, cut with an ellipsis, and the count of the others.
+// shows anything or raw is not a list.
+//
+// The line is built once: entries are added while the next one fits, and
+// the rest are counted, " (and N more)", taking back whole entries if
+// needed to make room for that. If not even the first fits, it is cut with
+// an ellipsis.
 func entriesLine(raw json.RawMessage) string {
 	var list []json.RawMessage
 	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &list) != nil {
 		return ""
 	}
-	var texts []string
+	var shown []string // escaped, each whole
+	var first string
+	used, total, full := 0, 0, false
 	for _, item := range list {
-		if text := entryText(item); text != "" {
-			texts = append(texts, text)
+		text := entryText(item)
+		if text == "" {
+			continue
+		}
+		if total++; total == 1 {
+			first = text
+		}
+		if full {
+			continue
+		}
+		sep := 0
+		if len(shown) > 0 {
+			sep = 2
+		}
+		line, whole := fitLine(text, maxMessage-used-sep)
+		if full = !whole; !full {
+			shown = append(shown, line)
+			used += sep + utf8.RuneCountInString(line)
 		}
 	}
-	more := func(shown int) string {
-		if shown == len(texts) {
+	more := func(n int) string {
+		if n == total {
 			return ""
 		}
-		return fmt.Sprintf(" (and %d more)", len(texts)-shown)
+		return fmt.Sprintf(" (and %d more)", total-n)
 	}
-	// Each entry takes at least 3 characters with its "; ".
-	for shown := min(len(texts), maxMessage/3+1); shown > 0; shown-- {
-		if line, whole := fitLine(strings.Join(texts[:shown], "; "), maxMessage-len(more(shown))); whole {
-			return line + more(shown)
+	for ; len(shown) > 0; shown = shown[:len(shown)-1] {
+		if used+len(more(len(shown))) <= maxMessage {
+			return strings.Join(shown, "; ") + more(len(shown))
 		}
+		used -= utf8.RuneCountInString(shown[len(shown)-1]) + 2
 	}
-	if len(texts) == 0 {
+	if total == 0 {
 		return ""
 	}
-	line, _ := fitLine(texts[0], maxMessage-len(more(1)))
+	line, _ := fitLine(first, maxMessage-len(more(1)))
 	return line + more(1)
 }
 
