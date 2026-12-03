@@ -172,7 +172,7 @@ if err != nil {
 ```go
 audioData, _ := os.ReadFile("audio.wav")
 result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
-	Model:    fishaudio.ASRModelTranscribe2Pro, // optional; recommended
+	Model:    fishaudio.ASRModelTranscribe2Pro, // set it: see below
 	Language: "en",
 })
 if err != nil {
@@ -187,7 +187,7 @@ for _, seg := range result.Segments {
 }
 ```
 
-`Model` is optional: without it the request runs on the API's default model.
+Set `Model`. Without it, the SDK sends no model header and the request runs on the API's default model. The default is `transcribe-1` until it is retired on December 31, 2026. After that date, requests without a model are served and billed as `transcribe-2-pro`, and transcripts can include speaker markers (`<|speaker:0|>`) and audio-event tags (`[laughter]`). Set a model, for example `Model: fishaudio.ASRModelTranscribe2Pro`, to choose it yourself. The SDK prints no warning at run time, either for a request without a model or for one that names `transcribe-1`. See the [migration guide](https://docs.fish.audio/developer-guide/models-pricing/migrate-from-transcribe-1).
 
 [Learn more](https://docs.fish.audio/features/speech-to-text)
 
