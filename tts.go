@@ -364,6 +364,17 @@ type wsSession struct {
 	closeOnce sync.Once
 
 	wg sync.WaitGroup
+	// running counts the goroutines that have not returned; the last one to
+	// return closes exited.
+	running atomic.Int32
+	exited  chan struct{}
+}
+
+// goroutineDone is called by each of the session's goroutines as it returns.
+func (w *wsSession) goroutineDone() {
+	if w.running.Add(-1) == 0 {
+		close(w.exited)
+	}
 }
 
 // finish commits the stream's result. The first call also closes the
@@ -566,13 +577,16 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 		result:   newWSResult(),
 		released: make(chan struct{}),
 		closed:   make(chan struct{}),
+		exited:   make(chan struct{}),
 	}
 
 	sess.wg.Add(2)
+	sess.running.Store(2)
 
 	// Goroutine to send text chunks
 	go func() {
 		defer sess.wg.Done()
+		defer sess.goroutineDone()
 		sess.sendText(textChan)
 	}()
 
@@ -581,6 +595,7 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 	// is closed, whoever committed.
 	go func() {
 		defer sess.wg.Done()
+		defer sess.goroutineDone()
 		defer close(audioChan)
 		sess.finish(sess.readAudio(audioChan))
 		<-sess.released
@@ -748,10 +763,26 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 // If the stream had already ended, Err still returns how it ended.
 // It is safe to call more than once and from any goroutine.
 func (s *WebSocketAudioStream) Close() error {
-	// Commit first, so that a result committed before Close stays the one
-	// Err returns, also to a Next or Read that sees closed below.
+	return s.CloseWithError(nil)
+}
+
+// CloseWithError ends the stream as Close does, and makes it end with err:
+// Err, Collect and Read then report err, as given. Use it when the source of
+// your text failed, instead of closing the text channel (which finishes the
+// stream normally), or to end the stream when ctx ends:
+//
+//	stop := context.AfterFunc(ctx, func() { stream.CloseWithError(context.Cause(ctx)) })
+//	defer stop()
+//
+// If the stream had already ended, it keeps how it ended: a stream that
+// finished normally still reports nil, a failed one its own error.
+// CloseWithError(nil) is Close. It always returns nil, and is safe to call
+// more than once and from any goroutine.
+func (s *WebSocketAudioStream) CloseWithError(err error) error {
+	// Commit first, so that a result committed before stays the one Err
+	// returns, also to a Next or Read that sees closed below.
 	if s.sess != nil {
-		s.sess.finish(nil)
+		s.sess.finish(err)
 	}
 	s.ended.Store(true) // before closed: a recv that sees closed lets Err report
 	s.closed.Store(true)
@@ -759,6 +790,27 @@ func (s *WebSocketAudioStream) Close() error {
 		s.sess.close()
 	}
 	return nil
+}
+
+// Done returns a channel that is closed once the stream has ended, for any
+// reason, and the SDK has stopped reading the text channel and closed the
+// connection. A producer selects on it at each send, so that it stops when
+// the stream does:
+//
+//	select {
+//	case textChan <- text:
+//	case <-stream.Done():
+//		return
+//	}
+//
+// After a normal finish it is closed once the last audio has been handed to
+// the stream's buffer, which may wait for the caller to read. Done does not
+// end the stream; use Close or CloseWithError for that.
+func (s *WebSocketAudioStream) Done() <-chan struct{} {
+	if s.sess == nil {
+		return closedChan // a stream without a session has nothing running
+	}
+	return s.sess.exited
 }
 
 // handshakeHeader returns the headers of a WebSocket handshake: the caller's

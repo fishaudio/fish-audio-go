@@ -288,21 +288,7 @@ if err := stream.Err(); err != nil {
 Stream dynamically generated text for conversational AI and live applications:
 
 ```go
-ctx, cancel := context.WithCancel(ctx)
-defer cancel() // on return, also stops the producer below
-
 textChan := make(chan string)
-go func() {
-	defer close(textChan)
-	for _, text := range []string{"Hello, ", "this is ", "streaming!"} {
-		select {
-		case textChan <- text:
-		case <-ctx.Done(): // the stream was stopped: stop sending
-			return
-		}
-	}
-}()
-
 wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, &fishaudio.StreamParams{
 	Latency: fishaudio.LatencyBalanced,
 }, nil)
@@ -310,22 +296,37 @@ if err != nil {
 	log.Fatal(err)
 }
 defer wsStream.Close() // releases the connection if you stop reading early
-stop := context.AfterFunc(ctx, func() { wsStream.Close() }) // canceling ctx stops the stream
+// Canceling ctx ends the stream with ctx's error.
+stop := context.AfterFunc(ctx, func() { wsStream.CloseWithError(context.Cause(ctx)) })
 defer stop()
+
+go func() {
+	for _, text := range []string{"Hello, ", "this is ", "streaming!"} { // e.g. tokens from an LLM
+		select {
+		case textChan <- text:
+		case <-wsStream.Done(): // the stream has ended: stop sending
+			return
+		}
+	}
+	close(textChan) // all text sent: the stream finishes normally
+	// If your text source fails, end the stream with its error instead:
+	// wsStream.CloseWithError(err)
+}()
 
 for wsStream.Next() {
 	chunk := wsStream.Bytes()
 	// play or process audio chunk
 }
 if err := wsStream.Err(); err != nil {
-	log.Fatal(err)
-}
-if err := ctx.Err(); err != nil {
-	log.Fatal(err) // ctx ended: AfterFunc's Close cut the audio short
+	log.Fatal(err) // the server's or connection's error, ctx's, or your source's
 }
 ```
 
-`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `wsStream.Close()` when `ctx` ends; `Close` is safe from any goroutine. Close the text channel to finish normally. Once the stream has ended, for any reason, the SDK stops reading the text channel, so the producer selects on `ctx.Done()` at each send. `Next` returning false does not mean the SDK has let go of the channel: it may still take one more item until `Close()` has returned. To reuse the channel for another stream, call `Close()` first. After your own `Close()`, including the one `AfterFunc` makes, `Next` returns false and `Err()` is nil, as after a complete stream; if you need the whole audio, also check `ctx.Err()` as the example does.
+Closing the text channel tells the API that all text was sent, and the stream finishes normally. If the source of your text fails, call `wsStream.CloseWithError(err)` instead: the stream ends at once and `Err()`, `Collect` and `Read` report `err`, so part of the audio is never mistaken for all of it. `CloseWithError` and `Close` are safe from any goroutine; if the stream had already ended, it keeps how it ended.
+
+`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `CloseWithError(context.Cause(ctx))` when `ctx` ends, so a canceled stream reports `ctx`'s error. A plain `Close()` ends the stream without an error: after it, `Next` returns false and `Err()` is nil, as after a complete stream.
+
+`wsStream.Done()` is closed once the stream has ended, for any reason, and the SDK has stopped reading the text channel. The producer selects on it at each send, so it never blocks on a stream that has ended. To reuse the text channel for another stream, wait for `Done()` (or for `Close()` to return) first.
 
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
