@@ -1,9 +1,12 @@
 package fishaudio
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -530,5 +533,76 @@ func TestVoicesService_Update_ErrorResponse(t *testing.T) {
 				t.Fatal("expected error, got nil")
 			}
 		})
+	}
+}
+
+var errDiskFull = errors.New("disk full")
+
+// limitedWriter accepts room bytes, then refuses every write. It counts the
+// writes it is asked for.
+type limitedWriter struct{ room, writes int }
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	w.writes++
+	if len(p) > w.room {
+		return 0, errDiskFull
+	}
+	w.room -= len(p)
+	return len(p), nil
+}
+
+// The form keeps its first error: later calls write nothing, and finish
+// reports that error.
+func TestForm_KeepsFirstError(t *testing.T) {
+	t.Run("field", func(t *testing.T) {
+		w := &limitedWriter{}
+		f := newForm(w)
+		f.field("title", "T")
+		f.list("tags", []string{"a", "b"})
+		f.file("voices", "voice_0.wav", []byte("audio"))
+		if _, err := f.finish(); !errors.Is(err, errDiskFull) {
+			t.Errorf("finish() error = %v, want the first write error", err)
+		}
+		if w.writes != 1 {
+			t.Errorf("writer was asked for %d writes, want 1: nothing after the error", w.writes)
+		}
+	})
+	t.Run("file data", func(t *testing.T) {
+		// Room for the file part's header only.
+		var header bytes.Buffer
+		_, _ = multipart.NewWriter(&header).CreateFormFile("voices", "voice_0.wav")
+		w := &limitedWriter{room: header.Len()}
+		f := newForm(w)
+		f.file("voices", "voice_0.wav", []byte("audio"))
+		f.field("title", "T")
+		if _, err := f.finish(); !errors.Is(err, errDiskFull) {
+			t.Errorf("finish() error = %v, want the audio write error", err)
+		}
+		if w.writes != 2 {
+			t.Errorf("writer was asked for %d writes, want 2 (header, then the refused data)", w.writes)
+		}
+	})
+}
+
+// A request that cannot be built is not sent, and its error is returned.
+func TestVoicesService_RequestThatCannotBeBuilt(t *testing.T) {
+	var reached int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached++
+	}))
+	defer server.Close()
+
+	client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
+	err := client.Voices.Update(context.Background(), "bad\x7fid", &UpdateVoiceParams{Title: "t"})
+	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
+		t.Errorf("Update() error = %v, want the URL error", err)
+	}
+	bad := NewClient(WithAPIKey("k"), WithBaseURL(server.URL+"/\x7f"))
+	_, err = bad.Voices.Create(context.Background(), &CreateVoiceParams{Title: "t", Voices: [][]byte{[]byte("a")}})
+	if err == nil || !strings.Contains(err.Error(), "invalid control character") {
+		t.Errorf("Create() error = %v, want the URL error", err)
+	}
+	if reached != 0 {
+		t.Errorf("server reached %d times, want 0", reached)
 	}
 }
