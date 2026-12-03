@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -274,11 +275,13 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		if r.FormValue("visibility") != "public" {
 			t.Errorf("visibility = %q, want %q", r.FormValue("visibility"), "public")
 		}
-		if r.FormValue("texts") != "hello,world" {
-			t.Errorf("texts = %q, want %q", r.FormValue("texts"), "hello,world")
+		// One field per item; a transcript keeps its commas.
+		wantTexts := []string{"Hello, world.", "Yes, it is."}
+		if got := r.MultipartForm.Value["texts"]; !reflect.DeepEqual(got, wantTexts) {
+			t.Errorf("texts = %q, want %q", got, wantTexts)
 		}
-		if r.FormValue("tags") != "english,female" {
-			t.Errorf("tags = %q, want %q", r.FormValue("tags"), "english,female")
+		if got, want := r.MultipartForm.Value["tags"], []string{"english", "female"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("tags = %q, want %q", got, want)
 		}
 		if r.FormValue("enhance_audio_quality") != "false" {
 			t.Errorf("enhance_audio_quality = %q, want %q", r.FormValue("enhance_audio_quality"), "false")
@@ -321,7 +324,7 @@ func TestVoicesService_Create_AllFields(t *testing.T) {
 		Description:         "A test voice",
 		Visibility:          VisibilityPublic,
 		Voices:              [][]byte{[]byte("audio data")},
-		Texts:               []string{"hello", "world"},
+		Texts:               []string{"Hello, world.", "Yes, it is."},
 		Tags:                []string{"english", "female"},
 		CoverImage:          []byte("image data"),
 		EnhanceAudioQuality: &enhanceQuality,
@@ -430,8 +433,8 @@ func TestVoicesService_Update_AllFields(t *testing.T) {
 		if r.FormValue("visibility") != "public" {
 			t.Errorf("visibility = %q, want %q", r.FormValue("visibility"), "public")
 		}
-		if r.FormValue("tags") != "tag1,tag2" {
-			t.Errorf("tags = %q, want %q", r.FormValue("tags"), "tag1,tag2")
+		if got, want := r.MultipartForm.Value["tags"], []string{"tag1", "tag2"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("tags = %q, want %q", got, want)
 		}
 
 		// Check cover image

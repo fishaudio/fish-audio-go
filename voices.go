@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -84,9 +83,10 @@ type CreateVoiceParams struct {
 	Voices [][]byte
 	// Description is the voice description.
 	Description string
-	// Texts are transcripts for voice samples.
+	// Texts are the transcripts of the samples in Voices, one per sample, in
+	// the same order. A transcript may contain commas.
 	Texts []string
-	// Tags are tags for categorization.
+	// Tags are tags for categorization, each stored as its own tag.
 	Tags []string
 	// CoverImage is the cover image bytes.
 	CoverImage []byte
@@ -242,18 +242,13 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 		return nil, err
 	}
 
-	// Add texts
-	if len(params.Texts) > 0 {
-		if err := writer.WriteField("texts", strings.Join(params.Texts, ",")); err != nil {
-			return nil, err
-		}
+	// Lists are sent as one field per item: the API does not split a value
+	// on commas, and a transcript can contain one.
+	if err := writeListField(writer, "texts", params.Texts); err != nil {
+		return nil, err
 	}
-
-	// Add tags
-	if len(params.Tags) > 0 {
-		if err := writer.WriteField("tags", strings.Join(params.Tags, ",")); err != nil {
-			return nil, err
-		}
+	if err := writeListField(writer, "tags", params.Tags); err != nil {
+		return nil, err
 	}
 
 	// Add voice files
@@ -340,10 +335,8 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 		}
 	}
 
-	if len(params.Tags) > 0 {
-		if err := writer.WriteField("tags", strings.Join(params.Tags, ",")); err != nil {
-			return err
-		}
+	if err := writeListField(writer, "tags", params.Tags); err != nil {
+		return err
 	}
 
 	if len(params.CoverImage) > 0 {
@@ -392,5 +385,15 @@ func (s *VoicesService) Delete(ctx context.Context, voiceID string) error {
 		return err
 	}
 	_ = resp.Body.Close()
+	return nil
+}
+
+// writeListField writes one form field named name for each value.
+func writeListField(writer *multipart.Writer, name string, values []string) error {
+	for _, v := range values {
+		if err := writer.WriteField(name, v); err != nil {
+			return err
+		}
+	}
 	return nil
 }
