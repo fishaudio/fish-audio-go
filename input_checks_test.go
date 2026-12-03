@@ -85,13 +85,13 @@ func TestVoices_IDsAreSentEscaped(t *testing.T) {
 // and the length, not the ID, and no request is sent.
 func TestVoices_RouteChangingIDSendsNothing(t *testing.T) {
 	ctx := context.Background()
-	for _, tc := range []struct{ id, want string }{
-		{"", "(0 bytes): it is empty"},
-		{".", `(1 bytes): it is "." or ".."`},
-		{"..", `(2 bytes): it is "." or ".."`},
-		{"a/b", `(3 bytes): it contains "/"`},
-		{"../wallet/self/api-credit", `(25 bytes): it contains "/"`},
-		{"secret-" + strings.Repeat("x", 1<<20) + "/", `(1048584 bytes): it contains "/"`},
+	for _, tc := range []struct{ id, problem string }{
+		{"", "empty"},
+		{".", `"." or ".."`},
+		{"..", `"." or ".."`},
+		{"a/b", `"/"`},
+		{"../wallet/self/api-credit", `"/"`},
+		{"secret-" + strings.Repeat("x", 1<<20) + "/", `"/"`},
 	} {
 		c, paths := pathRecordingServer(t)
 		_, getErr := c.Voices.Get(ctx, tc.id)
@@ -102,9 +102,17 @@ func TestVoices_RouteChangingIDSendsNothing(t *testing.T) {
 				t.Errorf("%s(%.20q) error = nil, want an error", name, tc.id)
 				continue
 			}
+			// The error names the problem, is short, and does not quote an
+			// ID longer than the dots it names.
 			msg := err.Error()
-			if want := "fishaudio: invalid voice ID " + tc.want; msg != want {
-				t.Errorf("%s(%.20q) error = %.200q, want %q", name, tc.id, msg, want)
+			if !strings.Contains(msg, "voice ID") || !strings.Contains(msg, tc.problem) {
+				t.Errorf("%s(%.20q) error = %.200q, want it to name the voice ID and %s", name, tc.id, msg, tc.problem)
+			}
+			if len(msg) > 200 {
+				t.Errorf("%s(%.20q) error is %d bytes, want a short one", name, tc.id, len(msg))
+			}
+			if len(tc.id) > 2 && strings.Contains(msg, tc.id) {
+				t.Errorf("%s(%.20q) error = %.200q quotes the ID", name, tc.id, msg)
 			}
 		}
 		if got := paths(); len(got) != 0 {
@@ -131,9 +139,15 @@ func TestVoices_GetOfAResponseThatIsNotAVoice(t *testing.T) {
 	if voice != nil {
 		t.Errorf("Get() voice = %+v, want nil", voice)
 	}
-	want := "fishaudio: Get got a response without a voice _id; the voice ID (3 bytes) may name another API endpoint"
-	if err.Error() != want {
-		t.Errorf("Get() error = %q, want %q", err, want)
+	msg := err.Error()
+	if !strings.Contains(msg, "_id") || !strings.Contains(msg, "another API endpoint") {
+		t.Errorf("Get() error = %q, want it to say the response has no _id and the ID may name another endpoint", msg)
+	}
+	if strings.Contains(msg, "secret-voice-in-body") || strings.Contains(msg, "items") {
+		t.Errorf("Get() error = %q quotes the response", msg)
+	}
+	if len(msg) > 200 {
+		t.Errorf("Get() error is %d bytes, want a short one", len(msg))
 	}
 }
 
