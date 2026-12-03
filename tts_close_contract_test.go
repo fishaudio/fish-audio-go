@@ -4,14 +4,18 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 // A CloseWithError that comes after the server's normal finish does not cut
@@ -158,5 +162,132 @@ func TestWebSocketAudioStream_CloseWithErrorOverTLSWithAPeerThatStoppedReading(t
 	}
 	if err := stream.Err(); !errors.Is(err, cause) {
 		t.Errorf("Err() = %v, want the cause", err)
+	}
+}
+
+// pausingCloseConn holds its first Close until release is closed, and closes
+// closing when that Close starts.
+type pausingCloseConn struct {
+	net.Conn
+	closing, release chan struct{}
+	once             sync.Once
+}
+
+func (c *pausingCloseConn) Close() error {
+	first := false
+	c.once.Do(func() { first = true; close(c.closing) })
+	if first {
+		<-c.release
+	}
+	return c.Conn.Close()
+}
+
+// startStreamWithPausingClose connects to the server of client over TCP, sends
+// a start event and runs a stream on a connection whose first Close waits.
+func startStreamWithPausingClose(t *testing.T, client *Client) (*WebSocketAudioStream, *pausingCloseConn) {
+	t.Helper()
+	var netConn *pausingCloseConn
+	dialer := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			netConn = &pausingCloseConn{Conn: c, closing: make(chan struct{}), release: make(chan struct{})}
+			return netConn, nil
+		},
+	}
+	conn, _, err := dialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
+	if err != nil {
+		t.Fatalf("dial error = %v", err)
+	}
+	start, _ := msgpack.Marshal(startEvent{Event: "start", Request: &ttsRequest{}})
+	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
+		t.Fatalf("start event error = %v", err)
+	}
+	return startWebSocketStream(conn, make(chan string)), netConn
+}
+
+// A CloseWithError that loses to another one still in progress returns only
+// once the winner's error is what Err and Read report, and its audio is
+// dropped. The winner is held while it closes the connection.
+func TestWebSocketAudioStream_SecondCloseWithErrorSeesTheFirst(t *testing.T) {
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("A")})
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("B")})
+	})
+	stream, netConn := startStreamWithPausingClose(t, client)
+	defer func() { _ = stream.Close() }()
+	waitForBufferedAudio(t, stream)
+
+	first, second := errors.New("first"), errors.New("second")
+	firstDone := make(chan struct{})
+	go func() {
+		_ = stream.CloseWithError(first)
+		close(firstDone)
+	}()
+	<-netConn.closing // the first one has committed and is closing
+
+	secondDone := make(chan struct{})
+	go func() {
+		_ = stream.CloseWithError(second)
+		close(secondDone)
+	}()
+	select {
+	case <-secondDone:
+		// Returning now is fine only if the first abort is already visible.
+		if err := stream.Err(); !errors.Is(err, first) {
+			t.Errorf("second CloseWithError returned with Err() = %v, want the first error", err)
+		}
+		if n, err := stream.Read(make([]byte, 8)); n != 0 || !errors.Is(err, first) {
+			t.Errorf("Read() = %d, %v after the second CloseWithError, want 0 and the first error", n, err)
+		}
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(netConn.release)
+	<-firstDone
+	<-secondDone
+	if err := stream.Err(); !errors.Is(err, first) {
+		t.Errorf("Err() = %v, want the first error", err)
+	}
+	if n, err := stream.Read(make([]byte, 8)); n != 0 || !errors.Is(err, first) {
+		t.Errorf("Read() = %d, %v, want 0 and the first error", n, err)
+	}
+}
+
+// A stream ended with CloseWithError(io.EOF) after part of its audio is not a
+// clean end to io.ReadAll: Read returns io.ErrUnexpectedEOF, Err the cause as
+// given.
+func TestWebSocketAudioStream_CloseWithEOFIsNotACleanEnd(t *testing.T) {
+	for name, cause := range map[string]error{
+		"io.EOF":         io.EOF,
+		"wrapped io.EOF": fmt.Errorf("source drained: %w", io.EOF),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+				for _, chunk := range []string{"A", "B", "C"} {
+					_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte(chunk)})
+				}
+			})
+			stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+			if err != nil {
+				t.Fatalf("StreamWebSocket() error = %v", err)
+			}
+			defer func() { _ = stream.Close() }()
+			if n, err := stream.Read(make([]byte, 1)); n != 1 || err != nil {
+				t.Fatalf("Read() = %d, %v, want 1 byte", n, err)
+			}
+			_ = stream.CloseWithError(cause)
+
+			if _, err := io.ReadAll(stream); !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Errorf("io.ReadAll() error = %v, want io.ErrUnexpectedEOF", err)
+			}
+			if _, err := io.Copy(io.Discard, stream); !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Errorf("io.Copy() error = %v, want io.ErrUnexpectedEOF", err)
+			}
+			if err := stream.Err(); err != cause {
+				t.Errorf("Err() = %v, want the cause as given", err)
+			}
+		})
 	}
 }
