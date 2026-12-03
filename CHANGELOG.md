@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.4.0](https://github.com/fishaudio/fish-audio-go/compare/v1.3.2...v1.4.0) (2026-12-03)
+
+
+### Features
+
+* **asr:** add the Pro model options and speaker turns to Transcribe ([#41](https://github.com/fishaudio/fish-audio-go/issues/41)) ([f341ae3](https://github.com/fishaudio/fish-audio-go/commit/f341ae370c002343a60b5fd6d0aa009cf53e6824))
+* **tts:** CloseWithError and Done on the realtime TTS stream ([a03c32d](https://github.com/fishaudio/fish-audio-go/commit/a03c32d3dfb2ee4abcc7a9b13c18e2e72eeb09b2))
+
+
+### Bug Fixes
+
+* **errors:** one bounded line for API error messages, without validation input ([#45](https://github.com/fishaudio/fish-audio-go/issues/45)) ([a805140](https://github.com/fishaudio/fish-audio-go/commit/a8051402c9e5ed2a8e431fb6ee29954f838e29e2))
+* TTS Convert and Stream reject nil params; voice IDs stay in one path segment ([#44](https://github.com/fishaudio/fish-audio-go/issues/44)) ([fc3d07f](https://github.com/fishaudio/fish-audio-go/commit/fc3d07fddc36b253a9642746860d234ceb76bdab))
+* **voices:** send texts and tags as one form field per item ([#43](https://github.com/fishaudio/fish-audio-go/issues/43)) ([6aefa32](https://github.com/fishaudio/fish-audio-go/commit/6aefa3243758a406dd5e9c39eb10473507dacb57))
+
 ## [1.3.2](https://github.com/fishaudio/fish-audio-go/compare/v1.3.1...v1.3.2) (2026-12-03)
 
 
