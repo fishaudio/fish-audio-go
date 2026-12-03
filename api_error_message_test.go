@@ -37,49 +37,63 @@ func checkMessage(t *testing.T, contentType, body, want string) {
 	}
 }
 
-// The message is exactly one of: the API's string message or detail;
-// validation entries; an excerpt of a body that is not JSON; the status.
+// The rule, case by case (the Python SDK's). "Bad Request" is the status.
 func TestNewAPIError_Message(t *testing.T) {
-	big := strings.Repeat("9", 316)
-	const status = "400 Bad Request"
+	const status = "Bad Request"
+	entry := `{"loc":["body","text"],"msg":"too long","input":"` + private + `"}`
 	tests := []struct {
 		name, contentType, body, want string
 	}{
-		// (a) the API's string message, else detail.
+		// The first non-blank string among message and detail.
 		{"message", "application/json", `{"message":"speed must be in [0.5, 2.0]","status":400}`, "speed must be in [0.5, 2.0]"},
 		{"detail", "application/json", `{"detail":"Reference not found"}`, "Reference not found"},
 		{"message wins over detail", "", `{"message":"m","detail":"d"}`, "m"},
-		{"empty message, then detail", "", `{"message":"","detail":"d"}`, "d"},
+		{"blank message, then detail", "", `{"message":"  ","detail":"d"}`, "d"},
 		{"null message, then detail", "", `{"message":null,"detail":"d"}`, "d"},
-		{"zero message, then detail", "", `{"message":-0.0e3,"detail":"d"}`, "d"},
-		{"BOM and whitespace before JSON", "application/json", "\uFEFF \n" + `{"message":"m","input":"` + private + `"}`, "m"},
-		// (b) validation entries.
+		{"structured message does not stop the search", "", `{"message":{"code":7},"detail":"Unknown voice"}`, "Unknown voice"},
+		{"huge number in message does not stop the search", "", `{"message":` + strings.Repeat("9", 316) + `,"detail":"d"}`, "d"},
+		{"BOM after whitespace", "", " \uFEFF " + `{"message":"m","input":"` + private + `"}`, "m"},
+
+		// Validation entries: a top-level array, then message, detail, errors.
 		{"validation detail: msg after location, nothing else", "application/json",
 			`{"detail":[{"type":"greater_than_equal","loc":["query","page_size"],"msg":"Must be at least 1","input":"0"},` +
 				`{"loc":["body","voices",0],"msg":"Field required","input":{"text":"` + private + `"}}]}`,
 			"query.page_size: Must be at least 1; body.voices.0: Field required"},
-		{"validation errors list", "", `{"errors":[{"loc":["page_size"],"msg":"Must be at least 1","input":"` + private + `"}]}`,
-			"page_size: Must be at least 1"},
+		{"top-level array of entries", "application/json", "[" + entry + "]", "body.text: too long"},
+		{"errors list", "", `{"errors":[` + entry + `]}`, "body.text: too long"},
+		{"message list before detail list", "", `{"message":[{"msg":"first"}],"detail":[{"msg":"second"}]}`, "first"},
+		{"a list without entries, then the next place", "", `{"message":[1,"` + private + `"],"detail":[{"msg":"second"}]}`, "second"},
+		{"elements after the shown ones are counted whatever they are", "",
+			`{"detail":[{"msg":"a"},{"msg":"b"},"x",{"msg":"c"},"` + private + `",7,{"msg":"d"}]}`, "a; b; c (and 3 more)"},
+		{"top-level array with trailing data", "", "[" + entry + "] " + private, status},
+		{"truncated top-level array", "", "[" + entry + `,{"msg":"` + private, status},
+		{"entries without msg are skipped", "", `{"detail":[{"input":"` + private + `"},{"loc":["a"],"msg":"m"}]}`, "a: m"},
 		{"location that is not a list of names", "", `{"detail":[{"loc":[{"x":1}],"msg":"bad"},{"loc":"body","msg":"worse"}]}`, "bad; worse"},
-		// (c) an excerpt of a body that is not JSON.
-		{"text body", "text/plain", "  upstream timed out\n", "upstream timed out"},
-		{"text body, no content type", "", "upstream timed out", "upstream timed out"},
-		{"text with control characters", "text/plain; charset=utf-8", "line one\r\nline\ttwo\x1b[31m", `line one\r\nline\ttwo\u001b[31m`},
-		// (d) the status.
-		{"validation entry without msg", "", `{"detail":[{"loc":["text"],"input":"` + private + `"}]}`, status},
-		{"structured message", "", `{"message":{"code":7},"detail":"d"}`, status},
-		{"number message", "", `{"message":42}`, status},
-		{"huge number in message still counts as set", "", `{"message":{"n":` + big + `},"detail":"unknown"}`, status},
+
+		// JSON with nothing to show, and JSON scalars, give the status.
+		{"no entry has msg", "", `{"detail":[{"loc":["text"],"input":"` + private + `"}]}`, status},
 		{"neither field", "application/json", `{"error":"invalid_token","input":"` + private + `"}`, status},
-		{"empty fields", "", `{"message":false,"detail":""}`, status},
-		{"JSON array", "", `["` + private + `"]`, status},
-		{"truncated JSON", "", `{"detail":[{"loc":["text"],"msg":"too long","input":"` + private, status},
+		{"JSON string", "", `"` + private + `"`, status},
+		{"JSON number", "", `42`, status},
+		{"JSON literal", "", `null`, status},
+		{"array of strings", "", `["` + private + `"]`, status},
+		{"truncated JSON", "", `{"detail":[` + entry[:40] + private, status},
 		{"truncated JSON after a BOM", "", "\uFEFF" + `{"detail":[{"msg":"x","input":"` + private, status},
 		{"declared JSON that is not JSON", "application/problem+json", private, status},
+
+		// Text that is not JSON gives its start.
+		{"text body", "text/plain", "  upstream timed out\n", "upstream timed out"},
+		{"text body, no content type", "", "upstream timed out", "upstream timed out"},
+		{"text with control characters", "text/plain; charset=utf-8", "line one\r\nline\ttwo\x1b[31m\u2028end\u2029 done", `line one\r\nline\ttwo\u001b[31m\u2028end\u2029 done`},
+
+		// An encoding other than UTF-8 gives the status, also for JSON.
 		{"declared Latin-1", "text/plain; charset=iso-8859-1", "dur\xe9e invalide", status},
 		{"declared Latin-1 that is valid UTF-8", "text/plain; charset=iso-8859-1", "price \xc2\xa3", status},
-		{"invalid UTF-8", "text/plain", "dur\xe9e invalide", status},
+		{"JSON declared Latin-1", "application/json; charset=iso-8859-1", `{"message":"dur\xe9e"}`, status},
+		{"JSON with invalid UTF-8", "application/json", `{"message":"dur\xe9e"}`, status},
+		{"invalid UTF-8 text", "text/plain", "dur\xe9e invalide", status},
 		{"empty body", "", "", status},
+		{"empty body declared JSON", "application/json", "", status},
 		{"whitespace body", "text/plain", " \n ", status},
 	}
 	for _, tt := range tests {
@@ -89,14 +103,37 @@ func TestNewAPIError_Message(t *testing.T) {
 	}
 }
 
+// The status is the reason phrase, else the standard text, else "Error",
+// and it goes through the same bounding and escaping as any other message.
+func TestNewAPIError_StatusText(t *testing.T) {
+	longReason := strings.Repeat("r", 600) + "\t"
+	tests := []struct {
+		code         int
+		status, want string
+	}{
+		{400, "400 Bad Request", "Bad Request"},
+		{400, "400 Custom Reason", "Custom Reason"},
+		{422, "422", "Unprocessable Entity"},
+		{599, "599", "Error"},
+		{400, "Unauthorized", "Unauthorized"},
+		{400, "400 Bad\xffRequest", `Bad\xffRequest`},
+		{400, "400 Bad\tRequest\u2028 here", `Bad\tRequest\u2028 here`},
+		{400, "400 " + longReason, strings.Repeat("r", maxMessage) + "…"},
+	}
+	for _, tt := range tests {
+		err := newAPIError(tt.code, tt.status, "", nil)
+		var apiErr *APIError
+		_ = errors.As(err, &apiErr)
+		if apiErr.Message != tt.want {
+			t.Errorf("status %q: Message = %q, want %q", tt.status, apiErr.Message, tt.want)
+		}
+	}
+}
+
 // Whatever is chosen is cut to maxMessage bytes on a rune boundary, on one
 // line; Body keeps all of it.
 func TestNewAPIError_MessageIsBounded(t *testing.T) {
-	long := strings.Repeat("é", 8000) + "\n" + strings.Repeat("x", 8000) // 24 KB
-	entries := make([]string, 1000)
-	for i := range entries {
-		entries[i] = fmt.Sprintf(`{"loc":["field%d"],"msg":"bad","input":"%s"}`, i, private)
-	}
+	long := strings.Repeat("é", 8000) + "\n" + strings.Repeat("x", 8000)
 	tests := []struct {
 		name, contentType, body, wantPrefix string
 	}{
@@ -117,31 +154,69 @@ func TestNewAPIError_MessageIsBounded(t *testing.T) {
 			}
 		})
 	}
-	t.Run("1,000 validation entries", func(t *testing.T) {
-		checkMessage(t, "application/json", `{"detail":[`+strings.Join(entries, ",")+`]}`,
-			"field0: bad; field1: bad; field2: bad (and 997 more)")
-	})
 }
 
-// The excerpt of a large text body is made in one pass that stops when it
-// is full: the work does not grow with the body.
-func TestNewAPIError_LargeBodyAllocations(t *testing.T) {
-	body := strings.Repeat("word ", 1<<20/5) // 1 MiB
-	header := http.Header{"Content-Type": {"text/plain"}}
-	allocs := testing.AllocsPerRun(20, func() {
-		_ = newAPIError(http.StatusBadGateway, "502 Bad Gateway", body, header)
-	})
-	if allocs > 10 {
-		t.Errorf("newAPIError with a 1 MiB body: %v allocations per call, want at most 10", allocs)
+// validationBody is a 422 body with n entries, each echoing the request.
+func validationBody(n int) string {
+	entries := make([]string, n)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`{"loc":["body","field%d"],"msg":"bad","input":"%s %d"}`, i, private, i)
 	}
-	result := testing.Benchmark(func(b *testing.B) {
-		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
-			_ = newAPIError(http.StatusBadGateway, "502 Bad Gateway", body, header)
-		}
-	})
-	if bytes := result.AllocedBytesPerOp(); bytes > 4096 {
-		t.Errorf("newAPIError with a 1 MiB body: %d bytes allocated per call, want at most 4096", bytes)
+	return `{"detail":[` + strings.Join(entries, ",") + `],"trace":"` + strings.Repeat("t", 1000) + `"}`
+}
+
+// Only the first entries are decoded; the rest are counted.
+func TestNewAPIError_ManyEntries(t *testing.T) {
+	checkMessage(t, "application/json", validationBody(1000),
+		"body.field0: bad; body.field1: bad; body.field2: bad (and 997 more)")
+}
+
+// A body larger than maxDiagnosticBody is not read: the status.
+func TestNewAPIError_BodyOverDiagnosticLimit(t *testing.T) {
+	body := `{"message":"m","pad":"` + strings.Repeat("x", maxDiagnosticBody) + `"}`
+	checkMessage(t, "application/json", body, "Bad Request")
+}
+
+// The work of choosing a message is bounded by the body's size: a 1 MiB text
+// body takes a few small allocations; a body of validation entries takes a
+// fixed number of allocations however many entries it has (the ones after
+// the first few are counted, not decoded), and at most twice its size in
+// bytes (one copy to decode it, one of the field that is read).
+func TestNewAPIError_Allocations(t *testing.T) {
+	measure := func(contentType, body string) (allocs float64, bytes int64) {
+		header := http.Header{"Content-Type": {contentType}}
+		build := func() { _ = newAPIError(http.StatusUnprocessableEntity, "422 Unprocessable Entity", body, header) }
+		allocs = testing.AllocsPerRun(5, build)
+		bytes = testing.Benchmark(func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				build()
+			}
+		}).AllocedBytesPerOp()
+		return allocs, bytes
+	}
+
+	text := strings.Repeat("word ", 1<<20/5)
+	if allocs, bytes := measure("text/plain", text); allocs > 16 || bytes > 4096 {
+		t.Errorf("1 MiB text: %v allocations, %d bytes per call; want at most 16 and 4096", allocs, bytes)
+	}
+
+	few, many := validationBody(1000), validationBody(14000)
+	if len(many) > maxDiagnosticBody {
+		t.Fatalf("validation body is %d bytes, over maxDiagnosticBody", len(many))
+	}
+	fewAllocs, _ := measure("application/json", few)
+	manyAllocs, manyBytes := measure("application/json", many)
+	// Under -race, sync.Pool drops items, so encoding/json allocates for
+	// every entry it skips: check only a looser byte bound there.
+	factor := int64(2)
+	if raceEnabled {
+		factor = 4
+	} else if manyAllocs > fewAllocs+10 {
+		t.Errorf("allocations grow with the entries: %v for 1,000, %v for 14,000", fewAllocs, manyAllocs)
+	}
+	if limit := factor*int64(len(many)) + 64<<10; manyBytes > limit {
+		t.Errorf("%d bytes allocated per call for a %d-byte body, want at most %d", manyBytes, len(many), limit)
 	}
 }
 
@@ -184,7 +259,7 @@ func TestAPIError_TruncatedJSON(t *testing.T) {
 			if !errors.As(err, &apiErr) {
 				t.Fatalf("error = %v, want an *APIError", err)
 			}
-			if apiErr.Message != "422 Unprocessable Entity" || strings.Contains(err.Error(), private) {
+			if apiErr.Message != "Unprocessable Entity" || strings.Contains(err.Error(), private) {
 				t.Errorf("Message = %q, Error() = %q; want the status and no submitted text", apiErr.Message, err.Error())
 			}
 			if apiErr.Body != partial {
@@ -194,16 +269,18 @@ func TestAPIError_TruncatedJSON(t *testing.T) {
 	}
 }
 
-// gorilla keeps only the first 1024 bytes of a refused handshake's body. A
-// JSON body cut there shows the status; a text body shows its start; a body
-// that fits is read as usual.
+// gorilla keeps only the first 1024 bytes of a refused handshake's body. The
+// status appears when that prefix is not complete, usable JSON; complete
+// JSON in the prefix, even with whitespace after it, gives its reason.
 func TestRefusedHandshake_CutBody(t *testing.T) {
 	padding := strings.Repeat("x", 2000)
+	object := `{"message":"bad speed","pad":"` + padding[:900] + `"}`
 	tests := []struct {
 		name, contentType, body, want string
 	}{
-		{"JSON that fits", "application/json", `{"message":"bad speed","pad":"` + padding[:900] + `"}`, "bad speed"},
-		{"JSON cut, message first", "application/json", `{"status":400,"message":"bad speed","pad":"` + padding + `"}`, "400 Bad Request"},
+		{"JSON that fits", "application/json", object, "bad speed"},
+		{"complete JSON, then whitespace past the cut", "application/json", object + strings.Repeat(" ", 300), "bad speed"},
+		{"JSON cut, message first", "application/json", `{"status":400,"message":"bad speed","pad":"` + padding + `"}`, "Bad Request"},
 		{"text cut", "text/plain", "upstream refused " + padding, "upstream refused " + padding[:maxMessage-len("upstream refused ")] + "…"},
 	}
 	for _, tt := range tests {
