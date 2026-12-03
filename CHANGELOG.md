@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/fishaudio/fish-audio-go/compare/v1.3.1...v1.3.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* Go playtest findings (instant cloning 400, ASR handshake headers, startup race) ([#38](https://github.com/fishaudio/fish-audio-go/issues/38)) ([15cb822](https://github.com/fishaudio/fish-audio-go/commit/15cb82284f53a82bce93a5164ce22f71ca92ecaa))
+
 ## [1.3.1](https://github.com/fishaudio/fish-audio-go/compare/v1.3.0...v1.3.1) (2026-12-02)
 
 
