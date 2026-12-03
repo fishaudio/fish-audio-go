@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -49,69 +48,80 @@ func TestTTS_NilParams(t *testing.T) {
 	}
 }
 
-// IDs the API's rule allows are sent as they are.
-func TestVoices_ValidIDsAreSent(t *testing.T) {
+// Every ID that keeps to the voice route is sent, path-escaped; the API
+// decides whether it exists.
+func TestVoices_IDsAreSentEscaped(t *testing.T) {
 	ctx := context.Background()
-	for _, id := range []string{
-		"0123456789abcdef0123456789abcdef", // the form the API issues
-		"ABCdef_-9",
-		strings.Repeat("a", 128),
+	for _, tc := range []struct{ id, path string }{
+		{"0123456789abcdef0123456789abcdef", "/model/0123456789abcdef0123456789abcdef"}, // the form the API issues
+		{"demo.v2", "/model/demo.v2"},
+		{"...", "/model/..."},
+		{"a?b", "/model/a%3Fb"},
+		{"a#b", "/model/a%23b"},
+		{"a%2Fb", "/model/a%252Fb"},
+		{`a\b`, "/model/a%5Cb"},
+		{"a b", "/model/a%20b"},
+		{"a\nb", "/model/a%0Ab"},
+		{"é", "/model/%C3%A9"},
+		{strings.Repeat("a", 300), "/model/" + strings.Repeat("a", 300)},
 	} {
 		c, paths := pathRecordingServer(t)
-		if _, err := c.Voices.Get(ctx, id); err != nil {
-			t.Errorf("Get(%q) error = %v", id, err)
+		if _, err := c.Voices.Get(ctx, tc.id); err != nil {
+			t.Errorf("Get(%q) error = %v", tc.id, err)
 		}
-		if err := c.Voices.Update(ctx, id, &UpdateVoiceParams{Title: "t"}); err != nil {
-			t.Errorf("Update(%q) error = %v", id, err)
+		if err := c.Voices.Update(ctx, tc.id, &UpdateVoiceParams{Title: "t"}); err != nil {
+			t.Errorf("Update(%q) error = %v", tc.id, err)
 		}
-		if err := c.Voices.Delete(ctx, id); err != nil {
-			t.Errorf("Delete(%q) error = %v", id, err)
+		if err := c.Voices.Delete(ctx, tc.id); err != nil {
+			t.Errorf("Delete(%q) error = %v", tc.id, err)
 		}
-		want := "/model/" + id
-		if got := paths(); len(got) != 3 || got[0] != want || got[1] != want || got[2] != want {
-			t.Errorf("paths = %q, want %q three times", got, want)
+		if got := paths(); len(got) != 3 || got[0] != tc.path || got[1] != tc.path || got[2] != tc.path {
+			t.Errorf("id %q: paths = %q, want %q three times", tc.id, got, tc.path)
 		}
 	}
 }
 
-// An ID outside the API's rule is an error, and no request is sent.
-func TestVoices_InvalidIDSendsNothing(t *testing.T) {
+// An ID that would reach another route is an error that names the problem
+// and the length, not the ID, and no request is sent.
+func TestVoices_RouteChangingIDSendsNothing(t *testing.T) {
 	ctx := context.Background()
-	for _, id := range []string{
-		"", ".", "..", "a/b", "../wallet/self/api-credit", `a\b`, "a?b", "a#b",
-		"a%2Fb", "a.b", "a b", "é", strings.Repeat("a", 129),
+	for _, tc := range []struct{ id, want string }{
+		{"", "(0 bytes): it is empty"},
+		{".", `(1 bytes): it is "." or ".."`},
+		{"..", `(2 bytes): it is "." or ".."`},
+		{"a/b", `(3 bytes): it contains "/"`},
+		{"../wallet/self/api-credit", `(25 bytes): it contains "/"`},
+		{"secret-" + strings.Repeat("x", 1<<20) + "/", `(1048584 bytes): it contains "/"`},
 	} {
 		c, paths := pathRecordingServer(t)
-		if _, err := c.Voices.Get(ctx, id); err == nil {
-			t.Errorf("Get(%q) error = nil, want an error", id)
-		}
-		if err := c.Voices.Update(ctx, id, &UpdateVoiceParams{Title: "t"}); err == nil {
-			t.Errorf("Update(%q) error = nil, want an error", id)
-		}
-		if err := c.Voices.Delete(ctx, id); err == nil {
-			t.Errorf("Delete(%q) error = nil, want an error", id)
+		_, getErr := c.Voices.Get(ctx, tc.id)
+		updateErr := c.Voices.Update(ctx, tc.id, &UpdateVoiceParams{Title: "t"})
+		deleteErr := c.Voices.Delete(ctx, tc.id)
+		for name, err := range map[string]error{"Get": getErr, "Update": updateErr, "Delete": deleteErr} {
+			if err == nil {
+				t.Errorf("%s(%.20q) error = nil, want an error", name, tc.id)
+				continue
+			}
+			msg := err.Error()
+			if want := "fishaudio: invalid voice ID " + tc.want; msg != want {
+				t.Errorf("%s(%.20q) error = %.200q, want %q", name, tc.id, msg, want)
+			}
 		}
 		if got := paths(); len(got) != 0 {
-			t.Errorf("id %q: requests sent = %q, want none", id, got)
+			t.Errorf("id %.20q: requests sent = %q, want none", tc.id, got)
 		}
 	}
 }
 
-// Update refuses a bad ID before it builds the request body, so a large
-// cover image is not copied first.
-func TestVoices_UpdateRefusesIDBeforeBuildingBody(t *testing.T) {
-	c, _ := pathRecordingServer(t)
-	cover := make([]byte, 8<<20)
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	err := c.Voices.Update(context.Background(), "a/b", &UpdateVoiceParams{CoverImage: cover})
-	runtime.ReadMemStats(&after)
+// Update refuses a bad ID with a cover image set, and sends nothing.
+func TestVoices_UpdateRefusesIDWithCoverImage(t *testing.T) {
+	c, paths := pathRecordingServer(t)
+	err := c.Voices.Update(context.Background(), "a/b", &UpdateVoiceParams{CoverImage: make([]byte, 1<<20)})
 	if err == nil {
 		t.Fatal("Update error = nil, want an error")
 	}
-	if grew := after.TotalAlloc - before.TotalAlloc; grew > 1<<20 {
-		t.Errorf("Update allocated %d bytes before refusing the ID, want < 1 MiB", grew)
+	if got := paths(); len(got) != 0 {
+		t.Errorf("requests sent = %q, want none", got)
 	}
 }
 

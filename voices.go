@@ -179,32 +179,26 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	return &result, nil
 }
 
-// voicePath returns the API path of one voice, or an error, before any
-// request is made, for an ID the API cannot have issued. The API's rule for a
-// voice ID (its 400 message for reference_id) is 1 to 128 characters of
-// A-Z, a-z, 0-9, "_" and "-"; every ID it issues is 32 lowercase hex
-// characters. Escaping alone is not enough: the server decodes "%2F" before it
-// picks a route, so an ID with "/" could still reach another endpoint.
+// voicePath returns the API path of one voice, with the ID path-escaped, or
+// an error, before any request is made, for an ID that would reach another
+// route: an empty ID, "." or "..", or an ID containing "/". The server decodes
+// "%2F" and resolves "." and ".." before it picks a route, so escaping alone
+// does not keep those IDs on this one. Every other ID is sent and the API
+// decides. The error does not quote the ID, only says what is wrong and its
+// length, so a large input is not copied into it.
 func voicePath(voiceID string) (string, error) {
-	if !validVoiceID(voiceID) {
-		return "", fmt.Errorf("fishaudio: invalid voice ID %q: want 1 to 128 characters of A-Z, a-z, 0-9, _ and -", voiceID)
+	var problem string
+	switch {
+	case voiceID == "":
+		problem = "it is empty"
+	case voiceID == "." || voiceID == "..":
+		problem = `it is "." or ".."`
+	case strings.Contains(voiceID, "/"):
+		problem = `it contains "/"`
+	default:
+		return "/model/" + url.PathEscape(voiceID), nil
 	}
-	return "/model/" + voiceID, nil
-}
-
-func validVoiceID(id string) bool {
-	if len(id) == 0 || len(id) > 128 {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
-		default:
-			return false
-		}
-	}
-	return true
+	return "", fmt.Errorf("fishaudio: invalid voice ID (%d bytes): %s", len(voiceID), problem)
 }
 
 // Get returns a voice by ID.
