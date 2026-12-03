@@ -208,9 +208,12 @@ func startStreamWithPausingClose(t *testing.T, client *Client) (*WebSocketAudioS
 	return startWebSocketStream(conn, make(chan string)), netConn
 }
 
-// A CloseWithError that loses to another one still in progress returns only
-// once the winner's error is what Err and Read report, and its audio is
-// dropped. The winner is held while it closes the connection.
+// A CloseWithError that loses to another one still in progress returns at
+// once, and the winner's error is already what Err reports; once the winner
+// has closed the connection, Read reports it too. The winner is held while
+// it closes the connection, so a loser that waited for the socket would not
+// return in time; the test releases the winner before any call that could
+// wait for it.
 func TestWebSocketAudioStream_SecondCloseWithErrorSeesTheFirst(t *testing.T) {
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
 		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("A")})
@@ -235,14 +238,11 @@ func TestWebSocketAudioStream_SecondCloseWithErrorSeesTheFirst(t *testing.T) {
 	}()
 	select {
 	case <-secondDone:
-		// Returning now is fine only if the first abort is already visible.
 		if err := stream.Err(); !errors.Is(err, first) {
 			t.Errorf("second CloseWithError returned with Err() = %v, want the first error", err)
 		}
-		if n, err := stream.Read(make([]byte, 8)); n != 0 || !errors.Is(err, first) {
-			t.Errorf("Read() = %d, %v after the second CloseWithError, want 0 and the first error", n, err)
-		}
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(time.Second):
+		t.Error("second CloseWithError waited for the first one to close the connection")
 	}
 	close(netConn.release)
 	<-firstDone
@@ -255,13 +255,47 @@ func TestWebSocketAudioStream_SecondCloseWithErrorSeesTheFirst(t *testing.T) {
 	}
 }
 
+// A CloseWithError that comes after the server's finish returns at once,
+// also while closing the connection is slow (a TLS peer that has stopped
+// reading holds it up to 5 seconds), and the audio stays readable.
+func TestWebSocketAudioStream_CloseWithErrorAfterFinishDoesNotWaitForTheSocket(t *testing.T) {
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("A")})
+		_ = wsSend(conn, wsResponse{Event: "finish", Reason: "stop"})
+	})
+	stream, netConn := startStreamWithPausingClose(t, client)
+	defer func() { _ = stream.Close() }()
+	<-netConn.closing // the finish was committed; closing the connection is held
+
+	done := make(chan struct{})
+	go func() {
+		_ = stream.CloseWithError(errors.New("late"))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Error("CloseWithError after the finish waited for the connection to close")
+	}
+	close(netConn.release)
+	<-done
+	audio, err := io.ReadAll(stream)
+	if err != nil || string(audio) != "A" {
+		t.Errorf("ReadAll() = %q, %v, want %q and no error", audio, err, "A")
+	}
+}
+
 // A stream ended with CloseWithError(io.EOF) after part of its audio is not a
-// clean end to io.ReadAll: Read returns io.ErrUnexpectedEOF, Err the cause as
-// given.
+// clean end to io.ReadAll: Read returns io.ErrUnexpectedEOF, Err io.EOF. An
+// error that only wraps io.EOF is returned as it is: io.ReadAll and io.Copy
+// already treat it as an error, and it may say why the stream failed.
 func TestWebSocketAudioStream_CloseWithEOFIsNotACleanEnd(t *testing.T) {
-	for name, cause := range map[string]error{
-		"io.EOF":         io.EOF,
-		"wrapped io.EOF": fmt.Errorf("source drained: %w", io.EOF),
+	wrapped := fmt.Errorf("source drained: %w", io.EOF)
+	joined := errors.Join(errors.New("source failed"), io.EOF)
+	for name, tc := range map[string]struct{ cause, read error }{
+		"io.EOF":         {io.EOF, io.ErrUnexpectedEOF},
+		"wrapped io.EOF": {wrapped, wrapped},
+		"joined io.EOF":  {joined, joined},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client, _ := wsEndServer(t, func(conn *websocket.Conn) {
@@ -277,16 +311,42 @@ func TestWebSocketAudioStream_CloseWithEOFIsNotACleanEnd(t *testing.T) {
 			if n, err := stream.Read(make([]byte, 1)); n != 1 || err != nil {
 				t.Fatalf("Read() = %d, %v, want 1 byte", n, err)
 			}
-			_ = stream.CloseWithError(cause)
+			_ = stream.CloseWithError(tc.cause)
 
-			if _, err := io.ReadAll(stream); !errors.Is(err, io.ErrUnexpectedEOF) {
-				t.Errorf("io.ReadAll() error = %v, want io.ErrUnexpectedEOF", err)
+			if _, err := io.ReadAll(stream); err != tc.read { //nolint:errorlint // the exact error
+				t.Errorf("io.ReadAll() error = %v, want %v", err, tc.read)
 			}
-			if _, err := io.Copy(io.Discard, stream); !errors.Is(err, io.ErrUnexpectedEOF) {
-				t.Errorf("io.Copy() error = %v, want io.ErrUnexpectedEOF", err)
+			if _, err := io.Copy(io.Discard, stream); err != tc.read { //nolint:errorlint // the exact error
+				t.Errorf("io.Copy() error = %v, want %v", err, tc.read)
 			}
-			if err := stream.Err(); err != cause {
+			if err := stream.Err(); err != tc.cause { //nolint:errorlint // the cause as given
 				t.Errorf("Err() = %v, want the cause as given", err)
+			}
+		})
+	}
+}
+
+// After an abort that decided the result, and after Close, the chunks that
+// were queued are released: nothing can read them.
+func TestWebSocketAudioStream_EndDropsQueuedAudio(t *testing.T) {
+	for name, end := range map[string]func(*WebSocketAudioStream){
+		"CloseWithError": func(s *WebSocketAudioStream) { _ = s.CloseWithError(errors.New("abort")) },
+		"Close":          func(s *WebSocketAudioStream) { _ = s.Close() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+				for _, chunk := range []string{"A", "B", "C"} {
+					_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte(chunk)})
+				}
+			})
+			stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+			if err != nil {
+				t.Fatalf("StreamWebSocket() error = %v", err)
+			}
+			waitForBufferedAudio(t, stream)
+			end(stream)
+			if n := len(stream.audioChan); n != 0 {
+				t.Errorf("%d chunks still queued after the stream ended", n)
 			}
 		})
 	}

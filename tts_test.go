@@ -373,7 +373,7 @@ func testStream(audioChan chan []byte, errChan chan error) *WebSocketAudioStream
 	result := newWSResult()
 	select {
 	case err := <-errChan:
-		result.commit(err)
+		result.commit(err, false)
 	default:
 	}
 	return &WebSocketAudioStream{audioChan: audioChan, result: result}
