@@ -50,6 +50,10 @@ func TestNewAPIError_Message(t *testing.T) {
 		{"message wins over detail", "", `{"message":"m","detail":"d"}`, "m"},
 		{"blank message, then detail", "", `{"message":"  ","detail":"d"}`, "d"},
 		{"null message, then detail", "", `{"message":null,"detail":"d"}`, "d"},
+		{"code when there is no message or detail", "application/json", `{"code":"account_pending_closure"}`, "account_pending_closure"},
+		{"detail wins over code", "", `{"code":"c","detail":"d"}`, "d"},
+		{"numeric code is not a reason", "", `{"code":403}`, status},
+		{"text/plain that starts like JSON gets the status", "text/plain", "[warn] upstream refused", status},
 		{"structured message does not stop the search", "", `{"message":{"code":7},"detail":"Unknown voice"}`, "Unknown voice"},
 		{"huge number in message does not stop the search", "", `{"message":` + strings.Repeat("9", 316) + `,"detail":"d"}`, "d"},
 		{"BOM after whitespace", "", " \uFEFF " + `{"message":"m","input":"` + private + `"}`, "m"},
@@ -362,5 +366,29 @@ func TestAPIError_MessageOnEveryPath(t *testing.T) {
 				t.Errorf("Error() = %q, want it to contain %q", err.Error(), message)
 			}
 		})
+	}
+}
+
+func TestNewAPIError_OddHeaders(t *testing.T) {
+	for _, header := range []http.Header{
+		nil,
+		{"Content-Type": {"application/json; charset"}},
+		{"Content-Type": {";;;=\x00"}},
+		{"Content-Type": {"text/plain; charset=\"utf-8"}},
+	} {
+		err := newAPIError(http.StatusForbidden, "", `{"message":"m"}`, header)
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Message == "" {
+			t.Errorf("header %v: %v", header, err)
+		}
+	}
+}
+
+func TestOrFallback(t *testing.T) {
+	if got := orFallback("Forbidden", func() string { panic("boom") }); got != "Forbidden" {
+		t.Errorf("after a panic: %q, want the fallback", got)
+	}
+	if got := orFallback("Forbidden", func() string { return "reason" }); got != "reason" {
+		t.Errorf("without a panic: %q", got)
 	}
 }

@@ -196,7 +196,7 @@ const maxDiagnosticBody = 1 << 20
 //     UTF-8 or US-ASCII, or not valid UTF-8, gives the status.
 //  2. A JSON body (declared application/json or +json, or starting like a
 //     JSON value after whitespace and an optional BOM) gives the first
-//     non-blank string among its "message" and "detail" fields; else the
+//     non-blank string among its "message", "detail" and "code" fields; else the
 //     validation entries of a top-level array, or of "message", "detail" or
 //     "errors", the first that has some; else the status. A validation entry
 //     is shown as its msg after its location ("page_size: Must be at least
@@ -206,13 +206,26 @@ const maxDiagnosticBody = 1 << 20
 //
 // The status is the response's reason phrase, else the standard text for
 // statusCode, else "Error". Whatever is chosen is cut to maxMessage bytes and
-// has control characters escaped.
+// has control characters escaped. Building the message never panics: on any
+// internal failure it is the status.
 func apiErrorMessage(statusCode int, status, body string, header http.Header) string {
-	return displayText(selectMessage(statusCode, status, body, header))
+	reason := statusReason(statusCode, status)
+	return displayText(orFallback(reason, func() string {
+		return selectMessage(reason, body, header)
+	}))
 }
 
-func selectMessage(statusCode int, status, body string, header http.Header) string {
-	reason := statusReason(statusCode, status)
+// orFallback is f's result, or fallback if f panics.
+func orFallback(fallback string, f func() string) (s string) {
+	defer func() {
+		if recover() != nil {
+			s = fallback
+		}
+	}()
+	return f()
+}
+
+func selectMessage(reason, body string, header http.Header) string {
 	mediaType, params, _ := mime.ParseMediaType(header.Get("Content-Type"))
 	switch strings.ToLower(params["charset"]) {
 	case "", "utf-8", "utf8", "us-ascii":
@@ -280,12 +293,13 @@ func jsonReason(text string) string {
 	var fields struct {
 		Message json.RawMessage `json:"message"`
 		Detail  json.RawMessage `json:"detail"`
+		Code    json.RawMessage `json:"code"`
 		Errors  json.RawMessage `json:"errors"`
 	}
 	if json.Unmarshal([]byte(text), &fields) != nil {
 		return ""
 	}
-	for _, raw := range []json.RawMessage{fields.Message, fields.Detail} {
+	for _, raw := range []json.RawMessage{fields.Message, fields.Detail, fields.Code} {
 		var value string
 		if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &value) == nil && strings.TrimSpace(value) != "" {
 			return value
