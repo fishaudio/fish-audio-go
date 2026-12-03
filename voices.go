@@ -179,10 +179,26 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	return &result, nil
 }
 
+// voicePath returns the API path of one voice. The ID is escaped as a single
+// path segment, so that characters such as "/", "?" or "#" stay part of the
+// ID. An empty ID, "." or ".." cannot be one segment of that path: the request
+// would reach another endpoint, so it is an error.
+func voicePath(voiceID string) (string, error) {
+	switch voiceID {
+	case "", ".", "..":
+		return "", fmt.Errorf("fishaudio: invalid voice ID %q", voiceID)
+	}
+	return "/model/" + url.PathEscape(voiceID), nil
+}
+
 // Get returns a voice by ID.
 func (s *VoicesService) Get(ctx context.Context, voiceID string) (*Voice, error) {
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return nil, err
+	}
 	var result Voice
-	if err := s.client.doJSONRequest(ctx, http.MethodGet, "/model/"+voiceID, nil, &result, nil); err != nil {
+	if err := s.client.doJSONRequest(ctx, http.MethodGet, path, nil, &result, nil); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -361,7 +377,11 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	}
 
 	// Create request
-	urlStr := s.client.baseURL + "/model/" + voiceID
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return err
+	}
+	urlStr := s.client.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, &buf)
 	if err != nil {
 		return err
@@ -387,7 +407,11 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 
 // Delete deletes a voice.
 func (s *VoicesService) Delete(ctx context.Context, voiceID string) error {
-	resp, err := s.client.doRequest(ctx, http.MethodDelete, "/model/"+voiceID, nil, nil)
+	path, err := voicePath(voiceID)
+	if err != nil {
+		return err
+	}
+	resp, err := s.client.doRequest(ctx, http.MethodDelete, path, nil, nil)
 	if err != nil {
 		return err
 	}
