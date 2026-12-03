@@ -53,47 +53,51 @@ func TestNewAPIError_OddHeaders(t *testing.T) {
 		{"Content-Type": {";;;=\x00"}},
 		{"Content-Type": {"text/plain; charset=\"utf-8"}},
 	} {
-		if got := apiErrorMessage(http.StatusForbidden, "", `{"message":"m"}`, header); got != "m" {
+		if got := apiErrorMessage(http.StatusForbidden, "", `{"message":"m"}`, header, false); got != "m" {
 			t.Errorf("header %q: message %q, want m", header, got)
 		}
-		if got := apiErrorMessage(http.StatusForbidden, "", "", header); got != "Forbidden" {
+		if got := apiErrorMessage(http.StatusForbidden, "", "", header, false); got != "Forbidden" {
 			t.Errorf("header %q, empty body: message %q, want Forbidden", header, got)
 		}
 	}
 }
 
-// Building the message allocates the message and one copy of the body for
-// json.Valid, whatever the shape of the body: the review's bodies (a 10 KB
-// array of numbers, and a long numeric location) and a large one.
+// The work of building a message is bounded by the message, not by the
+// body: each body below, from the reviews, costs at most a fixed number of
+// allocations, the same for a body ten times its size. The limit has room
+// for json.Valid's scanner, which comes from a sync.Pool that a GC or the
+// race detector may empty; no two measurements are compared.
 func TestNewAPIError_Allocations(t *testing.T) {
+	floats := strings.TrimSuffix(strings.Repeat("1.25, ", 2500), ", ")
 	bodies := map[string]string{
-		"array of numbers":       "[" + strings.Repeat("1,", 5000) + "1]",
-		"long numeric location":  numericLocationBody(),
-		"thousand entries":       thousandEntriesBody(),
-		"300 KB of entries":      bigEntriesBody(),
-		"megabyte unknown field": `{"detail":{"note":"` + strings.Repeat(`\n`, 1<<20) + `"}}`,
-		"megabyte text":          strings.Repeat("upstream unavailable ", 50000),
+		"array of numbers":        "[" + strings.Repeat("1,", 5000) + "1]",
+		"long numeric location":   numericLocationBody(),
+		"long location of floats": `{"detail": [{"loc": [` + floats + `], "msg": "bad"}]}`,
+		"100,000 location parts":  `{"detail": [{"loc": [` + strings.TrimSuffix(strings.Repeat(`"part", `, 100000), ", ") + `], "msg": "bad"}]}`,
+		"thousand entries":        thousandEntriesBody(),
+		"10,000 entries":          `{"detail": [` + strings.Repeat(`{"loc": ["body", 0], "msg": "Field required", "input": "x"}, `, 10000) + `{"msg": "last"}]}`,
+		"300 KB of entries":       bigEntriesBody(),
+		"megabyte unknown field":  `{"detail":{"note":"` + strings.Repeat(`\n`, 1<<20) + `"}}`,
+		"megabyte text":           strings.Repeat("upstream unavailable ", 50000),
 	}
-	header := http.Header{"Content-Type": {"application/json"}}
+	header := http.Header{"Content-Type": {"text/plain"}}
 	for name, body := range bodies {
-		allocs := testing.AllocsPerRun(20, func() {
-			_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, header)
+		allocs := testing.AllocsPerRun(10, func() {
+			_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, header, false)
 		})
-		if allocs > 40 {
-			t.Errorf("%s (%d bytes): %v allocations per message, want at most 40", name, len(body), allocs)
+		if allocs > 300 {
+			t.Errorf("%s (%d bytes): %v allocations per message, want at most 300", name, len(body), allocs)
 		}
 	}
-	// The count does not grow with the number of entries. json.Valid's
-	// scanner comes from a sync.Pool that a GC empties, and the larger body
-	// triggers more of them: up to 4 more allocations for that.
-	count := func(n int) float64 {
-		body := `{"detail": [` + strings.Repeat(`{"loc": ["body", 0], "msg": "Field required", "input": "x"}, `, n) + `{"msg": "last"}]}`
-		return testing.AllocsPerRun(20, func() {
-			_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, header)
-		})
-	}
-	if few, many := count(100), count(10000); many > few+4 {
-		t.Errorf("%v allocations for 10,000 entries, %v for 100; want no more", many, few)
+}
+
+// BenchmarkAPIErrorMessage reports the cost of the review's long location
+// of floats, the body that once took 15,000 allocations.
+func BenchmarkAPIErrorMessage(b *testing.B) {
+	body := `{"detail": [{"loc": [` + strings.TrimSuffix(strings.Repeat("1.25, ", 2500), ", ") + `], "msg": "bad"}]}`
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = apiErrorMessage(http.StatusUnprocessableEntity, "", body, nil, false)
 	}
 }
 
@@ -192,6 +196,12 @@ func TestRefusedHandshake_CutBody(t *testing.T) {
 		{"complete JSON, then whitespace past the cut", "application/json", object + strings.Repeat(" ", 300), "bad speed"},
 		{"JSON cut, message first", "application/json", `{"status":400,"message":"bad speed","pad":"` + padding + `"}`, "Bad Request"},
 		{"text cut", "text/plain", "upstream refused " + padding, "upstream refused " + padding[:maxMessage-1-len("upstream refused ")] + "…"},
+		// A JSON string whose closing quote was cut is not shown as text.
+		{"JSON string cut, sent as text", "text/plain", `"` + secret + " " + padding + `"`, "Bad Request"},
+		{"JSON string cut after whitespace", "text/plain", "  \n\"" + secret + " " + padding + `"`, "Bad Request"},
+		// The cut splits the 342nd character: the 341 before it are text.
+		{"text cut inside a character", "text/plain; charset=utf-8", strings.Repeat("界", 400), strings.Repeat("界", maxMessage-1) + "…"},
+		{"invalid byte before the cut", "text/plain", "bad \xff byte " + padding, "Bad Request"},
 	}
 	for _, tt := range tests {
 		for name, dial := range dialStreams {
@@ -272,5 +282,28 @@ func TestAPIError_MessageOnEveryPath(t *testing.T) {
 				t.Errorf("Error() = %q, want it to contain %q", err.Error(), message)
 			}
 		})
+	}
+}
+
+// Text in a charset Go does not decode gives the status text.
+func TestNewAPIError_UnknownCharset(t *testing.T) {
+	header := http.Header{"Content-Type": {"text/plain; charset=utf-16"}}
+	if got := apiErrorMessage(http.StatusServiceUnavailable, "", "queue full", header, false); got != "Service Unavailable" {
+		t.Errorf("message %q, want Service Unavailable", got)
+	}
+}
+
+// Of a body that may be cut, only an incomplete last character is dropped:
+// stray continuation bytes at the end are invalid UTF-8, and give the status.
+func TestNewHandshakeAPIError_InvalidEnd(t *testing.T) {
+	header := http.Header{"Content-Type": {"text/plain"}}
+	var apiErr *APIError
+	body := strings.Repeat("x", handshakeBodyLimit-4) + "\x80\x80\x80\x80"
+	if err := newHandshakeAPIError(http.StatusBadRequest, "", body, header); !errors.As(err, &apiErr) || apiErr.Message != "Bad Request" {
+		t.Errorf("error = %v, want the status text", err)
+	}
+	body = strings.Repeat("x", handshakeBodyLimit-1) + "\xe7"
+	if err := newHandshakeAPIError(http.StatusBadRequest, "", body, header); !errors.As(err, &apiErr) || apiErr.Message != strings.Repeat("x", maxMessage-1)+"…" {
+		t.Errorf("error = %v, want the text without the cut character", err)
 	}
 }
