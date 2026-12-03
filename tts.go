@@ -885,19 +885,23 @@ func (s *WebSocketAudioStream) markClosed() {
 //	stop := context.AfterFunc(ctx, func() { stream.CloseWithError(context.Cause(ctx)) })
 //	defer stop()
 //
-// If the stream had already ended (the server finished it or failed, or
-// Close or CloseWithError ran first), CloseWithError changes nothing: the
-// stream keeps its result, and the audio it had received stays readable.
-// When another CloseWithError is ending the stream at the same moment, the
-// one that loses returns at once, and the winner's error is already what Err
-// and Read report. Call Close when
-// you are done with the stream. CloseWithError(nil) is Close.
+// If the stream had already ended, a CloseWithError with a non-nil err
+// changes nothing: the stream keeps its result, and the audio it had
+// received and not dropped stays readable (after the server's finish or
+// error, all of it; after Close or an earlier CloseWithError, none). When
+// another CloseWithError is ending the stream at the same moment, the one
+// that loses returns at once, and the winner's error is already what Err and
+// Read report. Call Close when you are done with the stream.
+//
+// CloseWithError(nil) is Close: it drops the audio not read yet, also after
+// the server's finish. To end a stream normally, close the text channel.
 //
 // A CloseWithError with a non-nil err that ends the stream does not wait for
-// the server: the connection is closed without the TLS close_notify, which
-// could otherwise hold it for 5 seconds when the server has stopped reading.
-// Close, and so CloseWithError(nil), still sends it. CloseWithError always
-// returns nil, and is safe to call more than once and from any goroutine.
+// the server: the connection is closed without the TLS close_notify alert,
+// which could otherwise hold it for 5 seconds when the server has stopped
+// reading. Close, and so CloseWithError(nil), closes the connection with
+// Go's normal TLS shutdown. CloseWithError always returns nil, and is safe
+// to call more than once and from any goroutine.
 //
 // An err that is io.EOF itself is returned by Read as io.ErrUnexpectedEOF
 // (see Read); Err returns it as given.

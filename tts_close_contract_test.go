@@ -65,18 +65,28 @@ func TestWebSocketAudioStream_CloseWithErrorAfterFinishKeepsAudio(t *testing.T) 
 	}
 }
 
-// readCountingConn counts the bytes read from it and fails every write once
+// readCountingConn keeps the bytes read from it and fails every write once
 // failWrites is set.
 type readCountingConn struct {
 	net.Conn
-	read       atomic.Int64
+	mu         sync.Mutex
+	read       []byte
 	failWrites atomic.Bool
 }
 
 func (c *readCountingConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	c.read.Add(int64(n))
+	c.mu.Lock()
+	c.read = append(c.read, p[:n]...)
+	c.mu.Unlock()
 	return n, err
+}
+
+// hasRead reports whether b has been read from the connection, whole.
+func (c *readCountingConn) hasRead(b []byte) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return bytes.Contains(c.read, b)
 }
 
 func (c *readCountingConn) Write(p []byte) (int, error) {
@@ -93,14 +103,19 @@ func (c *readCountingConn) Write(p []byte) (int, error) {
 // the write error.
 func TestWebSocketAudioStream_DoneDoesNotWaitForAudio(t *testing.T) {
 	const chunks = 101
-	sent := make(chan struct{})
+	// The last frame's payload, as it appears on the wire; its audio is
+	// unique, so seeing these bytes means the whole frame was received.
+	lastAudio := []byte(fmt.Sprintf("chunk %d of %d", chunks, chunks))
+	lastFrame, _ := msgpack.Marshal(wsResponse{Event: "audio", Audio: lastAudio})
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
-		for i := 1; i <= chunks; i++ {
+		for i := 1; i < chunks; i++ {
 			if err := wsSend(conn, wsResponse{Event: "audio", Audio: []byte(fmt.Sprint(i))}); err != nil {
 				return
 			}
 		}
-		close(sent)
+		if err := wsSend(conn, wsResponse{Event: "audio", Audio: lastAudio}); err != nil {
+			return
+		}
 		time.Sleep(2 * wsEndTimeout) // keeps the connection open; never finishes
 	})
 	var netConn *readCountingConn
@@ -124,19 +139,15 @@ func TestWebSocketAudioStream_DoneDoesNotWaitForAudio(t *testing.T) {
 	stream := startWebSocketStream(conn, textChan)
 	defer func() { _ = stream.Close() }()
 
-	// Wait until the queue is full, the server has sent everything and the
-	// client has read all of it: the SDK then holds chunk 101.
-	<-sent
+	// Wait until the client has received all of frame 101 and the queue
+	// holds 100 chunks: the SDK then holds chunk 101 (or has it buffered and
+	// takes it next), and the connection is no longer needed for it.
 	deadline := time.Now().Add(wsEndTimeout)
-	for last := int64(-1); ; time.Sleep(20 * time.Millisecond) {
+	for !netConn.hasRead(lastFrame) || len(stream.audioChan) < cap(stream.audioChan) {
 		if !time.Now().Before(deadline) {
-			t.Fatal("the audio queue did not fill")
+			t.Fatal("frame 101 was not received with a full queue")
 		}
-		n := netConn.read.Load()
-		if len(stream.audioChan) == cap(stream.audioChan) && n == last {
-			break
-		}
-		last = n
+		time.Sleep(time.Millisecond)
 	}
 
 	// Only the text write fails.
@@ -156,7 +167,7 @@ func TestWebSocketAudioStream_DoneDoesNotWaitForAudio(t *testing.T) {
 	for stream.Next() {
 		got = append(got, string(stream.Bytes()))
 	}
-	if len(got) != chunks || got[0] != "1" || got[chunks-1] != fmt.Sprint(chunks) {
+	if len(got) != chunks || got[0] != "1" || got[chunks-1] != string(lastAudio) {
 		t.Errorf("read %d chunks (%v ... %v), want all %d in order", len(got), first(got), lastOf(got), chunks)
 	}
 	if err := stream.Err(); err == nil || !strings.Contains(err.Error(), "text write broken by the test") {
