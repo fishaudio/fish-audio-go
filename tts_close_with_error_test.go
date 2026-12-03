@@ -93,6 +93,9 @@ func TestWebSocketAudioStream_CloseWithErrorKeepsEarlierResult(t *testing.T) {
 		waitForEnd(t, stream)
 		_ = stream.CloseWithError(late)
 		var wsErr *WebSocketError
+		if _, err := collectWithin(t, stream); !errors.As(err, &wsErr) || errors.Is(err, late) {
+			t.Errorf("Collect() error = %v, want the server's error", err)
+		}
 		if err := stream.Err(); !errors.As(err, &wsErr) || errors.Is(err, late) {
 			t.Errorf("Err() = %v, want the server's error", err)
 		}
@@ -151,7 +154,8 @@ func TestWebSocketAudioStream_CloseWithNilError(t *testing.T) {
 	requireNoStreamGoroutines(t, 0)
 }
 
-// Done closes on every way a stream ends.
+// Done closes on every way a stream ends, and not before. The server acts
+// only after the test has seen Done open.
 func TestWebSocketAudioStream_DoneOnEveryEnd(t *testing.T) {
 	cases := map[string]struct {
 		serve func(*websocket.Conn)
@@ -159,7 +163,7 @@ func TestWebSocketAudioStream_DoneOnEveryEnd(t *testing.T) {
 	}{
 		"finish": {
 			serve: func(conn *websocket.Conn) { _ = wsSend(conn, wsResponse{Event: "finish", Reason: "stop"}) },
-			end:   func(s *WebSocketAudioStream) { _, _ = s.Collect() },
+			end:   func(*WebSocketAudioStream) {},
 		},
 		"server error": {
 			serve: func(conn *websocket.Conn) { _ = wsSend(conn, wsResponse{Event: "error"}) },
@@ -180,34 +184,37 @@ func TestWebSocketAudioStream_DoneOnEveryEnd(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			client, _ := wsEndServer(t, tc.serve)
+			gate := make(chan struct{})
+			client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+				<-gate
+				tc.serve(conn)
+			})
 			textChan, stopText := activeTextChan("text")
 			defer stopText()
 			stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, nil)
 			if err != nil {
 				t.Fatalf("StreamWebSocket() error = %v", err)
 			}
+			defer func() { _ = stream.Close() }()
 			select {
 			case <-stream.Done():
-				if name != "server error" && name != "connection dropped" {
-					t.Fatal("Done closed before the stream ended")
-				}
-			default:
+				t.Fatal("Done closed before the stream ended")
+			case <-time.After(10 * time.Millisecond):
 			}
+			close(gate)
 			tc.end(stream)
 			select {
 			case <-stream.Done():
 			case <-time.After(wsEndTimeout):
 				t.Fatal("Done not closed after the stream ended")
 			}
-			_ = stream.Close()
 		})
 	}
 }
 
-// Once Done is closed the SDK takes nothing more from the text channel, and
-// its goroutines have returned. The server ends each stream at a different
-// moment while a producer keeps offering text.
+// Once Done is closed the SDK takes nothing more from the text channel. The
+// server ends each stream at a different moment while a producer keeps
+// offering text.
 func TestWebSocketAudioStream_DoneMeansChannelReleased(t *testing.T) {
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
 		_ = wsSend(conn, wsResponse{Event: "error"})

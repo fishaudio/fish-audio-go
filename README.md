@@ -322,11 +322,11 @@ if err := wsStream.Err(); err != nil {
 }
 ```
 
-Closing the text channel tells the API that all text was sent, and the stream finishes normally. If the source of your text fails, call `wsStream.CloseWithError(err)` instead: the stream ends at once and `Err()`, `Collect` and `Read` report `err`, so part of the audio is never mistaken for all of it. `CloseWithError` and `Close` are safe from any goroutine; if the stream had already ended, it keeps how it ended.
+Closing the text channel tells the API that all text was sent, and the stream finishes normally. If the source of your text fails, call `wsStream.CloseWithError(err)` instead: the stream ends at once, audio not read yet is dropped, and `Err()`, `Collect` and `Read` report `err`, so part of the audio is never mistaken for all of it. If the stream had already ended, `CloseWithError` changes nothing: it keeps how it ended, and audio already received stays readable. `CloseWithError` and `Close` are safe from any goroutine.
 
-`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `CloseWithError(context.Cause(ctx))` when `ctx` ends, so a canceled stream reports `ctx`'s error. A plain `Close()` ends the stream without an error: after it, `Next` returns false and `Err()` is nil, as after a complete stream.
+`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `CloseWithError(context.Cause(ctx))` when `ctx` ends, so a canceled stream reports `ctx`'s error. A plain `Close()` ends the stream without an error: after it, `Next` returns false, and `Err()` is nil when `Close()` is what ended the stream, as after a complete stream. A stream that had already failed keeps its error.
 
-`wsStream.Done()` is closed once the stream has ended, for any reason, and the SDK has stopped reading the text channel. The producer selects on it at each send, so it never blocks on a stream that has ended. To reuse the text channel for another stream, wait for `Done()` (or for `Close()` to return) first.
+`wsStream.Done()` is closed once the stream has ended, for any reason, and the SDK has stopped reading the text channel. It does not wait for you to read the audio. The producer selects on it at each send, so it never blocks on a stream that has ended. To reuse the text channel for another stream, wait for `Done()` (or for `Close()` to return) first.
 
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
