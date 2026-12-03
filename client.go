@@ -19,7 +19,11 @@ const (
 	// DefaultBaseURL is the default Fish Audio API base URL.
 	DefaultBaseURL = "https://api.fish.audio"
 
-	// DefaultTimeout is the default request timeout.
+	// DefaultTimeout is the time limit of each HTTP request when WithTimeout
+	// is not given. It covers the whole request, the response body
+	// included, so audio from TTS.Stream or TTS.Convert that takes longer
+	// to arrive is cut with a timeout error. For longer audio, use
+	// WithTimeout(0) and a deadline on the call's context.
 	DefaultTimeout = 240 * time.Second
 
 	// Version is the SDK version.

@@ -36,7 +36,9 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 
 // WithTimeout sets the time limit for each HTTP request, including reading the
 // response body, and wins over the Timeout of a client from WithHTTPClient in
-// either order. WithTimeout(0) means no limit.
+// either order. WithTimeout(0) means no limit. Because the limit covers the
+// body, an audio stream from TTS.Stream or TTS.Convert that lasts longer is
+// cut; for long audio, use WithTimeout(0) and a deadline on the context.
 func WithTimeout(timeout time.Duration) ClientOption {
 	return func(c *Client) {
 		c.timeout = timeout

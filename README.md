@@ -378,6 +378,28 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
 
+## Timeouts and long audio
+
+Each HTTP request is limited to `DefaultTimeout` (240 s), or to the value of `WithTimeout`. The limit covers the whole request, including reading the response body. So when audio from `TTS.Stream` or `TTS.Convert` takes longer than the limit to arrive, the call fails with a timeout error and the audio is cut.
+
+For audio that can take longer, turn the client's limit off with `WithTimeout(0)` and put a deadline on each call's context instead:
+
+```go
+client := fishaudio.NewClient(fishaudio.WithTimeout(0))
+
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+defer cancel()
+
+stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: longText})
+if err != nil {
+	return err
+}
+defer stream.Close()
+audio, err := stream.Collect()
+```
+
+Without a deadline on the context, nothing stops a request that stalls. `WithTimeout(0)` also applies to a client passed with `WithHTTPClient`. WebSocket streams (`TTS.StreamWebSocket`) do not use this limit: they end with their context or `Close`.
+
 ## Error Handling
 
 ```go
