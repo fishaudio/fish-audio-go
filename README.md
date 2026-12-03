@@ -372,7 +372,9 @@ if err != nil {
 }
 ```
 
-`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`: the `message` field of the JSON body, else its `detail` field, else the body text, else the HTTP status. `Body` holds the response body as sent.
+`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`: the `message` field of the JSON body, else its `detail` field. For a list of validation errors it is each entry's location and `msg`, such as `page_size: Must be at least 1`; other fields of an entry, which may hold your input, are not shown. Other JSON gives the HTTP status, and a body that is not JSON gives its first few hundred bytes. `Body` holds the response body as received.
+
+When a WebSocket handshake is refused, only the first 1,024 bytes of the response body are received. A body cut there is not shown: `Message` is a `message` field read whole from its start, else the HTTP status, and `Body` holds the bytes received.
 
 Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
 
