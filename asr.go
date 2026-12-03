@@ -27,7 +27,7 @@ type ASRSpeakerTurn struct {
 	// marker in the transcript. Labels hold within one response only.
 	Speaker string `json:"speaker"`
 	// Text is the turn's speech without speaker markers. It keeps sound
-	// tags such as "[laughter]" unless TagAudioEvents is Bool(false).
+	// tags such as "[laughter]" unless ASRProOptions.TagAudioEvents is Bool(false).
 	Text string `json:"text"`
 	// Start is the turn start time in seconds.
 	Start float64 `json:"start"`
@@ -44,15 +44,31 @@ type ASRResponse struct {
 	// Segments contains timestamped text segments.
 	Segments []ASRSegment `json:"segments"`
 	// SpeakerTurns lists who spoke when, in order. The Pro models return it
-	// when timestamps are included and Diarize is not Bool(false); otherwise
-	// it is nil.
-	SpeakerTurns []ASRSpeakerTurn `json:"speaker_turns,omitempty"`
+	// when timestamps are included and ASRProOptions.Diarize is not
+	// Bool(false), as an empty list if no speech was found; otherwise it is
+	// nil. Encoded back to JSON, nil is left out and an empty list is [].
+	SpeakerTurns []ASRSpeakerTurn `json:"speaker_turns"`
 	// RequestID identifies this request; quote it when reporting a problem
 	// with a transcription. Empty if the API did not return one.
 	RequestID string `json:"request_id,omitempty"`
 	// Header holds the headers of the HTTP response, for example
 	// x-fish-trace-id.
 	Header http.Header `json:"-"`
+}
+
+// MarshalJSON encodes the response as the API sent it: speaker_turns is left
+// out when SpeakerTurns is nil and is [] when it is empty, so "no speech
+// found" stays distinct from "no turns requested".
+func (r ASRResponse) MarshalJSON() ([]byte, error) {
+	type plain ASRResponse // the same fields, without this method
+	var turns *[]ASRSpeakerTurn
+	if r.SpeakerTurns != nil {
+		turns = &r.SpeakerTurns
+	}
+	return json.Marshal(struct {
+		plain
+		SpeakerTurns *[]ASRSpeakerTurn `json:"speaker_turns,omitempty"`
+	}{plain(r), turns})
 }
 
 // ASRModel specifies a speech-to-text model.
@@ -90,12 +106,6 @@ const (
 )
 
 // TranscribeParams contains parameters for ASR transcription.
-//
-// The fields after IncludeTimestamps are for the Pro models
-// (transcribe-1-pro and transcribe-2-pro); TextFormat, Verbatim and Keyterms
-// are for transcribe-2-pro only. Other models ignore the fields they do not
-// use. A field left at its zero value is not sent, and the API's default
-// applies.
 type TranscribeParams struct {
 	// Model is the ASR model, e.g. ASRModelTranscribe2Pro (recommended). It is
 	// sent as the "model" header. If empty, no header is sent and the request
@@ -110,7 +120,15 @@ type TranscribeParams struct {
 	Language string
 	// IncludeTimestamps indicates whether to include timestamp information. Default: true.
 	IncludeTimestamps *bool
+	// Pro holds the options of the Pro models. nil sends none of them.
+	Pro *ASRProOptions
+}
 
+// ASRProOptions are the request options of the Pro models (transcribe-1-pro
+// and transcribe-2-pro); TextFormat, Verbatim and Keyterms are for
+// transcribe-2-pro only. Other models ignore the options they do not use. An
+// option left at its zero value is not sent, and the API's default applies.
+type ASRProOptions struct {
 	// Diarize controls speaker identification: the "<|speaker:N|>" markers
 	// in Text and SpeakerTurns. Default (nil): on. Bool(false) removes both;
 	// the rest of the transcript does not change.
@@ -128,6 +146,7 @@ type TranscribeParams struct {
 	MaxSpeakers int
 	// TextFormat chooses how numbers, dates, times and amounts are written
 	// (transcribe-2-pro only). Empty: the API's default, ASRTextFormatWritten.
+	// With Keyterms set, ASRTextFormatSpoken is not always followed.
 	TextFormat ASRTextFormat
 	// Verbatim keeps filler words, stutters and false starts
 	// (transcribe-2-pro only). Default (nil): kept. Bool(false) leaves them
@@ -135,7 +154,8 @@ type TranscribeParams struct {
 	Verbatim *bool
 	// Keyterms are words or short phrases likely to be spoken, such as names
 	// and products, to spell as listed (transcribe-2-pro only): up to 128,
-	// each without an ASCII comma. Each term is sent as its own form field.
+	// each without an ASCII comma. Each term is sent as its own form field,
+	// in order.
 	Keyterms []string
 }
 
@@ -159,9 +179,11 @@ type ASRService struct {
 // tags:
 //
 //	result, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
-//	    Model:          fishaudio.ASRModelTranscribe2Pro,
-//	    Diarize:        fishaudio.Bool(false),
-//	    TagAudioEvents: fishaudio.Bool(false),
+//	    Model: fishaudio.ASRModelTranscribe2Pro,
+//	    Pro: &fishaudio.ASRProOptions{
+//	        Diarize:        fishaudio.Bool(false),
+//	        TagAudioEvents: fishaudio.Bool(false),
+//	    },
 //	})
 func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *TranscribeParams) (*ASRResponse, error) {
 	if params == nil {
@@ -197,7 +219,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 		return nil, fmt.Errorf("failed to write ignore_timestamps: %w", err)
 	}
 
-	if err := writeProFields(writer, params); err != nil {
+	if err := writeProFields(writer, params.Pro); err != nil {
 		return nil, err
 	}
 
@@ -244,7 +266,10 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 // writeProFields adds the Pro model fields that are set. In multipart forms
 // the API reads booleans as "true" or "false", and a list as one field per
 // item.
-func writeProFields(writer *multipart.Writer, params *TranscribeParams) error {
+func writeProFields(writer *multipart.Writer, params *ASRProOptions) error {
+	if params == nil {
+		return nil
+	}
 	var fields [][2]string
 	if params.Diarize != nil {
 		fields = append(fields, [2]string{"diarize", strconv.FormatBool(*params.Diarize)})

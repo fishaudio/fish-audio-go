@@ -193,26 +193,28 @@ Set `Model`. Without it, the SDK sends no model header and the request runs on t
 
 ```go
 result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
-	Model:          fishaudio.ASRModelTranscribe2Pro,
-	Diarize:        fishaudio.Bool(false), // no speaker markers, no SpeakerTurns
-	TagAudioEvents: fishaudio.Bool(false), // no [laughter] or other cues
+	Model: fishaudio.ASRModelTranscribe2Pro,
+	Pro: &fishaudio.ASRProOptions{
+		Diarize:        fishaudio.Bool(false), // no speaker markers, no SpeakerTurns
+		TagAudioEvents: fishaudio.Bool(false), // no [laughter] or other cues
+	},
 })
 ```
 
-**Pro model options.** Leave an option at its zero value to get the API's default; nothing is sent for it.
+**Pro model options.** They go in `TranscribeParams.Pro`, an `*ASRProOptions`. Leave `Pro` nil, or an option at its zero value, to get the API's default; nothing is sent for it.
 
-| Field | API field | Models | Effect |
+| `ASRProOptions` field | API field | Models | Effect |
 |---|---|---|---|
 | `Diarize` | `diarize` | Pro | `Bool(false)` removes speaker markers and `SpeakerTurns`. Default: on. |
 | `TagAudioEvents` | `tag_audio_events` | Pro | `Bool(false)` removes sound and emotion cues. Default: on. |
 | `NumSpeakers`, `MinSpeakers`, `MaxSpeakers` | `num_speakers`, `min_speakers`, `max_speakers` | Pro | Best-effort speaker-count hints. Not with `Diarize: Bool(false)`. |
-| `TextFormat` | `text_format` | `transcribe-2-pro` | `ASRTextFormatSpoken` writes numbers as words ("twenty-five dollars"); default `ASRTextFormatWritten` ("$25"). |
+| `TextFormat` | `text_format` | `transcribe-2-pro` | `ASRTextFormatSpoken` writes numbers as words ("twenty-five dollars"); default `ASRTextFormatWritten` ("$25"). With `Keyterms` set, spoken numbers are not always applied and can come back as "$25". |
 | `Verbatim` | `verbatim` | `transcribe-2-pro` | `Bool(false)` leaves out filler words, stutters and false starts. Default: kept. |
-| `Keyterms` | `keyterms` | `transcribe-2-pro` | Up to 128 names or phrases to spell as listed; no ASCII comma in a term. |
+| `Keyterms` | `keyterms` | `transcribe-2-pro` | Up to 128 names or phrases to spell as listed, in order. Each term has length and character limits, such as no ASCII comma: see the [key-term rules](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text#key-terms). |
 
 Other models ignore the fields they do not use. The API checks the values: an invalid one returns `*fishaudio.APIError` with status 400, and its `Body` names the field.
 
-**Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when:
+**Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when. It is empty when no speech was found, and nil when the API sent no turns:
 
 ```go
 for _, turn := range result.SpeakerTurns {

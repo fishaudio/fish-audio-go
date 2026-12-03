@@ -59,63 +59,85 @@ func transcribeParts(t *testing.T, params *TranscribeParams, response string) ([
 	return parts, result
 }
 
+// fieldValues groups the values of the request's form fields by name, in the
+// order each name was sent. Only the order of a repeated field matters to
+// the API.
+func fieldValues(parts []formPart) map[string][]string {
+	values := map[string][]string{}
+	for _, p := range parts {
+		if p.file == "" {
+			values[p.name] = append(values[p.name], p.value)
+		}
+	}
+	return values
+}
+
 // Each Pro option reaches the wire in the multipart encoding the API
 // accepts: booleans as "true"/"false", integers in decimal, one keyterms
-// field per term.
+// field per term in the caller's order. The speaker count and the speaker
+// bounds go in two requests, since the API refuses them together.
 func TestASRService_Transcribe_ProOptions(t *testing.T) {
-	parts, _ := transcribeParts(t, &TranscribeParams{
-		Model:          ASRModelTranscribe2Pro,
-		Diarize:        Bool(true),
-		TagAudioEvents: Bool(false),
-		NumSpeakers:    2,
-		MinSpeakers:    1,
-		MaxSpeakers:    3,
-		TextFormat:     ASRTextFormatSpoken,
-		Verbatim:       Bool(false),
-		Keyterms:       []string{"Kubernetes", "Fish Audio"},
-	}, `{"text":"ok"}`)
-
-	want := []formPart{
-		{name: "audio", file: "audio.mp3"},
-		{name: "ignore_timestamps", value: "false"},
-		{name: "diarize", value: "true"},
-		{name: "tag_audio_events", value: "false"},
-		{name: "num_speakers", value: "2"},
-		{name: "min_speakers", value: "1"},
-		{name: "max_speakers", value: "3"},
-		{name: "text_format", value: "spoken"},
-		{name: "verbatim", value: "false"},
-		{name: "keyterms", value: "Kubernetes"},
-		{name: "keyterms", value: "Fish Audio"},
+	tests := []struct {
+		name string
+		pro  *ASRProOptions
+		want map[string][]string
+	}{
+		{"count, formatting and key terms", &ASRProOptions{
+			Diarize:        Bool(true),
+			TagAudioEvents: Bool(false),
+			NumSpeakers:    2,
+			TextFormat:     ASRTextFormatSpoken,
+			Verbatim:       Bool(false),
+			Keyterms:       []string{"Kubernetes", "Fish Audio", "鱼声"},
+		}, map[string][]string{
+			"ignore_timestamps": {"false"},
+			"diarize":           {"true"},
+			"tag_audio_events":  {"false"},
+			"num_speakers":      {"2"},
+			"text_format":       {"spoken"},
+			"verbatim":          {"false"},
+			"keyterms":          {"Kubernetes", "Fish Audio", "鱼声"},
+		}},
+		{"speaker bounds", &ASRProOptions{MinSpeakers: 1, MaxSpeakers: 3}, map[string][]string{
+			"ignore_timestamps": {"false"},
+			"min_speakers":      {"1"},
+			"max_speakers":      {"3"},
+		}},
 	}
-	if !reflect.DeepEqual(parts, want) {
-		t.Errorf("parts =\n%v\nwant\n%v", parts, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parts, _ := transcribeParts(t, &TranscribeParams{Model: ASRModelTranscribe2Pro, Pro: tt.pro}, `{"text":"ok"}`)
+			if got := fieldValues(parts); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("fields =\n%v\nwant\n%v", got, tt.want)
+			}
+		})
 	}
 }
 
 // Each boolean option sends "false" for Bool(false) and "true" for
 // Bool(true), so "not set" (nil, the server default) differs from false.
 func TestASRService_Transcribe_ProBooleans(t *testing.T) {
-	fields := map[string]func(*TranscribeParams, *bool){
-		"diarize":          func(p *TranscribeParams, v *bool) { p.Diarize = v },
-		"tag_audio_events": func(p *TranscribeParams, v *bool) { p.TagAudioEvents = v },
-		"verbatim":         func(p *TranscribeParams, v *bool) { p.Verbatim = v },
+	fields := map[string]func(*ASRProOptions, *bool){
+		"diarize":          func(p *ASRProOptions, v *bool) { p.Diarize = v },
+		"tag_audio_events": func(p *ASRProOptions, v *bool) { p.TagAudioEvents = v },
+		"verbatim":         func(p *ASRProOptions, v *bool) { p.Verbatim = v },
 	}
 	for name, set := range fields {
 		for _, v := range []bool{false, true} {
-			params := &TranscribeParams{}
-			set(params, Bool(v))
-			parts, _ := transcribeParts(t, params, `{"text":"ok"}`)
-			want := formPart{name: name, value: map[bool]string{true: "true", false: "false"}[v]}
-			if last := parts[len(parts)-1]; last != want {
-				t.Errorf("%s = %v: last part = %+v, want %+v", name, v, last, want)
+			pro := &ASRProOptions{}
+			set(pro, Bool(v))
+			parts, _ := transcribeParts(t, &TranscribeParams{Pro: pro}, `{"text":"ok"}`)
+			want := []string{map[bool]string{true: "true", false: "false"}[v]}
+			if got := fieldValues(parts)[name]; !reflect.DeepEqual(got, want) {
+				t.Errorf("%s = %v: sent %q, want %q", name, v, got, want)
 			}
 		}
 	}
 }
 
-// A request that sets none of the Pro options is the request main sends:
-// the same parts, in the same order, with the same values.
+// A request without Pro options, or with an empty ASRProOptions, is the
+// request main sends: the same parts, in the same order, with the same
+// values.
 func TestASRService_Transcribe_WithoutProOptionsUnchanged(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -135,6 +157,12 @@ func TestASRService_Transcribe_WithoutProOptionsUnchanged(t *testing.T) {
 			{name: "language", value: "en"},
 			{name: "ignore_timestamps", value: "true"},
 		}},
+		{"empty Pro options and key terms", &TranscribeParams{
+			Pro: &ASRProOptions{Keyterms: []string{}},
+		}, []formPart{
+			{name: "audio", file: "audio.mp3"},
+			{name: "ignore_timestamps", value: "false"},
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -146,17 +174,9 @@ func TestASRService_Transcribe_WithoutProOptionsUnchanged(t *testing.T) {
 	}
 }
 
-// An empty Keyterms slice sends no keyterms field.
-func TestASRService_Transcribe_EmptyKeyterms(t *testing.T) {
-	parts, _ := transcribeParts(t, &TranscribeParams{Keyterms: []string{}}, `{"text":"ok"}`)
-	for _, p := range parts {
-		if p.name == "keyterms" {
-			t.Errorf("parts = %v, want no keyterms field", parts)
-		}
-	}
-}
-
-// speaker_turns is parsed as the API returns it, and is nil when absent.
+// speaker_turns is parsed as the API returns it. An empty list (speakers
+// looked for, no speech found) stays distinct from an absent field, also
+// when the result is encoded back to JSON.
 func TestASRService_Transcribe_SpeakerTurns(t *testing.T) {
 	// Shaped as a live transcribe-2-pro response with timestamps.
 	const withTurns = `{"text":"<|speaker:0|> Hi. <|speaker:1|> [laughing] Hello.","duration":3.2,
@@ -174,16 +194,34 @@ func TestASRService_Transcribe_SpeakerTurns(t *testing.T) {
 		t.Errorf("SpeakerTurns = %+v, want %+v", result.SpeakerTurns, want)
 	}
 
-	_, result = transcribeParts(t, &TranscribeParams{Diarize: Bool(false)}, `{"text":"Hi. Hello.","segments":[]}`)
-	if result.SpeakerTurns != nil {
-		t.Errorf("SpeakerTurns = %+v, want nil when the API sends none", result.SpeakerTurns)
+	tests := []struct {
+		name, response string
+		wantNil        bool
+		wantJSON       string
+	}{
+		{"empty list", `{"text":"","segments":[],"speaker_turns":[]}`, false, `[]`},
+		{"absent", `{"text":"Hi.","segments":[]}`, true, ``},
 	}
-
-	// An ASRResponse encodes without an empty speaker_turns key.
-	b, _ := json.Marshal(ASRResponse{Text: "x"})
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	if _, ok := m["speaker_turns"]; ok {
-		t.Errorf("json.Marshal(ASRResponse{}) = %s, want no speaker_turns", b)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, result := transcribeParts(t, nil, tt.response)
+			if (result.SpeakerTurns == nil) != tt.wantNil {
+				t.Fatalf("SpeakerTurns = %#v, want nil: %v", result.SpeakerTurns, tt.wantNil)
+			}
+			b, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var encoded map[string]json.RawMessage
+			_ = json.Unmarshal(b, &encoded)
+			if got := string(encoded["speaker_turns"]); got != tt.wantJSON {
+				t.Errorf("encoded speaker_turns = %s, want %s", got, tt.wantJSON)
+			}
+			var back ASRResponse
+			_ = json.Unmarshal(b, &back)
+			if (back.SpeakerTurns == nil) != tt.wantNil {
+				t.Errorf("decoded again: SpeakerTurns = %#v, want nil: %v", back.SpeakerTurns, tt.wantNil)
+			}
+		})
 	}
 }
