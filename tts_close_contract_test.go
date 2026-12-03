@@ -1,6 +1,7 @@
 package fishaudio
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,59 +65,117 @@ func TestWebSocketAudioStream_CloseWithErrorAfterFinishKeepsAudio(t *testing.T) 
 	}
 }
 
-// Done does not wait for the caller to read audio. Here the stream's buffer
-// is full and one more chunk waits to be handed over when a text write
-// fails: the stream has ended and the SDK no longer reads the text channel,
-// so Done is closed although nobody reads the audio.
+// readCountingConn counts the bytes read from it and fails every write once
+// failWrites is set.
+type readCountingConn struct {
+	net.Conn
+	read       atomic.Int64
+	failWrites atomic.Bool
+}
+
+func (c *readCountingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.read.Add(int64(n))
+	return n, err
+}
+
+func (c *readCountingConn) Write(p []byte) (int, error) {
+	if c.failWrites.Load() {
+		return 0, errors.New("text write broken by the test")
+	}
+	return c.Conn.Write(p)
+}
+
+// Done does not wait for the caller to read audio. The server sends 101
+// chunks: 100 fill the stream's queue and the SDK holds the 101st. Then only
+// the text write fails (the connection still reads). Done must close while
+// all of that audio is unread, and all 101 chunks must stay readable before
+// the write error.
 func TestWebSocketAudioStream_DoneDoesNotWaitForAudio(t *testing.T) {
-	reset := make(chan struct{})
+	const chunks = 101
+	sent := make(chan struct{})
 	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
-		for i := 0; i <= cap(make(chan []byte, 100)); i++ { // 101 chunks
-			if err := wsSend(conn, wsResponse{Event: "audio", Audio: []byte("x")}); err != nil {
+		for i := 1; i <= chunks; i++ {
+			if err := wsSend(conn, wsResponse{Event: "audio", Audio: []byte(fmt.Sprint(i))}); err != nil {
 				return
 			}
 		}
-		<-reset
-		// The client's next write fails.
-		if tcp, ok := conn.NetConn().(*net.TCPConn); ok {
-			_ = tcp.SetLinger(0)
-		}
-		_ = conn.NetConn().Close()
+		close(sent)
+		time.Sleep(2 * wsEndTimeout) // keeps the connection open; never finishes
 	})
-	textChan := make(chan string)
-	stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, nil)
+	var netConn *readCountingConn
+	dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		netConn = &readCountingConn{Conn: c}
+		return netConn, nil
+	}}
+	conn, _, err := dialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
 	if err != nil {
-		t.Fatalf("StreamWebSocket() error = %v", err)
+		t.Fatalf("dial error = %v", err)
 	}
+	start, _ := msgpack.Marshal(startEvent{Event: "start", Request: &ttsRequest{}})
+	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
+		t.Fatalf("start event error = %v", err)
+	}
+	textChan := make(chan string)
+	stream := startWebSocketStream(conn, textChan)
 	defer func() { _ = stream.Close() }()
 
-	// Wait until the buffer is full; the 101st chunk is then read and waits.
+	// Wait until the queue is full, the server has sent everything and the
+	// client has read all of it: the SDK then holds chunk 101.
+	<-sent
 	deadline := time.Now().Add(wsEndTimeout)
-	for len(stream.audioChan) < cap(stream.audioChan) {
+	for last := int64(-1); ; time.Sleep(20 * time.Millisecond) {
 		if !time.Now().Before(deadline) {
-			t.Fatal("the audio buffer did not fill")
+			t.Fatal("the audio queue did not fill")
 		}
-		time.Sleep(time.Millisecond)
+		n := netConn.read.Load()
+		if len(stream.audioChan) == cap(stream.audioChan) && n == last {
+			break
+		}
+		last = n
 	}
-	time.Sleep(20 * time.Millisecond)
-	close(reset)
 
-	// A producer as in the README, without reading any audio.
+	// Only the text write fails.
+	netConn.failWrites.Store(true)
 	timeout := time.After(wsEndTimeout)
-	for {
+	for done := false; !done; {
 		select {
 		case textChan <- "text":
-			continue
 		case <-stream.Done():
+			done = true
 		case <-timeout:
 			t.Fatal("Done not closed after a text write failed, while audio waits to be read")
 		}
-		break
 	}
-	waitForEnd(t, stream)
-	if stream.result.get() == nil {
-		t.Error("the stream's result is nil, want the write error")
+
+	var got []string
+	for stream.Next() {
+		got = append(got, string(stream.Bytes()))
 	}
+	if len(got) != chunks || got[0] != "1" || got[chunks-1] != fmt.Sprint(chunks) {
+		t.Errorf("read %d chunks (%v ... %v), want all %d in order", len(got), first(got), lastOf(got), chunks)
+	}
+	if err := stream.Err(); err == nil || !strings.Contains(err.Error(), "text write broken by the test") {
+		t.Errorf("Err() = %v, want the text write error", err)
+	}
+}
+
+func first(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[0]
+}
+
+func lastOf(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[len(s)-1]
 }
 
 // CloseWithError over TLS, with a server that has stopped reading and an
@@ -349,5 +409,104 @@ func TestWebSocketAudioStream_EndDropsQueuedAudio(t *testing.T) {
 				t.Errorf("%d chunks still queued after the stream ended", n)
 			}
 		})
+	}
+}
+
+// Read and Collect agree about what is left: after Read has taken one byte
+// of "ABC", the rest of that chunk comes first, also from Collect, and a
+// CloseWithError after the server's finish keeps all of it.
+func TestWebSocketAudioStream_ReadThenCollectKeepsTheRestOfTheChunk(t *testing.T) {
+	for name, rest := range map[string]func(*WebSocketAudioStream) ([]byte, error){
+		"io.ReadAll": func(s *WebSocketAudioStream) ([]byte, error) { return io.ReadAll(s) },
+		"Collect":    func(s *WebSocketAudioStream) ([]byte, error) { return s.Collect() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+				_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("ABC")})
+				_ = wsSend(conn, wsResponse{Event: "audio", Audio: []byte("DEF")})
+				_ = wsSend(conn, wsResponse{Event: "finish", Reason: "stop"})
+			})
+			stream, err := client.TTS.StreamWebSocket(context.Background(), closedTextChan(), nil, nil)
+			if err != nil {
+				t.Fatalf("StreamWebSocket() error = %v", err)
+			}
+			defer func() { _ = stream.Close() }()
+			if n, err := stream.Read(make([]byte, 1)); n != 1 || err != nil {
+				t.Fatalf("Read() = %d, %v, want 1 byte", n, err)
+			}
+			select {
+			case <-stream.Done():
+			case <-time.After(wsEndTimeout):
+				t.Fatal("Done not closed after the finish")
+			}
+			waitForEnd(t, stream)
+			_ = stream.CloseWithError(errors.New("too late"))
+
+			got, err := rest(stream)
+			if err != nil || string(got) != "BCDEF" {
+				t.Errorf("%s = %q, %v, want %q and no error", name, got, err, "BCDEF")
+			}
+		})
+	}
+}
+
+// A CloseWithError that decides the result drops the rest of a chunk that
+// Read has started: Read, Next and Bytes do not return it, and the stream
+// does not keep it.
+func TestWebSocketAudioStream_AbortDropsTheRestOfTheChunk(t *testing.T) {
+	big := bytes.Repeat([]byte("x"), 1<<20)
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {
+		_ = wsSend(conn, wsResponse{Event: "audio", Audio: big})
+	})
+	stream, err := client.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	if n, err := stream.Read(make([]byte, 1)); n != 1 || err != nil {
+		t.Fatalf("Read() = %d, %v, want 1 byte", n, err)
+	}
+	cause := errors.New("abort")
+	_ = stream.CloseWithError(cause)
+
+	if b := stream.Bytes(); len(b) != 0 {
+		t.Errorf("Bytes() = %d bytes after the abort, want none", len(b))
+	}
+	if stream.Next() {
+		t.Errorf("Next() = true after the abort, with %d bytes", len(stream.Bytes()))
+	}
+	if n, err := stream.Read(make([]byte, 8)); n != 0 || !errors.Is(err, cause) {
+		t.Errorf("Read() = %d, %v, want 0 and the abort", n, err)
+	}
+	stream.mu.Lock()
+	kept := len(stream.tail) + len(stream.buf)
+	stream.mu.Unlock()
+	if kept != 0 {
+		t.Errorf("the stream still holds %d bytes of dropped audio", kept)
+	}
+}
+
+// A zero-value stream has ended: Read returns io.EOF at once, before and
+// after CloseWithError, and Next returns false.
+func TestWebSocketAudioStream_ZeroValueReadEnds(t *testing.T) {
+	var stream WebSocketAudioStream
+	<-stream.Done()
+	for _, step := range []string{"before CloseWithError", "after CloseWithError"} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if n, err := stream.Read(make([]byte, 1)); n != 0 || err != io.EOF { //nolint:errorlint // io.EOF itself
+				t.Errorf("Read() %s = %d, %v, want 0, io.EOF", step, n, err)
+			}
+			if stream.Next() {
+				t.Errorf("Next() %s = true", step)
+			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatalf("Read on a zero-value stream blocked %s", step)
+		}
+		_ = stream.CloseWithError(errors.New("abort"))
 	}
 }

@@ -505,8 +505,15 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
-// does not end a stream that has started; call Close to stop one. To stop
-// the stream when ctx ends, call Close from context.AfterFunc(ctx, ...).
+// does not end a stream that has started; call Close or CloseWithError to stop
+// one. To stop the stream when ctx ends and have it report why, call
+// CloseWithError from context.AfterFunc:
+//
+//	stop := context.AfterFunc(ctx, func() { stream.CloseWithError(context.Cause(ctx)) })
+//	defer stop()
+//
+// A plain Close there would end the stream with Err() == nil, so audio cut
+// short would look complete.
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
@@ -655,7 +662,10 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 // end. Check for any non-nil error from Err, Collect or Read.
 //
 // Use Next, Bytes, Read and Collect from one goroutine. Err and Close may be
-// called from any goroutine.
+// called from any goroutine. They may be mixed: Read and Next take audio from
+// the same queue, and the rest of a chunk that Read has started comes first,
+// from Read, or from Next as one chunk, or at the start of what Collect
+// returns. Bytes returns the chunk Next last returned, not what Read holds.
 //
 // Call Close when you stop reading before the stream has ended; it releases
 // the connection. When Next has returned false, or Read has returned an error
@@ -673,8 +683,10 @@ type WebSocketAudioStream struct {
 	// sess is the stream's session; nil on a stream without one.
 	sess *wsSession
 
-	mu  sync.Mutex // guards buf
-	buf []byte
+	mu  sync.Mutex // guards buf and tail
+	buf []byte     // the chunk Next last returned (Bytes)
+	// tail is the part of a chunk that Read has started and not returned yet.
+	tail []byte
 
 	// ended is set when the caller has seen the end of the audio or has
 	// called Close, and only once the result is committed. Until then Err
@@ -687,6 +699,10 @@ type WebSocketAudioStream struct {
 // recv waits for the next chunk of audio. ok is false when there is none
 // left.
 func (s *WebSocketAudioStream) recv() (chunk []byte, ok bool) {
+	if s.audioChan == nil { // a zero-value stream has no audio
+		s.ended.Store(true)
+		return nil, false
+	}
 	if s.stopped() {
 		s.waitReleased()
 		return nil, false
@@ -721,6 +737,12 @@ func (s *WebSocketAudioStream) Next() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if len(s.tail) > 0 && !s.stopped() {
+		// The rest of a chunk that Read has started comes first.
+		s.buf, s.tail = s.tail, nil
+		return true
+	}
+	s.tail = nil
 	chunk, ok := s.recv()
 	if !ok {
 		return false
@@ -779,9 +801,9 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	}
 
 	// If we have buffered data, return it
-	if len(s.buf) > 0 {
-		n = copy(p, s.buf)
-		s.buf = s.buf[n:]
+	if len(s.tail) > 0 {
+		n = copy(p, s.tail)
+		s.tail = s.tail[n:]
 		return n, nil
 	}
 
@@ -792,7 +814,7 @@ func (s *WebSocketAudioStream) Read(p []byte) (n int, err error) {
 	}
 	n = copy(p, chunk)
 	if n < len(chunk) {
-		s.buf = chunk[n:]
+		s.tail = chunk[n:]
 	}
 	return n, nil
 }
@@ -844,6 +866,9 @@ func (s *WebSocketAudioStream) closeLocal() {
 func (s *WebSocketAudioStream) dropQueued() {
 	for range s.audioChan { //nolint:revive // draining
 	}
+	s.mu.Lock()
+	s.tail = nil
+	s.mu.Unlock()
 }
 
 // markClosed makes Next and Read stop and Err report the committed result.
