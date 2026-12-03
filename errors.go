@@ -1,9 +1,16 @@
 package fishaudio
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // FishAudioError is the base interface for all Fish Audio SDK errors.
@@ -170,11 +177,375 @@ func (e *ASRRealtimeError) Error() string {
 
 func (e *ASRRealtimeError) IsFishAudioError() {}
 
-// newAPIError creates the appropriate error type based on status code.
-func newAPIError(statusCode int, message, body string, header http.Header) error {
+const (
+	// maxMessage bounds, in characters (Unicode code points), the message
+	// shown for an API error, the ellipsis of a cut message included. Body
+	// keeps the whole response body.
+	maxMessage = 300
+	// maxLocation bounds, in characters, the location shown in a
+	// validation entry, so a long field name never hides the reason.
+	maxLocation = 100
+	// maxMediaType bounds the length of a Content-Type value that may
+	// declare readable text; real values are far shorter.
+	maxMediaType = 256
+	// maxParsed bounds the body read as JSON for the message. The API's
+	// error bodies are a few hundred bytes, and a validation error that
+	// echoes a long text in its "input" is some tens of KB; a larger body
+	// gives the status text, so the work for a message stays small.
+	maxParsed = 64 << 10
+)
+
+// apiErrorMessage is the message shown for an API error, exactly one of:
+//
+//  1. from a body of at most maxParsed bytes that parses as JSON (UTF-8,
+//     after one optional byte order mark), the first of these that is a
+//     string with something besides whitespace, trimmed: "message";
+//     "detail"; validation entries (the body itself when it is a list, else
+//     the list in "message", "detail" or "errors", the first that shows
+//     something); "detail"."message"; "detail"."code"; "error"; "code".
+//     Keys match exactly, case included. Of a validation entry only "loc"
+//     and "msg" are read, as "loc: msg", the parts of loc joined with "."
+//     and numbers as sent (a location over maxLocation characters keeps its
+//     end): its "input", which holds what the caller sent, is never shown.
+//     Entries are shown while they fit, then counted: "(and N more)";
+//  2. for any other body, its trimmed text, if the response has exactly one
+//     Content-Type value, which mime.ParseMediaType accepts, of at most
+//     maxMediaType bytes, with the type text/plain or text/html (such as a
+//     proxy's HTML page). The charset must be UTF-8, or ASCII-compatible
+//     with an ASCII body; the body must be valid UTF-8, without NUL
+//     characters or a byte order mark past its start; and once trimmed it
+//     must not start with "{", "[" or a quote, nor be a JSON value (a
+//     number, true, false, null), as it may be JSON, whole or cut;
+//  3. else the status phrase: the reason the server sent, else the
+//     standard text for statusCode, else "Error".
+//
+// mayBeCut says the body may be only the start of the response's body, as
+// for a refused WebSocket handshake: an incomplete last UTF-8 character of
+// its text is dropped. A cut body does not parse as JSON unless it is
+// complete.
+//
+// The message is one line of at most maxMessage characters: control
+// characters, U+2028 and U+2029 are escaped, and a cut message ends with an
+// ellipsis.
+func apiErrorMessage(statusCode int, status, body string, header http.Header, mayBeCut bool) string {
+	if len(body) <= maxParsed {
+		data := []byte(strings.TrimPrefix(body, "\xef\xbb\xbf"))
+		if utf8.Valid(data) && json.Valid(data) {
+			if message := knownField(data); message != "" {
+				return message
+			}
+			return fit(statusReason(statusCode, status))
+		}
+	}
+	if text, ok := readableText(body, header, mayBeCut); ok {
+		return fit(text)
+	}
+	return fit(statusReason(statusCode, status))
+}
+
+// statusReason is the reason phrase in status ("400 Bad Request" gives "Bad
+// Request"); else the standard text for code; else "Error".
+func statusReason(code int, status string) string {
+	if reason := strip(strings.TrimPrefix(status, strconv.Itoa(code))); reason != "" {
+		return reason
+	}
+	if reason := http.StatusText(code); reason != "" {
+		return reason
+	}
+	return "Error"
+}
+
+// asciiCharsets read ASCII as ASCII: a body in one of them is shown only if
+// it is ASCII, as Go does not decode other bytes.
+var asciiCharsets = map[string]bool{"us-ascii": true, "ascii": true, "iso-8859-1": true, "iso8859-1": true,
+	"latin-1": true, "latin1": true, "windows-1252": true, "cp1252": true}
+
+// readableText is the text of a body that is not read as JSON, to show, if
+// it may be shown (rule 2). cut drops an incomplete last character.
+func readableText(body string, header http.Header, cut bool) (string, bool) {
+	values := header.Values("Content-Type")
+	if len(values) != 1 || len(strings.Trim(values[0], " \t")) > maxMediaType {
+		return "", false
+	}
+	mediaType, params, err := mime.ParseMediaType(values[0])
+	if err != nil || (mediaType != "text/plain" && mediaType != "text/html") {
+		return "", false
+	}
+	if cut {
+		body = dropCutRune(body)
+	}
+	switch charset := strings.ToLower(params["charset"]); {
+	case charset == "", charset == "utf-8", charset == "utf8":
+	case !asciiCharsets[charset] || strings.IndexFunc(body, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0:
+		return "", false
+	}
+	text := strings.TrimPrefix(body, "\xef\xbb\xbf")
+	if !utf8.ValidString(text) || strings.Contains(text, "\x00") || strings.Contains(text, "\xef\xbb\xbf") {
+		return "", false
+	}
+	// Checked on the text as shown, so whitespace that strip removes (a form
+	// feed, a no-break space) never hides a JSON body.
+	text = strip(text)
+	if text == "" || strings.ContainsRune(`{["`, rune(text[0])) || isJSONScalar(text) {
+		return "", false
+	}
+	return text, true
+}
+
+// isJSONScalar reports whether text is a JSON number, true, false or null.
+// Only text made of a number's characters is copied for json.Valid.
+func isJSONScalar(text string) bool {
+	if text == "true" || text == "false" || text == "null" {
+		return true
+	}
+	return strings.Trim(text, "0123456789+-.eE") == "" && json.Valid([]byte(text))
+}
+
+// dropCutRune is s without an incomplete UTF-8 character at its end, as a
+// cut can leave. Invalid bytes elsewhere are kept, for the caller to reject.
+func dropCutRune(s string) string {
+	for i := len(s) - 1; i >= 0 && i >= len(s)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(s[i]) {
+			if !utf8.FullRuneInString(s[i:]) {
+				return s[:i]
+			}
+			return s
+		}
+	}
+	return s
+}
+
+// knownField is the message from the known fields of data, valid JSON
+// (rule 1), or "".
+func knownField(data []byte) string {
+	if trimmed := bytes.TrimLeft(data, " \t\r\n"); trimmed[0] == '[' {
+		return entriesLine(json.RawMessage(trimmed))
+	}
+	var object map[string]json.RawMessage
+	if json.Unmarshal(data, &object) != nil {
+		return ""
+	}
+	var detail map[string]json.RawMessage
+	_ = json.Unmarshal(object["detail"], &detail) // nil unless an object
+	for _, source := range []func() string{
+		func() string { return stringOf(object["message"]) },
+		func() string { return stringOf(object["detail"]) },
+		func() string { return entriesLine(object["message"]) },
+		func() string { return entriesLine(object["detail"]) },
+		func() string { return entriesLine(object["errors"]) },
+		func() string { return stringOf(detail["message"]) },
+		func() string { return stringOf(detail["code"]) },
+		func() string { return stringOf(object["error"]) },
+		func() string { return stringOf(object["code"]) },
+	} {
+		if s := source(); s != "" {
+			return fit(s)
+		}
+	}
+	return ""
+}
+
+// stringOf is the JSON value raw, trimmed, if it is a string; else "".
+func stringOf(raw json.RawMessage) string {
+	var s string
+	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return strip(s)
+}
+
+// entriesLine is the entries of the JSON list raw that show something, as
+// "loc: msg" joined with "; ", within maxMessage characters; "" when none
+// shows anything or raw is not a list.
+//
+// The line is built once: entries are added while the next one fits, and
+// the rest are counted, " (and N more)", taking back whole entries if
+// needed to make room for that. If not even the first fits, it is cut with
+// an ellipsis.
+func entriesLine(raw json.RawMessage) string {
+	var list []json.RawMessage
+	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &list) != nil {
+		return ""
+	}
+	var shown []string // escaped, each whole
+	var first string
+	used, total, full := 0, 0, false
+	for _, item := range list {
+		text := entryText(item)
+		if text == "" {
+			continue
+		}
+		if total++; total == 1 {
+			first = text
+		}
+		if full {
+			continue
+		}
+		sep := 0
+		if len(shown) > 0 {
+			sep = 2
+		}
+		line, whole := fitLine(text, maxMessage-used-sep)
+		if full = !whole; !full {
+			shown = append(shown, line)
+			used += sep + utf8.RuneCountInString(line)
+		}
+	}
+	more := func(n int) string {
+		if n == total {
+			return ""
+		}
+		return fmt.Sprintf(" (and %d more)", total-n)
+	}
+	for ; len(shown) > 0; shown = shown[:len(shown)-1] {
+		if used+len(more(len(shown))) <= maxMessage {
+			return strings.Join(shown, "; ") + more(len(shown))
+		}
+		used -= utf8.RuneCountInString(shown[len(shown)-1]) + 2
+	}
+	if total == 0 {
+		return ""
+	}
+	line, _ := fitLine(first, maxMessage-len(more(1)))
+	return line + more(1)
+}
+
+// entryText is the JSON value raw as a validation entry, "loc: msg", "loc"
+// or "msg", if it is an object with a "loc" or "msg" key that shows
+// something; else "". Keys are read from a map, so they match exactly.
+func entryText(raw json.RawMessage) string {
+	var entry map[string]json.RawMessage
+	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &entry) != nil {
+		return ""
+	}
+	loc, msg := location(entry["loc"]), stringOf(entry["msg"])
+	if loc != "" && msg != "" {
+		return loc + ": " + msg
+	}
+	return loc + msg
+}
+
+// location is the JSON list raw as a location: its parts, strings and
+// numbers as sent, joined with "."; if that is over maxLocation characters,
+// "…" and its last characters, to that limit, as the end names the field.
+// It is "" unless raw is a list of strings and numbers, not all blank.
+func location(raw json.RawMessage) string {
+	var parts []json.RawMessage
+	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	texts := make([]string, len(parts))
+	shows := false
+	for i, part := range parts {
+		switch {
+		case part[0] == '"':
+			_ = json.Unmarshal(part, &texts[i])
+		case part[0] == '-' || ('0' <= part[0] && part[0] <= '9'):
+			texts[i] = string(part)
+		default:
+			return ""
+		}
+		shows = shows || strip(texts[i]) != ""
+	}
+	if !shows {
+		return ""
+	}
+	joined := strings.Join(texts, ".")
+	if _, whole := fitLine(joined, maxLocation); whole {
+		return joined
+	}
+	room, start := maxLocation-1, len(joined)
+	for start > 0 {
+		r, size := utf8.DecodeLastRuneInString(joined[:start])
+		if escapedLen(r) > room {
+			break
+		}
+		room -= escapedLen(r)
+		start -= size
+	}
+	return "…" + joined[start:]
+}
+
+// fit is s as a message: one line of at most maxMessage characters.
+func fit(s string) string {
+	line, _ := fitLine(s, maxMessage)
+	return line
+}
+
+// fitLine is s, escaped, if that is at most room characters (whole is
+// true); else the whole characters of it that leave room for an ellipsis,
+// then "…".
+func fitLine(s string, room int) (line string, whole bool) {
+	var b strings.Builder
+	used, keep := 0, 0
+	for _, r := range s {
+		size := escapedLen(r)
+		if used+size > room {
+			return b.String()[:keep] + "…", false
+		}
+		if piece := escapeChar(r); piece != "" {
+			b.WriteString(piece)
+		} else {
+			b.WriteRune(r)
+		}
+		if used += size; used <= room-1 {
+			keep = b.Len()
+		}
+	}
+	return b.String(), true
+}
+
+// escapeChar is the escape for a character that would break a logged line
+// (C0 and C1 controls, DEL, U+2028, U+2029), or "" for any other character.
+func escapeChar(r rune) string {
+	switch {
+	case r == '\n':
+		return `\n`
+	case r == '\r':
+		return `\r`
+	case r == '\t':
+		return `\t`
+	case r < 0x20, 0x7f <= r && r <= 0x9f, r == 0x2028, r == 0x2029:
+		return fmt.Sprintf(`\u%04x`, r)
+	}
+	return ""
+}
+
+// escapedLen is the number of characters r takes in a message.
+func escapedLen(r rune) int {
+	if piece := escapeChar(r); piece != "" {
+		return len(piece)
+	}
+	return 1
+}
+
+// isSpace reports whether Python's str.isspace holds for r: Go's
+// unicode.IsSpace, and the separators U+001C to U+001F.
+func isSpace(r rune) bool { return unicode.IsSpace(r) || (0x1c <= r && r <= 0x1f) }
+
+// strip is s without leading and trailing whitespace (isSpace).
+func strip(s string) string { return strings.TrimFunc(s, isSpace) }
+
+// newAPIError creates the appropriate error type based on status code. Its
+// Message is the API's reason (apiErrorMessage); Body is the body as received.
+func newAPIError(statusCode int, status, body string, header http.Header) error {
+	return buildAPIError(statusCode, status, body, header, false)
+}
+
+// handshakeBodyLimit is how much of the body of a refused WebSocket
+// handshake gorilla/websocket keeps: a body of this length may be cut.
+const handshakeBodyLimit = 1024
+
+// newHandshakeAPIError is newAPIError for the body of a refused WebSocket
+// handshake, which may be only its first handshakeBodyLimit bytes.
+func newHandshakeAPIError(statusCode int, status, body string, header http.Header) error {
+	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit)
+}
+
+func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    message,
+		Message:    apiErrorMessage(statusCode, status, body, header, mayBeCut),
 		Body:       body,
 		Header:     header,
 	}
@@ -199,16 +570,17 @@ func newAPIError(statusCode int, message, body string, header http.Header) error
 }
 
 // refusedHandshakeError is returned when the server answers a WebSocket
-// handshake with an HTTP error. It reads and unwraps like the dial error
-// returned before; errors.As and errors.Is also find the API error built from
-// the response.
+// handshake with an HTTP error. It unwraps like the dial error returned
+// before, and its text starts as that error's did, followed by the API
+// error's; errors.As and errors.Is also find the API error built from the
+// response.
 type refusedHandshakeError struct {
 	dial error
 	api  error
 }
 
 func (e *refusedHandshakeError) Error() string {
-	return "websocket dial failed: " + e.dial.Error()
+	return "websocket dial failed: " + e.dial.Error() + ": " + e.api.Error()
 }
 
 func (e *refusedHandshakeError) Unwrap() error {

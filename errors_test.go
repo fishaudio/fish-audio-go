@@ -87,8 +87,9 @@ func TestNewAPIError_PreservesFields(t *testing.T) {
 	if authErr.StatusCode != 401 {
 		t.Errorf("StatusCode = %d, want 401", authErr.StatusCode)
 	}
-	if authErr.Message != "Unauthorized" {
-		t.Errorf("Message = %q, want %q", authErr.Message, "Unauthorized")
+	// The body's "error" field is the message, as in the Python SDK.
+	if authErr.Message != "invalid_token" {
+		t.Errorf("Message = %q, want %q", authErr.Message, "invalid_token")
 	}
 	if authErr.Body != `{"error": "invalid_token"}` {
 		t.Errorf("Body = %q, want %q", authErr.Body, `{"error": "invalid_token"}`)
