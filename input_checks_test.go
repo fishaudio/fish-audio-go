@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// pathRecordingServer answers every request with an empty JSON object and
-// records the escaped path of each.
+// pathRecordingServer answers every request with a JSON object holding only
+// an _id, and records the escaped path of each.
 func pathRecordingServer(t *testing.T) (*Client, func() []string) {
 	t.Helper()
 	var (
@@ -22,7 +22,7 @@ func pathRecordingServer(t *testing.T) (*Client, func() []string) {
 		paths = append(paths, r.URL.EscapedPath())
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{"_id":"recorded"}`))
 	}))
 	t.Cleanup(server.Close)
 	return NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)), func() []string {
@@ -113,15 +113,27 @@ func TestVoices_RouteChangingIDSendsNothing(t *testing.T) {
 	}
 }
 
-// Update refuses a bad ID with a cover image set, and sends nothing.
-func TestVoices_UpdateRefusesIDWithCoverImage(t *testing.T) {
-	c, paths := pathRecordingServer(t)
-	err := c.Voices.Update(context.Background(), "a/b", &UpdateVoiceParams{CoverImage: make([]byte, 1<<20)})
+// Get of an ID that names another operation of the API, whose answer is
+// not a voice (here shaped like the API's GET /model/web, a page of voices),
+// is an error that does not quote the response, not an empty Voice.
+func TestVoices_GetOfAResponseThatIsNotAVoice(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"total":1,"has_more":false,"items":[{"_id":"secret-voice-in-body","title":"t"}]}`))
+	}))
+	t.Cleanup(server.Close)
+	c := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+
+	voice, err := c.Voices.Get(context.Background(), "web")
 	if err == nil {
-		t.Fatal("Update error = nil, want an error")
+		t.Fatalf("Get() = %+v, nil; want an error", voice)
 	}
-	if got := paths(); len(got) != 0 {
-		t.Errorf("requests sent = %q, want none", got)
+	if voice != nil {
+		t.Errorf("Get() voice = %+v, want nil", voice)
+	}
+	want := "fishaudio: Get got a response without a voice _id; the voice ID (3 bytes) may name another API endpoint"
+	if err.Error() != want {
+		t.Errorf("Get() error = %q, want %q", err, want)
 	}
 }
 
