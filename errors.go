@@ -1,6 +1,8 @@
 package fishaudio
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -170,11 +172,64 @@ func (e *ASRRealtimeError) Error() string {
 
 func (e *ASRRealtimeError) IsFishAudioError() {}
 
-// newAPIError creates the appropriate error type based on status code.
-func newAPIError(statusCode int, message, body string, header http.Header) error {
+// apiErrorMessage is an API error's message, by the same rule as the Python
+// SDK: if body is a JSON object with a non-empty "message" field, that field;
+// otherwise its non-empty "detail" field. A field that is not a string is
+// given as its JSON text. In every other case it is the body text, or status
+// (such as "400 Bad Request") when the body is empty.
+func apiErrorMessage(status, body string) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(body), &fields) == nil {
+		for _, name := range []string{"message", "detail"} {
+			raw, ok := fields[name]
+			if !ok {
+				continue
+			}
+			var value any
+			if json.Unmarshal(raw, &value) != nil || isEmptyJSON(value) {
+				continue
+			}
+			if text, ok := value.(string); ok {
+				return text
+			}
+			var compact bytes.Buffer
+			if json.Compact(&compact, raw) == nil {
+				return compact.String()
+			}
+		}
+	}
+	if body != "" {
+		return body
+	}
+	return status
+}
+
+// isEmptyJSON reports whether a decoded JSON value is null, false, 0, "",
+// [] or {}: the values the Python SDK skips.
+func isEmptyJSON(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case bool:
+		return !v
+	case float64:
+		return v == 0
+	case string:
+		return v == ""
+	case []any:
+		return len(v) == 0
+	case map[string]any:
+		return len(v) == 0
+	}
+	return false
+}
+
+// newAPIError creates the appropriate error type based on status code. Its
+// Message is the API's own message when the body has one (apiErrorMessage).
+func newAPIError(statusCode int, status, body string, header http.Header) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    message,
+		Message:    apiErrorMessage(status, body),
 		Body:       body,
 		Header:     header,
 	}
@@ -199,16 +254,17 @@ func newAPIError(statusCode int, message, body string, header http.Header) error
 }
 
 // refusedHandshakeError is returned when the server answers a WebSocket
-// handshake with an HTTP error. It reads and unwraps like the dial error
-// returned before; errors.As and errors.Is also find the API error built from
-// the response.
+// handshake with an HTTP error. It unwraps like the dial error returned
+// before, and its text starts as that error's did, followed by the API
+// error's; errors.As and errors.Is also find the API error built from the
+// response.
 type refusedHandshakeError struct {
 	dial error
 	api  error
 }
 
 func (e *refusedHandshakeError) Error() string {
-	return "websocket dial failed: " + e.dial.Error()
+	return "websocket dial failed: " + e.dial.Error() + ": " + e.api.Error()
 }
 
 func (e *refusedHandshakeError) Unwrap() error {

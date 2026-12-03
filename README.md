@@ -372,6 +372,8 @@ if err != nil {
 }
 ```
 
+`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`: the `message` field of the JSON body, else its `detail` field, else the body text, else the HTTP status. `Body` holds the response body as sent.
+
 Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
 
 ```go
