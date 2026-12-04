@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/fishaudio/fish-audio-go/compare/v1.4.0...v1.4.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **tts:** reject a nil text channel in StreamWebSocket ([#49](https://github.com/fishaudio/fish-audio-go/issues/49)) ([fe9e415](https://github.com/fishaudio/fish-audio-go/commit/fe9e4150d3d9c1c11b3a59f785cce5bce6e987aa))
+
 ## [1.4.0](https://github.com/fishaudio/fish-audio-go/compare/v1.3.2...v1.4.0) (2026-12-03)
 
 
