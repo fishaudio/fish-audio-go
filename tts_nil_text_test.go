@@ -30,32 +30,29 @@ func TestTTSService_StreamWebSocket_NilTextChannel(t *testing.T) {
 	defer server.Close()
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
 
-	type result struct {
+	done := make(chan struct{})
+	var (
 		stream *WebSocketAudioStream
 		err    error
-	}
-	done := make(chan result, 1)
+	)
 	go func() {
-		stream, err := client.TTS.StreamWebSocket(context.Background(), nil, nil, nil)
-		if stream != nil {
-			// What the caller would do today: read, and wait for ever.
-			for stream.Next() {
-			}
-			err = stream.Err()
-		}
-		done <- result{stream, err}
+		defer close(done)
+		stream, err = client.TTS.StreamWebSocket(context.Background(), nil, nil, nil)
 	}()
 
 	select {
-	case r := <-done:
-		if r.stream != nil {
-			t.Errorf("StreamWebSocket() stream = %v, want nil", r.stream)
-		}
-		if r.err == nil || r.err.Error() != "fishaudio: text channel is nil" {
-			t.Errorf("StreamWebSocket() error = %v, want %q", r.err, "fishaudio: text channel is nil")
-		}
+	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("StreamWebSocket with a nil text channel blocked: no audio, no error")
+		t.Fatal("StreamWebSocket with a nil text channel did not return")
+	}
+	if stream != nil {
+		// Release the connection of a stream that should not exist, so the
+		// failure does not leak it into later tests.
+		_ = stream.Close()
+		t.Error("StreamWebSocket() returned a stream, want nil")
+	}
+	if err == nil || err.Error() != "fishaudio: text channel is nil" {
+		t.Errorf("StreamWebSocket() error = %v, want %q", err, "fishaudio: text channel is nil")
 	}
 	if n := connects.Load(); n != 0 {
 		t.Errorf("server saw %d connections, want 0", n)
