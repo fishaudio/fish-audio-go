@@ -422,7 +422,7 @@ func (w *wsSession) send(event any, what string) error {
 		return fmt.Errorf("failed to marshal %s: %w", what, err)
 	}
 	if err := w.conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
-		return fmt.Errorf("failed to send %s: %w", what, err)
+		return newWebSocketError("failed to send "+what, err)
 	}
 	return nil
 }
@@ -462,7 +462,7 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 
 		var resp wsResponse
 		if err := msgpack.Unmarshal(data, &resp); err != nil {
-			return fmt.Errorf("failed to decode response: %w", err)
+			return newWebSocketError("failed to decode response", err)
 		}
 
 		switch resp.Event {
@@ -559,9 +559,9 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			if resp.StatusCode >= 400 {
 				return nil, refused
 			}
-			return nil, fmt.Errorf("websocket dial failed: %w", refused)
+			return nil, newWebSocketError("websocket dial failed", refused)
 		}
-		return nil, fmt.Errorf("websocket dial failed: %w", startupError(ctx, err))
+		return nil, newWebSocketError("websocket dial failed", startupError(ctx, err))
 	}
 
 	conn.SetReadLimit(opts.readLimit())
@@ -587,7 +587,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	}
 	if err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("failed to send start event: %w", err)
+		return nil, newWebSocketError("failed to send start event", err)
 	}
 
 	stream := startWebSocketStream(conn, textChan)
@@ -639,8 +639,9 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSock
 //
 // A stream has one result, decided once; the first of these wins:
 //   - the server's finish: nil;
-//   - the server's error (a *WebSocketError), or the error of the connection
-//     or of a text send that failed;
+//   - the server's error, a text send that failed or a message that cannot
+//     be decoded (a *WebSocketError), or the connection's own error when it
+//     ends before the server's finish;
 //   - CloseWithError(err): err;
 //   - Close: nil.
 //

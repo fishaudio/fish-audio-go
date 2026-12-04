@@ -161,7 +161,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			return nil, apiErr
 		}
 		err = startupError(ctx, err)
-		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
+		return nil, newWebSocketError("websocket dial failed", err)
 	}
 	conn.SetReadLimit(opts.readLimit())
 
@@ -191,7 +191,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		if ctxErr := contextError(ctx); ctxErr != nil {
 			stream.abort(ctxErr)
 		} else {
-			stream.abort(&WebSocketError{Message: "failed to send config: " + err.Error(), Err: err})
+			stream.abort(newWebSocketError("failed to send config", err))
 		}
 		return nil, stream.Err()
 	}
@@ -518,7 +518,7 @@ func (s *ASRRealtimeStream) write(message interface{}) error {
 
 func (s *ASRRealtimeStream) writeFrame(data []byte) error {
 	if err := s.conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
-		return &WebSocketError{Message: "failed to send: " + err.Error(), Err: err}
+		return newWebSocketError("failed to send", err)
 	}
 	return nil
 }
@@ -638,7 +638,7 @@ func (s *ASRRealtimeStream) readLoop() {
 		}
 		event, err := decodeASREvent(data)
 		if err != nil {
-			s.finish(&WebSocketError{Message: err.Error(), Err: err})
+			s.finish(newWebSocketError("", err))
 			return
 		}
 		if event == nil {
@@ -814,7 +814,7 @@ func asrCloseError(err error, lastError *ASRErrorEvent, fatal bool) error {
 	var closeErr *websocket.CloseError
 	closed := errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure
 	if !closed && !fatal {
-		return &WebSocketError{Message: "websocket connection lost: " + err.Error(), Err: err}
+		return newWebSocketError("websocket connection lost", err)
 	}
 
 	result := &ASRRealtimeError{}
@@ -903,7 +903,7 @@ func (s *ASRRealtimeStream) sendLoop(audio <-chan []byte, pingInterval time.Dura
 			return
 		case <-ping:
 			if err := s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(pingInterval)); err != nil {
-				s.sendFailed(&WebSocketError{Message: "failed to send ping: " + err.Error(), Err: err})
+				s.sendFailed(newWebSocketError("failed to send ping", err))
 				return
 			}
 		case request := <-s.control:
@@ -939,7 +939,7 @@ func (s *ASRRealtimeStream) pong(appData string) error {
 		s.wg.Add(1) // readLoop still counts, so Wait cannot have returned
 		go func() {
 			defer s.wg.Done()
-			s.sendFailed(&WebSocketError{Message: "failed to send pong: " + err.Error(), Err: err})
+			s.sendFailed(newWebSocketError("failed to send pong", err))
 		}()
 	})
 	return nil

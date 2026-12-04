@@ -115,11 +115,15 @@ func (e *ServerError) Unwrap() error {
 // WebSocketError is a WebSocket failure.
 //
 // On a TTS WebSocket stream it is the error of a stream that the server ended
-// with an error. For a server "error" message, Message is the message's text,
-// or a text of the SDK's own when it has none; for a "finish" message with the
-// reason "error" it is always the SDK's own text. A TTS stream can also fail
-// with the error of the connection or of a send, which are not
-// WebSocketErrors, so check for any non-nil error.
+// with an error, and a failure on the SDK's side: the dial, sending the start
+// event, text or the stop event, or a message that cannot be decoded. For a
+// server "error" message, Message is the message's text, or a text of the
+// SDK's own when it has none; for a "finish" message with the reason "error"
+// it is always the SDK's own text; Err is nil for both. For a failure on the
+// SDK's side, Err is the underlying error. A connection that ends before the
+// server's finish is reported with the connection's own error, such as a
+// *websocket.CloseError, so that gorilla's websocket.IsCloseError works on
+// it; that is not a WebSocketError, so check for any non-nil error.
 //
 // On a realtime speech-to-text session it is a failure on the SDK's side of
 // the connection: the dial, a send, a ping or pong, a lost connection, a
@@ -140,6 +144,18 @@ func (e *WebSocketError) Error() string {
 func (e *WebSocketError) Unwrap() error { return e.Err }
 
 func (e *WebSocketError) IsFishAudioError() {}
+
+// newWebSocketError reports err, a failure on the SDK's side of a WebSocket
+// connection, as a *WebSocketError that unwraps to err. Its message is what,
+// a colon and err's text, or err's text alone when what is empty. Realtime
+// TTS and realtime ASR both build their connection errors with it.
+func newWebSocketError(what string, err error) *WebSocketError {
+	msg := err.Error()
+	if what != "" {
+		msg = what + ": " + msg
+	}
+	return &WebSocketError{Message: msg, Err: err}
+}
 
 // ASRRealtimeError is returned when the server ends a realtime speech-to-text
 // session abnormally: with an error it could not recover from, after
