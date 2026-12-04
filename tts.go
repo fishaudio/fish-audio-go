@@ -502,6 +502,7 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // returns a nil stream and the error.
 //
 // The textChan receives text chunks to synthesize. Close the channel to end streaming.
+// textChan must not be nil.
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
@@ -515,6 +516,11 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // A plain Close there would end the stream with Err() == nil, so audio cut
 // short would look complete.
 func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string, params *StreamParams, opts *WebSocketOptions) (*WebSocketAudioStream, error) {
+	if textChan == nil {
+		// Reading a nil channel blocks for ever: the stop event would never
+		// be sent, and the caller would wait with no audio and no error.
+		return nil, errors.New("fishaudio: text channel is nil")
+	}
 	if opts == nil {
 		opts = DefaultWebSocketOptions()
 	}
