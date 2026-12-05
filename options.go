@@ -101,7 +101,7 @@ type WebSocketOptions struct {
 	// AutoFlush is used by text to speech. When it is on, the SDK asks the
 	// server to synthesize the text it holds (a flush, see Flush) once the
 	// text channel has been quiet for 300 ms after text that ends a
-	// sentence: after "! ? … 。 ！ ？ ．", or a "." not after a digit, with
+	// sentence: after "! ? … 。 ！ ？", or a "." or "．" not after a digit, with
 	// any closing quotes or brackets. It flushes once per pause, and not
 	// after a number such as "3."; an abbreviation such as "Dr." just
 	// before a pause counts as the end of a sentence.

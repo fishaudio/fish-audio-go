@@ -332,6 +332,7 @@ func appendTail(tail, text string) (string, bool) {
 			kept = kept[1:]
 		}
 	}
+	kept = strings.Clone(kept) // not the whole chunk kept alive by a 32-byte slice of it
 	ended := sentenceEnd.MatchString(kept)
 	if trimmed {
 		kept += " "
