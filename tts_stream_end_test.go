@@ -976,6 +976,7 @@ func TestWebSocketStream_FailedSendEndsStream(t *testing.T) {
 	}{
 		{"text", func() chan string { return oneText("hello") }, "failed to send text"},
 		{"stop event", closedTextChan, "failed to send stop event"},
+		{"flush event", func() chan string { return oneText(Flush) }, "failed to send flush event"},
 	}
 
 	for _, tt := range tests {
@@ -1802,4 +1803,23 @@ func TestWebSocketAudioStream_ZeroValueCloseThenErr(t *testing.T) {
 	if n, err := s.Read(make([]byte, 8)); n != 0 || err != io.EOF {
 		t.Errorf("Read() = %d, %v; want 0, io.EOF", n, err)
 	}
+}
+
+func TestWebSocketStream_FailedAutoFlushEndsStream(t *testing.T) {
+	client, clientGone := wsEndServer(t, func(conn *websocket.Conn) {})
+
+	textChan := make(chan string)
+	stream, netConn := startStreamWithFailingWrites(t, client, textChan)
+	textChan <- "One moment."
+	// A local write takes far less than this; the flush is due at
+	// autoFlushDelay, and it is the next write.
+	time.Sleep(autoFlushDelay / 3)
+	netConn.fail.Store(true)
+
+	_, err := collectWithin(t, stream)
+	if err == nil || !strings.Contains(err.Error(), "failed to send flush event") {
+		t.Fatalf("Collect() error = %v, want a failed flush", err)
+	}
+	requireNoStreamGoroutines(t, wsEndTimeout)
+	requireClientGone(t, clientGone)
 }

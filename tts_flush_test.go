@@ -15,7 +15,7 @@ import (
 
 // flushPause is how long a test leaves the text channel quiet: twice
 // autoFlushDelay, so a flush that is due has been sent.
-const flushPause = 2 * autoFlushDelay
+var flushPause = 2 * autoFlushDelay
 
 // flushStep is one step of a producer: a chunk to send, or a pause.
 type flushStep struct {
@@ -68,11 +68,23 @@ func runFlushStream(t *testing.T, opts *WebSocketOptions, steps []flushStep) []s
 
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
 	textChan := make(chan string)
+	if !hasPause(steps) {
+		// All of it is waiting before the stream starts.
+		textChan = make(chan string, len(steps))
+		for _, step := range steps {
+			textChan <- step.text
+		}
+		close(textChan)
+		steps = nil
+	}
 	stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, opts)
 	if err != nil {
 		t.Fatalf("StreamWebSocket() error = %v", err)
 	}
 	go func() {
+		if steps == nil {
+			return
+		}
 		for _, step := range steps {
 			if step.pause {
 				time.Sleep(flushPause)
@@ -92,6 +104,15 @@ func runFlushStream(t *testing.T, opts *WebSocketOptions, steps []flushStep) []s
 		t.Fatal("server did not report its events")
 		return nil
 	}
+}
+
+func hasPause(steps []flushStep) bool {
+	for _, step := range steps {
+		if step.pause {
+			return true
+		}
+	}
+	return false
 }
 
 func checkEvents(t *testing.T, got, want []string) {
@@ -168,5 +189,20 @@ func TestAppendTail(t *testing.T) {
 		if !utf8.ValidString(tail) || len(strings.TrimRight(tail, " ")) > autoFlushTailSize {
 			t.Errorf("%q: tail %q is not a valid tail", c.chunks, tail)
 		}
+	}
+}
+
+func TestStreamWebSocket_NoAutoFlushWhenTextWasWaiting(t *testing.T) {
+	// With no delay the timer is ready as soon as it is armed, together with
+	// the text already waiting: the text wins, there was no pause.
+	saved := autoFlushDelay
+	autoFlushDelay = 0
+	defer func() { autoFlushDelay = saved }()
+	for i := 0; i < 20; i++ {
+		got := runFlushStream(t, nil, []flushStep{{text: "One moment."}, {text: "Here it is"}})
+		checkEvents(t, got, []string{"text:One moment.", "text:Here it is", "stop"})
+		// The end of the text was waiting: stop, no flush first.
+		got = runFlushStream(t, nil, []flushStep{{text: "One moment."}})
+		checkEvents(t, got, []string{"text:One moment.", "stop"})
 	}
 }

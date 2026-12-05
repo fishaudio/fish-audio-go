@@ -306,7 +306,7 @@ const autoFlushDefault = true
 
 // autoFlushDelay is how long the text channel must stay quiet after text
 // that ends a sentence before the SDK sends a flush.
-const autoFlushDelay = 300 * time.Millisecond
+var autoFlushDelay = 300 * time.Millisecond // a var only so that tests can shorten it
 
 // autoFlushTailSize is how many bytes of the text sent since the last flush
 // are kept to decide whether it ends a sentence.
