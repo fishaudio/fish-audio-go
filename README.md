@@ -146,9 +146,17 @@ if err != nil {
 }
 defer stream.Close()
 
+out, err := os.Create("stream.mp3")
+if err != nil {
+	log.Fatal(err)
+}
+defer out.Close()
+
 for stream.Next() {
-	chunk := stream.Bytes()
-	// process each chunk as it arrives
+	chunk := stream.Bytes() // each chunk as it arrives
+	if _, err := out.Write(chunk); err != nil {
+		log.Fatal(err)
+	}
 }
 if err := stream.Err(); err != nil {
 	log.Fatal(err)
@@ -162,6 +170,9 @@ if err != nil {
 audio, err := whole.Collect()
 if err != nil {
 	log.Fatal(err) // the audio is incomplete
+}
+if err := os.WriteFile("hello.mp3", audio, 0644); err != nil {
+	log.Fatal(err)
 }
 ```
 
@@ -192,13 +203,18 @@ Set `Model`. Without it, the SDK sends no model header and the request runs on t
 **Plain transcript on `transcribe-2-pro`.** The Pro models mark speakers (`<|speaker:0|>`) and sound cues (`[laughter]`) in `Text` by default. Turn both off for the plain text:
 
 ```go
-result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
+plain, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
 	Model: fishaudio.ASRModelTranscribe2Pro,
 	Pro: &fishaudio.ASRProOptions{
 		Diarize:        fishaudio.Bool(false), // no speaker markers, no SpeakerTurns
 		TagAudioEvents: fishaudio.Bool(false), // no [laughter] or other cues
 	},
 })
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(plain.Text)
 ```
 
 **Pro model options.** They go in `TranscribeParams.Pro`, an `*ASRProOptions`. Leave `Pro` nil, or an option at its zero value, to get the API's default; nothing is sent for it.
@@ -313,9 +329,17 @@ go func() {
 	// wsStream.CloseWithError(err)
 }()
 
+out, err := os.Create("reply.mp3") // or send each chunk to your audio player
+if err != nil {
+	log.Fatal(err)
+}
+defer out.Close()
+
 for wsStream.Next() {
 	chunk := wsStream.Bytes()
-	// play or process audio chunk
+	if _, err := out.Write(chunk); err != nil {
+		log.Fatal(err)
+	}
 }
 if err := wsStream.Err(); err != nil {
 	log.Fatal(err) // the server's or connection's error, ctx's, or your source's
