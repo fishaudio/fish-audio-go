@@ -97,6 +97,26 @@ type WebSocketOptions struct {
 	//   - User-Agent values are appended to the SDK's own User-Agent,
 	//     separated by spaces, with keys in byte order.
 	Header http.Header
+
+	// AutoFlush is used by text to speech. When it is on, the SDK asks the
+	// server to synthesize the text it holds (a flush, see Flush) once the
+	// text channel has been quiet for 300 ms after text that ends a
+	// sentence: after "! ? … 。 ！ ？", or a "." or "．" not after a digit, with
+	// any closing quotes or brackets. It flushes once per pause, and not
+	// after a number such as "3."; an abbreviation such as "Dr." just
+	// before a pause counts as the end of a sentence.
+	// Without it, the server keeps the last sentence until more text, a
+	// Flush or the end of the text. nil means the default, which is on; set
+	// it to a pointer to false to turn it off.
+	AutoFlush *bool
+}
+
+// autoFlush returns the value of AutoFlush, with nil as the default.
+func (o *WebSocketOptions) autoFlush() bool {
+	if o.AutoFlush == nil {
+		return autoFlushDefault
+	}
+	return *o.AutoFlush
 }
 
 // defaultMaxMessageSize is the default MaxMessageSize: 10 MiB, as audio

@@ -136,7 +136,7 @@ func TestWebSocketAudioStream_DoneDoesNotWaitForAudio(t *testing.T) {
 		t.Fatalf("start event error = %v", err)
 	}
 	textChan := make(chan string)
-	stream := startWebSocketStream(conn, textChan)
+	stream := startWebSocketStream(conn, textChan, autoFlushDefault)
 	defer func() { _ = stream.Close() }()
 
 	// Wait until the client has received all of frame 101 and the queue
@@ -223,7 +223,7 @@ func TestWebSocketAudioStream_CloseWithErrorOverTLSWithAPeerThatStoppedReading(t
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	stream := startWebSocketStream(conn, make(chan string))
+	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	cause := errors.New("caller hung up")
 	start := time.Now()
@@ -276,7 +276,7 @@ func startStreamWithPausingClose(t *testing.T, client *Client) (*WebSocketAudioS
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	return startWebSocketStream(conn, make(chan string)), netConn
+	return startWebSocketStream(conn, make(chan string), autoFlushDefault), netConn
 }
 
 // A CloseWithError that loses to another one still in progress returns at

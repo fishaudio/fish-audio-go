@@ -8,10 +8,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/vmihailenco/msgpack/v5"
@@ -286,9 +289,55 @@ type textEvent struct {
 	Text  string `msgpack:"text"`
 }
 
-// closeEvent ends the streaming session.
+// closeEvent ends the streaming session. With Event "flush" it is the flush
+// event.
 type closeEvent struct {
 	Event string `msgpack:"event"`
+}
+
+// Flush, sent on the text channel of StreamWebSocket, makes the server
+// synthesize the text it has buffered now instead of waiting for more. It
+// keeps its place among the text chunks: text sent before it is in what the
+// server synthesizes, text sent after it is not. It is never sent as text.
+const Flush = "\x00fishaudio:flush\x00"
+
+// autoFlushDefault is what WebSocketOptions.AutoFlush means when it is nil.
+const autoFlushDefault = true
+
+// autoFlushDelay is how long the text channel must stay quiet after text
+// that ends a sentence before the SDK sends a flush.
+var autoFlushDelay = 300 * time.Millisecond // a var only so that tests can shorten it
+
+// autoFlushTailSize is how many bytes of the text sent since the last flush
+// are kept to decide whether it ends a sentence.
+const autoFlushTailSize = 32
+
+// sentenceEnd matches text that ends a sentence: one of ! ? … 。 ！ ？, or
+// a "." or "．" not directly after a digit (so "3." does not count), then
+// optionally closing quotes or brackets.
+var sentenceEnd = regexp.MustCompile(`(?:[!?…。！？]|(?:^|[^\p{Nd}])[.．])["'”’)\]}」』》]*$`)
+
+// appendTail returns the tail after text is sent, and whether it ends a
+// sentence. The check leaves out trailing spaces and line breaks ("3.   "
+// still ends in "3."); the tail keeps one space for them, so that text
+// arriving later sees the same separator however the source split it. The
+// tail is the last autoFlushTailSize bytes, cut at the start of a rune.
+func appendTail(tail, text string) (string, bool) {
+	all := tail + text
+	kept := strings.TrimRight(all, " \t\r\n")
+	trimmed := len(kept) < len(all)
+	if len(kept) > autoFlushTailSize {
+		kept = kept[len(kept)-autoFlushTailSize:]
+		for len(kept) > 0 && !utf8.RuneStart(kept[0]) {
+			kept = kept[1:]
+		}
+	}
+	kept = strings.Clone(kept) // not the whole chunk kept alive by a 32-byte slice of it
+	ended := sentenceEnd.MatchString(kept)
+	if trimmed {
+		kept += " "
+	}
+	return kept, ended
 }
 
 // wsResponse represents a WebSocket response message.
@@ -367,6 +416,10 @@ type wsSession struct {
 	conn   *websocket.Conn
 	result *wsResult
 
+	// autoFlush makes the writer send a flush after a pause that follows
+	// text ending a sentence (see WebSocketOptions.AutoFlush).
+	autoFlush bool
+
 	// released is closed when the connection has been closed. That is a
 	// moment after the result is committed.
 	released chan struct{}
@@ -428,18 +481,83 @@ func (w *wsSession) send(event any, what string) error {
 }
 
 // sendText forwards text chunks until textChan is closed or the stream has
-// ended. A send that fails ends the stream.
+// ended. A send that fails ends the stream. A chunk equal to Flush is sent as
+// the flush event. With autoFlush, a pause of autoFlushDelay after text that
+// ends a sentence sends one flush. All writes happen here, in order.
 func (w *wsSession) sendText(textChan <-chan string) {
+	// tail is the end of the text sent since the last flush.
+	var tail string
+	// pause fires when the channel has been quiet for autoFlushDelay after
+	// text that ends a sentence; pauseC is nil while it is not armed.
+	var pause *time.Timer
+	var pauseC <-chan time.Time
+	disarm := func() {
+		if pause != nil {
+			pause.Stop()
+		}
+		pause, pauseC = nil, nil
+	}
+	defer disarm()
+
+	// handle forwards one receive from textChan; true means stop.
+	handle := func(text string, ok bool) bool {
+		disarm()
+		if !ok {
+			if err := w.send(closeEvent{Event: "stop"}, "stop event"); err != nil {
+				w.finish(err)
+			}
+			return true
+		}
+		if text == Flush {
+			tail = ""
+			if err := w.send(closeEvent{Event: "flush"}, "flush event"); err != nil {
+				w.finish(err)
+				return true
+			}
+			return false
+		}
+		if err := w.send(textEvent{Event: "text", Text: text}, "text"); err != nil {
+			w.finish(err)
+			return true
+		}
+		if w.autoFlush {
+			var ended bool
+			tail, ended = appendTail(tail, text)
+			if ended {
+				pause = time.NewTimer(autoFlushDelay)
+				pauseC = pause.C
+			}
+		}
+		return false
+	}
+
 	for {
 		select {
 		case text, ok := <-textChan:
-			if !ok {
-				if err := w.send(closeEvent{Event: "stop"}, "stop event"); err != nil {
-					w.finish(err)
-				}
+			if handle(text, ok) {
 				return
 			}
-			if err := w.send(textEvent{Event: "text", Text: text}, "text"); err != nil {
+		case <-pauseC:
+			pause, pauseC = nil, nil
+			// select picks at random among ready cases: do not write once
+			// the stream has ended.
+			select {
+			case <-w.result.done:
+				return
+			default:
+			}
+			// Nor flush when text was waiting too: the source did not pause,
+			// this goroutine was late.
+			select {
+			case text, ok := <-textChan:
+				if handle(text, ok) {
+					return
+				}
+				continue
+			default:
+			}
+			tail = ""
+			if err := w.send(closeEvent{Event: "flush"}, "flush event"); err != nil {
 				w.finish(err)
 				return
 			}
@@ -596,18 +714,19 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		return nil, fmt.Errorf("failed to send start event: %w", err)
 	}
 
-	stream := startWebSocketStream(conn, textChan)
+	stream := startWebSocketStream(conn, textChan, opts.autoFlush())
 	stream.Header = resp.Header
 	return stream, nil
 }
 
 // startWebSocketStream runs a stream on a connection whose start event has
-// been sent.
-func startWebSocketStream(conn *websocket.Conn, textChan <-chan string) *WebSocketAudioStream {
+// been sent. autoFlush is the resolved WebSocketOptions.AutoFlush.
+func startWebSocketStream(conn *websocket.Conn, textChan <-chan string, autoFlush bool) *WebSocketAudioStream {
 	audioChan := make(chan []byte, 100)
 	sess := &wsSession{
 		conn:       conn,
 		result:     newWSResult(),
+		autoFlush:  autoFlush,
 		released:   make(chan struct{}),
 		closed:     make(chan struct{}),
 		writerDone: make(chan struct{}),
