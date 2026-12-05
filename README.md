@@ -328,6 +328,19 @@ Closing the text channel tells the API that all text was sent, and the stream fi
 
 `wsStream.Done()` is for the producer: it is closed once the stream has ended, for any reason, and the SDK has stopped reading the text channel. The producer selects on it at each send, so it never blocks on a stream that has ended. It is not a signal for the reader: keep reading audio until `Next` returns false, or call `Close()` when you stop. The stream buffers up to 100 unread chunks. When another chunk arrives while 100 wait, the SDK holds it until you read one and reads nothing more from the server meanwhile, so it cannot see the server's finish or error, and `Done()` stays open. Use a new text channel for each stream: `select` picks at random among ready cases, so a producer whose send stays ready (a buffered channel, or another reader) can send more than once after `Done()` is closed, and that text goes to whoever reads the channel next.
 
+#### Voice agents: when the reply pauses
+
+The server starts speaking once it has about 50 characters, and it keeps the last sentence it received until more text, a flush or the end of the text (`stop`) arrives. So when your text pauses, for example an LLM says "One moment." and then runs a tool, that sentence could wait in silence.
+
+`AutoFlush` handles this by default: when text that ends a sentence (`.`, `!`, `?`, `…`, `。` and similar) is followed by 300 ms with no new text, the SDK sends one flush, and the server speaks what it holds. It never flushes in the middle of a sentence, and not after a number like "3.". To turn it off, set `off := false; opts.AutoFlush = &off`.
+
+To flush yourself, send `fishaudio.Flush` on the text channel. It keeps its place among your chunks and is never spoken. Use it when a short line before a tool call ends without punctuation:
+
+```go
+textChan <- "Let me check that for you"
+textChan <- fishaudio.Flush // speak it now, while the tool runs
+```
+
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
 [Learn more](https://docs.fish.audio/features/realtime-streaming)

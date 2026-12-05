@@ -1,0 +1,134 @@
+package fishaudio
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/vmihailenco/msgpack/v5"
+)
+
+// flushPause is how long a test leaves the text channel quiet: twice
+// autoFlushDelay, so a flush that is due has been sent.
+const flushPause = 2 * autoFlushDelay
+
+// flushStep is one step of a producer: a chunk to send, or a pause.
+type flushStep struct {
+	text  string
+	pause bool
+}
+
+// runFlushStream streams steps through StreamWebSocket to a local server and
+// returns the events the server received after start, as "text:<text>",
+// "flush" or "stop".
+func runFlushStream(t *testing.T, opts *WebSocketOptions, steps []flushStep) []string {
+	t.Helper()
+	received := make(chan []string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := wsUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("Upgrade error: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var events []string
+		defer func() { received <- events }()
+		if _, _, err := conn.ReadMessage(); err != nil { // start
+			return
+		}
+		for {
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var msg textEvent
+			if err := msgpack.Unmarshal(data, &msg); err != nil {
+				t.Errorf("unmarshal event: %v", err)
+				return
+			}
+			switch msg.Event {
+			case "text":
+				events = append(events, "text:"+msg.Text)
+			case "stop":
+				events = append(events, "stop")
+				finish, _ := msgpack.Marshal(wsResponse{Event: "finish", Reason: "stop"})
+				_ = conn.WriteMessage(websocket.BinaryMessage, finish)
+				return
+			default:
+				events = append(events, msg.Event)
+			}
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+	textChan := make(chan string)
+	stream, err := client.TTS.StreamWebSocket(context.Background(), textChan, nil, opts)
+	if err != nil {
+		t.Fatalf("StreamWebSocket() error = %v", err)
+	}
+	go func() {
+		for _, step := range steps {
+			if step.pause {
+				time.Sleep(flushPause)
+				continue
+			}
+			textChan <- step.text
+		}
+		close(textChan)
+	}()
+	if _, err := stream.Collect(); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	select {
+	case events := <-received:
+		return events
+	case <-time.After(wsEndTimeout):
+		t.Fatal("server did not report its events")
+		return nil
+	}
+}
+
+func checkEvents(t *testing.T, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("events = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestStreamWebSocket_FlushIsSentInOrderAndNeverAsText(t *testing.T) {
+	got := runFlushStream(t, nil, []flushStep{{text: "Hello "}, {text: Flush}, {text: "world"}})
+	checkEvents(t, got, []string{"text:Hello ", "flush", "text:world", "stop"})
+}
+
+func TestStreamWebSocket_AutoFlushAfterSentenceAndPause(t *testing.T) {
+	got := runFlushStream(t, nil, []flushStep{
+		{text: "One moment."}, {pause: true}, {pause: true}, {text: "Here it is"},
+	})
+	checkEvents(t, got, []string{"text:One moment.", "flush", "text:Here it is", "stop"})
+}
+
+func TestStreamWebSocket_NoAutoFlushMidSentenceOrAfterNumber(t *testing.T) {
+	for _, text := range []string{"Your flight leaves at nine", "3."} {
+		t.Run(text, func(t *testing.T) {
+			got := runFlushStream(t, nil, []flushStep{{text: text}, {pause: true}})
+			checkEvents(t, got, []string{"text:" + text, "stop"})
+		})
+	}
+}
+
+func TestStreamWebSocket_AutoFlushOff(t *testing.T) {
+	off := false
+	opts := DefaultWebSocketOptions()
+	opts.AutoFlush = &off
+	got := runFlushStream(t, opts, []flushStep{{text: "One moment."}, {pause: true}})
+	checkEvents(t, got, []string{"text:One moment.", "stop"})
+}

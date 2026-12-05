@@ -957,7 +957,7 @@ func startStreamWithFailingWrites(t *testing.T, client *Client, textChan <-chan 
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	return startWebSocketStream(conn, textChan), netConn
+	return startWebSocketStream(conn, textChan, autoFlushDefault), netConn
 }
 
 // oneText is a text channel that holds one text.
@@ -1420,7 +1420,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	stream := startWebSocketStream(conn, make(chan string))
+	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	firstDone := make(chan struct{})
 	go func() {
@@ -1577,7 +1577,7 @@ func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
 		t.Fatalf("start event error = %v", err)
 	}
 	netConn.fail.Store(true)
-	stream := startWebSocketStream(conn, oneText("hello"))
+	stream := startWebSocketStream(conn, oneText("hello"), autoFlushDefault)
 	t.Cleanup(func() {
 		select {
 		case <-netConn.release:
@@ -1687,7 +1687,7 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	stream := startWebSocketStream(conn, make(chan string))
+	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	<-netConn.entered // the reader committed the error and is closing the connection
 	closeDone := make(chan struct{})
