@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,12 +118,19 @@ func TestStreamWebSocket_AutoFlushAfterSentenceAndPause(t *testing.T) {
 }
 
 func TestStreamWebSocket_NoAutoFlushMidSentenceOrAfterNumber(t *testing.T) {
-	for _, text := range []string{"Your flight leaves at nine", "3.", "3.  ", "step ٣."} {
+	for _, text := range []string{"Your flight leaves at nine", "3.", "3." + strings.Repeat(" ", 31), "step ٣.", "３．"} {
 		t.Run(text, func(t *testing.T) {
 			got := runFlushStream(t, nil, []flushStep{{text: text}, {pause: true}})
 			checkEvents(t, got, []string{"text:" + text, "stop"})
 		})
 	}
+}
+
+func TestStreamWebSocket_SameTextSameFlushHoweverSplit(t *testing.T) {
+	// The space before the quote must survive the split: the quote opens
+	// the next sentence, it does not close "Ready?".
+	got := runFlushStream(t, nil, []flushStep{{text: "Ready? "}, {text: "\""}, {pause: true}})
+	checkEvents(t, got, []string{"text:Ready? ", "text:\"", "stop"})
 }
 
 func TestStreamWebSocket_AutoFlushOff(t *testing.T) {

@@ -312,25 +312,31 @@ const autoFlushDelay = 300 * time.Millisecond
 // are kept to decide whether it ends a sentence.
 const autoFlushTailSize = 32
 
-// sentenceEnd matches text that ends a sentence: one of ! ? … 。 ！ ？ ．, or
-// a "." not directly after a digit (so "3." does not count), then optionally
-// closing quotes or brackets. appendTail has removed trailing spaces and line
-// breaks.
-var sentenceEnd = regexp.MustCompile(`(?:[!?…。！？．]|(?:^|[^\p{Nd}])\.)["'”’)\]}」』》]*$`)
+// sentenceEnd matches text that ends a sentence: one of ! ? … 。 ！ ？, or
+// a "." or "．" not directly after a digit (so "3." does not count), then
+// optionally closing quotes or brackets.
+var sentenceEnd = regexp.MustCompile(`(?:[!?…。！？]|(?:^|[^\p{Nd}])[.．])["'”’)\]}」』》]*$`)
 
-// appendTail returns the last autoFlushTailSize bytes of tail+text, cut at
-// the start of a rune.
-func appendTail(tail, text string) string {
-	// Trailing spaces and line breaks are not kept: "3.   " still ends in "3."
-	tail = strings.TrimRight(tail+text, " \t\r\n")
-	if len(tail) <= autoFlushTailSize {
-		return tail
+// appendTail returns the tail after text is sent, and whether it ends a
+// sentence. The check leaves out trailing spaces and line breaks ("3.   "
+// still ends in "3."); the tail keeps one space for them, so that text
+// arriving later sees the same separator however the source split it. The
+// tail is the last autoFlushTailSize bytes, cut at the start of a rune.
+func appendTail(tail, text string) (string, bool) {
+	all := tail + text
+	kept := strings.TrimRight(all, " \t\r\n")
+	trimmed := len(kept) < len(all)
+	if len(kept) > autoFlushTailSize {
+		kept = kept[len(kept)-autoFlushTailSize:]
+		for len(kept) > 0 && !utf8.RuneStart(kept[0]) {
+			kept = kept[1:]
+		}
 	}
-	tail = tail[len(tail)-autoFlushTailSize:]
-	for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
-		tail = tail[1:]
+	ended := sentenceEnd.MatchString(kept)
+	if trimmed {
+		kept += " "
 	}
-	return tail
+	return kept, ended
 }
 
 // wsResponse represents a WebSocket response message.
@@ -515,8 +521,9 @@ func (w *wsSession) sendText(textChan <-chan string) {
 				return
 			}
 			if w.autoFlush {
-				tail = appendTail(tail, text)
-				if sentenceEnd.MatchString(tail) {
+				var ended bool
+				tail, ended = appendTail(tail, text)
+				if ended {
 					pause = time.NewTimer(autoFlushDelay)
 					pauseC = pause.C
 				}
