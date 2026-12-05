@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/fishaudio/fish-audio-go/compare/v1.4.1...v1.5.0) (2026-12-05)
+
+
+### Features
+
+* **tts:** flush realtime text when the source pauses after a sentence ([#52](https://github.com/fishaudio/fish-audio-go/issues/52)) ([4daaffc](https://github.com/fishaudio/fish-audio-go/commit/4daaffc1c2534ec8d36558402fed3b771bc469c8))
+
 ## [1.4.1](https://github.com/fishaudio/fish-audio-go/compare/v1.4.0...v1.4.1) (2026-12-04)
 
 
