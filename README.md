@@ -259,7 +259,13 @@ for stream.Next() {
 	case *fishaudio.ASRDraftEvent: // the turn so far, not final
 		fmt.Println("...", e.Text)
 	case *fishaudio.ASRCommittedEvent: // the final transcript of the turn
-		fmt.Println(e.Text)
+		if e.Degraded { // the final pass failed: this is the turn's last draft
+			fmt.Println(e.Text, "(low confidence)")
+		} else {
+			fmt.Println(e.Text)
+		}
+	case *fishaudio.ASRErrorEvent: // the session survived it and goes on
+		log.Printf("%s: %s", e.ErrorType, e.Message)
 	}
 }
 if err := stream.Err(); err != nil {
@@ -277,9 +283,9 @@ if err := stream.Err(); err != nil {
 
 **During the session.** The stream also sends control messages, in order with the audio: `Finalize()` commits the current turn (push-to-talk), `AgentSpeaking(bool)`, `AddContext(...)` and `ReplaceContext(...)` are for voice agents, `Configure(...)` changes settings, and `Keepalive()` keeps an idle session open.
 
-**Ending a session.** Close the audio channel to end normally: the last event is `ASRSessionDoneEvent`. `stream.Close()` or canceling `ctx` ends it at once. If your audio source fails, cancel `ctx` with the error (`context.WithCancelCause`) and `stream.Err()` returns it. The SDK sends a WebSocket ping every 20 seconds, which keeps a session open, and billed, while no audio arrives: close the channel when your source stops, or set `WebSocketOptions.PingInterval` to 0 to let the server close idle sessions.
+**Ending a session.** Close the audio channel to end normally: the last event is `ASRSessionDoneEvent`. `stream.Close()` or canceling `ctx` ends it at once. The client's `WithTimeout` does not apply to this stream and only the handshake has a limit of its own, so bound the whole session with `ctx`: `ctx, cancel := context.WithTimeout(ctx, time.Minute)` before `StreamWebSocket`, and `stream.Err()` returns `context.DeadlineExceeded` when it fires. If your audio source fails, cancel `ctx` with the error (`context.WithCancelCause`) and `stream.Err()` returns it. The SDK sends a WebSocket ping every 20 seconds, which keeps a session open, and billed, while no audio arrives: close the channel when your source stops, or set `WebSocketOptions.PingInterval` to 0 to let the server close idle sessions.
 
-**Errors.** A refused connection is returned by `StreamWebSocket` as the usual API error (`*AuthenticationError`, `*RateLimitError`, ...), and so is an invalid configuration, as `*ASRRealtimeError`. A session the server ends abnormally makes `stream.Err()` return `*ASRRealtimeError`, with the server's `ErrorType`, `Code`, `RequestID` and the WebSocket `CloseCode`; a lost connection returns `*WebSocketError`.
+**Errors.** A refused connection is returned by `StreamWebSocket` as the usual API error (`*AuthenticationError`, `*RateLimitError`, ...), and so is an invalid configuration, as `*ASRRealtimeError`. A session the server ends abnormally makes `stream.Err()` return `*ASRRealtimeError`, with the server's `ErrorType`, `Code`, `RequestID` and the WebSocket `CloseCode`; a lost connection returns `*WebSocketError`. A connection that closes before `ASRSessionDoneEvent`, even with code 1000, is an `*ASRRealtimeError` too, so when `stream.Err()` is nil you have the whole transcript.
 
 [Learn more](https://docs.fish.audio/features/speech-to-text/realtime)
 
