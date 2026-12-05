@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/vmihailenco/msgpack/v5"
@@ -139,4 +140,33 @@ func TestStreamWebSocket_AutoFlushOff(t *testing.T) {
 	opts.AutoFlush = &off
 	got := runFlushStream(t, opts, []flushStep{{text: "One moment."}, {pause: true}})
 	checkEvents(t, got, []string{"text:One moment.", "stop"})
+}
+
+func TestAppendTail(t *testing.T) {
+	cases := []struct {
+		chunks []string
+		ended  bool
+	}{
+		{[]string{"One moment."}, true},
+		{[]string{"One moment.", "  \n"}, true},
+		{[]string{"The fee is 3." + strings.Repeat(" ", 31)}, false},
+		{[]string{"Ready? ", "\""}, false},
+		{[]string{"Ready? \""}, false},
+		{[]string{"「" + strings.Repeat("猫", 20) + "。」"}, true}, // cut inside a rune: still a whole sentence end
+		{[]string{"３．"}, false},
+		{[]string{"猫．"}, true},
+	}
+	for _, c := range cases {
+		var tail string
+		var ended bool
+		for _, chunk := range c.chunks {
+			tail, ended = appendTail(tail, chunk)
+		}
+		if ended != c.ended {
+			t.Errorf("%q: ended = %v, want %v", c.chunks, ended, c.ended)
+		}
+		if !utf8.ValidString(tail) || len(strings.TrimRight(tail, " ")) > autoFlushTailSize {
+			t.Errorf("%q: tail %q is not a valid tail", c.chunks, tail)
+		}
+	}
 }

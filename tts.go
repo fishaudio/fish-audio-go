@@ -499,35 +499,43 @@ func (w *wsSession) sendText(textChan <-chan string) {
 	}
 	defer disarm()
 
+	// handle forwards one receive from textChan; true means stop.
+	handle := func(text string, ok bool) bool {
+		disarm()
+		if !ok {
+			if err := w.send(closeEvent{Event: "stop"}, "stop event"); err != nil {
+				w.finish(err)
+			}
+			return true
+		}
+		if text == Flush {
+			tail = ""
+			if err := w.send(closeEvent{Event: "flush"}, "flush event"); err != nil {
+				w.finish(err)
+				return true
+			}
+			return false
+		}
+		if err := w.send(textEvent{Event: "text", Text: text}, "text"); err != nil {
+			w.finish(err)
+			return true
+		}
+		if w.autoFlush {
+			var ended bool
+			tail, ended = appendTail(tail, text)
+			if ended {
+				pause = time.NewTimer(autoFlushDelay)
+				pauseC = pause.C
+			}
+		}
+		return false
+	}
+
 	for {
 		select {
 		case text, ok := <-textChan:
-			disarm()
-			if !ok {
-				if err := w.send(closeEvent{Event: "stop"}, "stop event"); err != nil {
-					w.finish(err)
-				}
+			if handle(text, ok) {
 				return
-			}
-			if text == Flush {
-				tail = ""
-				if err := w.send(closeEvent{Event: "flush"}, "flush event"); err != nil {
-					w.finish(err)
-					return
-				}
-				continue
-			}
-			if err := w.send(textEvent{Event: "text", Text: text}, "text"); err != nil {
-				w.finish(err)
-				return
-			}
-			if w.autoFlush {
-				var ended bool
-				tail, ended = appendTail(tail, text)
-				if ended {
-					pause = time.NewTimer(autoFlushDelay)
-					pauseC = pause.C
-				}
 			}
 		case <-pauseC:
 			pause, pauseC = nil, nil
@@ -536,6 +544,16 @@ func (w *wsSession) sendText(textChan <-chan string) {
 			select {
 			case <-w.result.done:
 				return
+			default:
+			}
+			// Nor flush when text was waiting too: the source did not pause,
+			// this goroutine was late.
+			select {
+			case text, ok := <-textChan:
+				if handle(text, ok) {
+					return
+				}
+				continue
 			default:
 			}
 			tail = ""
