@@ -117,7 +117,7 @@ func TestStreamWebSocket_AutoFlushAfterSentenceAndPause(t *testing.T) {
 }
 
 func TestStreamWebSocket_NoAutoFlushMidSentenceOrAfterNumber(t *testing.T) {
-	for _, text := range []string{"Your flight leaves at nine", "3."} {
+	for _, text := range []string{"Your flight leaves at nine", "3.", "3.  ", "step ٣."} {
 		t.Run(text, func(t *testing.T) {
 			got := runFlushStream(t, nil, []flushStep{{text: text}, {pause: true}})
 			checkEvents(t, got, []string{"text:" + text, "stop"})

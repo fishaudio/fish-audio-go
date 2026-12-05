@@ -332,7 +332,7 @@ Closing the text channel tells the API that all text was sent, and the stream fi
 
 The server starts speaking once it has about 50 characters, and it keeps the last sentence it received until more text, a flush or the end of the text (`stop`) arrives. So when your text pauses, for example an LLM says "One moment." and then runs a tool, that sentence could wait in silence.
 
-`AutoFlush` handles this by default: when text that ends a sentence (`.`, `!`, `?`, `…`, `。` and similar) is followed by 300 ms with no new text, the SDK sends one flush, and the server speaks what it holds. It never flushes in the middle of a sentence, and not after a number like "3.". To turn it off, set `off := false; opts.AutoFlush = &off`.
+`AutoFlush` handles this by default: when text that ends a sentence (`.`, `!`, `?`, `…`, `。` and similar) is followed by 300 ms with no new text, the SDK sends one flush, and the server speaks what it holds. It flushes only at the end of a sentence, never after a number such as "3."; an abbreviation such as "Dr." just before a pause counts as an end. To turn it off, set `off := false; opts.AutoFlush = &off`.
 
 To flush yourself, send `fishaudio.Flush` on the text channel. It keeps its place among your chunks and is never spoken. Use it when a short line before a tool call ends without punctuation:
 

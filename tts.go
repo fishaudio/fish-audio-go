@@ -313,14 +313,16 @@ const autoFlushDelay = 300 * time.Millisecond
 const autoFlushTailSize = 32
 
 // sentenceEnd matches text that ends a sentence: one of ! ? … 。 ！ ？ ．, or
-// a "." not directly after an ASCII digit (so "3." does not count), then
-// optionally closing quotes or brackets and whitespace.
-var sentenceEnd = regexp.MustCompile(`(?:[!?…。！？．]|(?:^|[^0-9])\.)["'”’)\]}」』》]*\s*$`)
+// a "." not directly after a digit (so "3." does not count), then optionally
+// closing quotes or brackets. appendTail has removed trailing spaces and line
+// breaks.
+var sentenceEnd = regexp.MustCompile(`(?:[!?…。！？．]|(?:^|[^\p{Nd}])\.)["'”’)\]}」』》]*$`)
 
 // appendTail returns the last autoFlushTailSize bytes of tail+text, cut at
 // the start of a rune.
 func appendTail(tail, text string) string {
-	tail += text
+	// Trailing spaces and line breaks are not kept: "3.   " still ends in "3."
+	tail = strings.TrimRight(tail+text, " \t\r\n")
 	if len(tail) <= autoFlushTailSize {
 		return tail
 	}
