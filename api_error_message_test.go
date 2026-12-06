@@ -372,6 +372,10 @@ func longFirstEntryBody() string {
 // short ones, the bytes allocated stay near a few copies of the 57 KB body
 // (they were 6.9 MB when the line was joined again for each entry taken
 // back). testing.Benchmark counts the bytes, which AllocsPerRun does not.
+//
+// The limit is 2 MiB because CI runs this test with -race, which makes the
+// same code allocate about 2.5 times as much: 0.41 MB without -race,
+// 1.03 to 1.05 MB with it. A 1 MiB limit failed there from time to time.
 func TestNewAPIError_EntriesLineBytes(t *testing.T) {
 	body := longFirstEntryBody()
 	result := testing.Benchmark(func(b *testing.B) {
@@ -381,7 +385,7 @@ func TestNewAPIError_EntriesLineBytes(t *testing.T) {
 		}
 	})
 	t.Logf("%d bytes, %d allocations per message", result.AllocedBytesPerOp(), result.AllocsPerOp())
-	if bytes := result.AllocedBytesPerOp(); bytes > 1<<20 {
-		t.Errorf("%d bytes allocated per message for a %d-byte body, want at most 1 MiB", bytes, len(body))
+	if bytes := result.AllocedBytesPerOp(); bytes > 2<<20 {
+		t.Errorf("%d bytes allocated per message for a %d-byte body, want at most 2 MiB", bytes, len(body))
 	}
 }
