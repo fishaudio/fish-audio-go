@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -19,6 +20,10 @@ import (
 
 const (
 	asrRealtimePath = "/v1/asr/realtime"
+
+	// asrModelStream1LegacyName is an earlier name of transcribe-stream-1
+	// that the API still takes.
+	asrModelStream1LegacyName ASRModel = "transcribe-1-pro-realtime"
 
 	// asrEventBuffer is how many events a session holds for a consumer that
 	// reads slowly. When it is full the session stops reading from the
@@ -135,7 +140,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 
 	model := params.Model
 	if model == "" {
-		model = ASRModelTranscribeStream1
+		model = ASRModelTranscribeStream2
 	}
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
 
@@ -168,6 +173,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	stream := &ASRRealtimeStream{
 		Header:  resp.Header,
 		conn:    conn,
+		model:   model,
 		events:  make(chan ASREvent, asrEventBuffer),
 		control: make(chan asrControl),
 		started: make(chan struct{}),
@@ -258,6 +264,8 @@ type ASRRealtimeStream struct {
 	Header http.Header `json:"-"`
 
 	conn *websocket.Conn
+	// model is the model the handshake asked for.
+	model ASRModel
 	// control hands control messages to sendLoop, the only writer of data
 	// frames, so that they keep their place among the audio chunks.
 	control chan asrControl
@@ -690,6 +698,7 @@ func (s *ASRRealtimeStream) readLoop() {
 			select {
 			case <-s.started:
 			default:
+				warnIfOtherModel(s.model, e)
 				close(s.started)
 			}
 		}
@@ -975,4 +984,24 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 		return
 	}
 	s.finish(err)
+}
+
+// warnIfOtherModel logs a warning when the session is served by another model
+// than the one asked for. The API does not refuse a model name it does not
+// know: it serves the session with transcribe-stream-1 and bills it as such,
+// so a misspelled name would otherwise go unnoticed. The legacy name of
+// transcribe-stream-1 is served by it on purpose.
+func warnIfOtherModel(asked ASRModel, started *ASRSessionStartedEvent) {
+	served, _ := started.Config["model"].(string)
+	if served == "" || served == string(asked) {
+		return
+	}
+	if asked == asrModelStream1LegacyName && served == string(ASRModelTranscribeStream1) {
+		return
+	}
+	slog.Warn("fishaudio: the realtime speech-to-text session is served by another model than the one asked for; check the spelling of ASRRealtimeParams.Model",
+		slog.String("asked", string(asked)),
+		slog.String("served", served),
+		slog.String("session_id", started.SessionID),
+	)
 }

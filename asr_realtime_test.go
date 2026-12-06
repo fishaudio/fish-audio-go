@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -129,7 +130,7 @@ func TestASRRealtime_BasicFlow(t *testing.T) {
 	if got := header.Get("Authorization"); got != "Bearer test-key" {
 		t.Errorf("Authorization = %q", got)
 	}
-	if got := header.Get("model"); got != "transcribe-stream-1" {
+	if got := header.Get("model"); got != "transcribe-stream-2" {
 		t.Errorf("model header = %q, want the realtime default", got)
 	}
 	if got := header.Values("User-Agent"); len(got) != 1 || got[0] != userAgent {
@@ -208,9 +209,9 @@ func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
 		params *ASRRealtimeParams
 		want   string // "" when the session starts
 	}{
-		"stream-1, TextFormat":           {&ASRRealtimeParams{Results: &ASRResults{TextFormat: ASRTextFormatWritten}}, "results.text_format is not supported by this model"},
-		"stream-1, PrimarySpeaker false": {&ASRRealtimeParams{Results: &ASRResults{PrimarySpeaker: Bool(false)}}, "results.primary_speaker is not supported by this model"},
-		"stream-1, LanguageHints":        {&ASRRealtimeParams{LanguageHints: Strings("en")}, ""},
+		"stream-1, TextFormat":           {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{TextFormat: ASRTextFormatWritten}}, "results.text_format is not supported by this model"},
+		"stream-1, PrimarySpeaker false": {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{PrimarySpeaker: Bool(false)}}, "results.primary_speaker is not supported by this model"},
+		"stream-1, LanguageHints":        {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, LanguageHints: Strings("en")}, ""},
 		"a misspelled model is stream-1": {&ASRRealtimeParams{Model: "transcribe-steam-2", Results: &ASRResults{PrimarySpeaker: Bool(true)}}, "results.primary_speaker is not supported by this model"},
 		"stream-2, two LanguageHints":    {&ASRRealtimeParams{Model: ASRModelTranscribeStream2, LanguageHints: Strings("en", "zh")}, "language_hints supports at most one language"},
 	} {
@@ -2705,5 +2706,103 @@ func TestASRRealtime_RefusedHandshakeKeepsHeaders(t *testing.T) {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Header.Get("x-fish-trace-id") != "trace-123" {
 		t.Errorf("errors.As(*APIError) header = %v, want the trace id", apiErr)
+	}
+}
+
+// slogCapture collects the records logged through the default slog logger
+// while a test runs.
+type slogCapture struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (c *slogCapture) Enabled(context.Context, slog.Level) bool { return true }
+func (c *slogCapture) Handle(_ context.Context, r slog.Record) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.records = append(c.records, r.Clone())
+	return nil
+}
+func (c *slogCapture) WithAttrs([]slog.Attr) slog.Handler { return c }
+func (c *slogCapture) WithGroup(string) slog.Handler      { return c }
+
+// modelWarnings returns the asked/served pairs of the model warnings logged.
+func (c *slogCapture) modelWarnings() [][2]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out [][2]string
+	for _, r := range c.records {
+		if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "served by another model") {
+			continue
+		}
+		var pair [2]string
+		r.Attrs(func(a slog.Attr) bool {
+			switch a.Key {
+			case "asked":
+				pair[0] = a.Value.String()
+			case "served":
+				pair[1] = a.Value.String()
+			}
+			return true
+		})
+		out = append(out, pair)
+	}
+	return out
+}
+
+// With no Model the session is a transcribe-stream-2 one.
+func TestASRRealtime_DefaultModelIsStream2(t *testing.T) {
+	asrTestDeadline(t)
+	for name, params := range map[string]*ASRRealtimeParams{
+		"nil params":  nil,
+		"zero params": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
+			stream := mustStream(t, f, context.Background(), audioOf([]byte{0, 0}), params)
+			events := collect(t, stream)
+			if got := f.header().Get("model"); got != "transcribe-stream-2" {
+				t.Errorf("model header = %q, want transcribe-stream-2", got)
+			}
+			started, _ := events[0].(*ASRSessionStartedEvent)
+			if started == nil || started.Config["model"] != "transcribe-stream-2" {
+				t.Errorf("first event = %+v, want a transcribe-stream-2 session", events[0])
+			}
+		})
+	}
+}
+
+// The API serves a model name it does not know with transcribe-stream-1 and
+// says nothing. The SDK says it: one warning per session, and none when the
+// session is served by the model asked for.
+func TestASRRealtime_WarnsWhenServedByAnotherModel(t *testing.T) {
+	asrTestDeadline(t)
+	capture := &slogCapture{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(capture))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	for _, tt := range []struct {
+		model ASRModel
+		want  [][2]string
+	}{
+		{"", nil},
+		{ASRModelTranscribeStream2, nil},
+		{ASRModelTranscribeStream1, nil},
+		{"transcribe-1-pro-realtime", nil}, // the legacy name of transcribe-stream-1
+		{"transcribe-steam-2", [][2]string{{"transcribe-steam-2", "transcribe-stream-1"}}},
+	} {
+		capture.mu.Lock()
+		capture.records = nil
+		capture.mu.Unlock()
+		f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
+		stream := mustStream(t, f, context.Background(), audioOf([]byte{0, 0}), &ASRRealtimeParams{Model: tt.model})
+		collect(t, stream)
+		if err := stream.Err(); err != nil {
+			t.Errorf("Model %q: Err() = %v", tt.model, err)
+		}
+		if got := capture.modelWarnings(); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Model %q: warnings = %v, want %v", tt.model, got, tt.want)
+		}
 	}
 }
