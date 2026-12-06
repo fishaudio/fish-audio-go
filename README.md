@@ -242,7 +242,7 @@ for _, turn := range result.SpeakerTurns {
 
 ### Realtime Speech-to-Text
 
-Stream live audio and get the transcript turn by turn, with `transcribe-stream-2` (recommended) or `transcribe-stream-1` (the default). Send 16-bit little-endian mono PCM on a channel, 20-40 ms per chunk, and read the events the server sends back:
+Stream live audio and get the transcript turn by turn, with `transcribe-stream-2` (the default) or `transcribe-stream-1`. Send 16-bit little-endian mono PCM on a channel, 20-40 ms per chunk, and read the events the server sends back:
 
 ```go
 audio := make(chan []byte)
@@ -295,17 +295,16 @@ if err := stream.Err(); err != nil {
 
 **Events.** Each event is its own type: `ASRSessionStartedEvent`, `ASRSpeechStartEvent`, `ASRUserTurnTakenEvent`, `ASRDraftEvent`, `ASREagerEndOfTurnEvent`, `ASRTurnResumedEvent`, `ASRUserBackchannelEvent`, `ASRCommittedEvent`, `ASRVADEvent`, `ASREOTProbEvent`, `ASRConfiguredEvent`, `ASRProgressEvent`, `ASRErrorEvent` (an error the session survived) and `ASRSessionDoneEvent`. Message types the SDK does not know are skipped.
 
-**transcribe-stream-2.** Set `Model: fishaudio.ASRModelTranscribeStream2` to use it. It takes three options of its own:
+**Models.** `transcribe-stream-2` is the default; set `Model: fishaudio.ASRModelTranscribeStream1` for the earlier model. `transcribe-stream-2` takes three options of its own:
 
 - `Results.TextFormat` is the style for numbers, amounts and times: `ASRTextFormatWritten` (the default, "$25 at 3:30 PM") or `ASRTextFormatSpoken` ("twenty-five dollars at three thirty PM"). `transcribe-stream-1` refuses it with an `invalid_config` error.
 - `Results.PrimarySpeaker: fishaudio.Bool(true)` transcribes the person speaking to your agent and leaves out other voices in the background. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it.
 - `LanguageHints: fishaudio.Strings("en")` names the language you expect, so accented speech is transcribed in the right language. The server takes one language code at present; more than one, or a code it does not support, is an `invalid_config` error. `transcribe-stream-1` ignores it.
 
-A field you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error.
+An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
 
 ```go
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
-	Model: fishaudio.ASRModelTranscribeStream2,
 	Results: &fishaudio.ASRResults{
 		TextFormat:     fishaudio.ASRTextFormatSpoken,
 		PrimarySpeaker: fishaudio.Bool(true),

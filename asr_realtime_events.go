@@ -106,14 +106,16 @@ type ASRContext struct {
 }
 
 // ASRRealtimeParams contains parameters for a realtime speech-to-text session.
-// The zero value is a valid session: 16 kHz audio, auto turn detection, and
-// the server's defaults for everything else.
+// The zero value is a valid session: transcribe-stream-2, 16 kHz audio, auto
+// turn detection, and the server's defaults for everything else.
 type ASRRealtimeParams struct {
 	// Model is the realtime model, sent as the "model" header:
 	// ASRModelTranscribeStream2 (recommended) or ASRModelTranscribeStream1.
-	// Default: ASRModelTranscribeStream1. The API serves any name it does
+	// Default: ASRModelTranscribeStream2. The API serves any name it does
 	// not know with transcribe-stream-1, without an error:
-	// ASRSessionStartedEvent.Config["model"] is the model serving the session.
+	// ASRSessionStartedEvent.Config["model"] is the model serving the
+	// session, and the SDK logs a warning with log/slog when it is not the
+	// model asked for.
 	Model ASRModel
 	// SampleRate is the sample rate of your audio in Hz: 8000, 12000, 16000,
 	// 22050, 24000, 32000, 44100 or 48000. The server converts it, so do not

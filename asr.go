@@ -73,12 +73,11 @@ const (
 	ASRModelTranscribe1Pro ASRModel = "transcribe-1-pro"
 	// ASRModelTranscribe2Pro is the recommended model for file transcription.
 	ASRModelTranscribe2Pro ASRModel = "transcribe-2-pro"
-	// ASRModelTranscribeStream1 is the earlier realtime model. It is the
-	// default of ASRService.StreamWebSocket, and what the API serves when the
-	// model name is not one it knows.
+	// ASRModelTranscribeStream1 is the earlier realtime model. It is what
+	// the API serves when the model name is not one it knows.
 	ASRModelTranscribeStream1 ASRModel = "transcribe-stream-1"
-	// ASRModelTranscribeStream2 is the recommended realtime model, for
-	// ASRService.StreamWebSocket. It also takes ASRResults.TextFormat,
+	// ASRModelTranscribeStream2 is the recommended realtime model, and the
+	// default of ASRService.StreamWebSocket. It also takes ASRResults.TextFormat,
 	// ASRResults.PrimarySpeaker and ASRRealtimeParams.LanguageHints.
 	ASRModelTranscribeStream2 ASRModel = "transcribe-stream-2"
 )
