@@ -301,7 +301,7 @@ if err := stream.Err(); err != nil {
 - `Results.PrimarySpeaker: fishaudio.Bool(true)` transcribes the person speaking to your agent and leaves out other voices in the background. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it.
 - `LanguageHints: fishaudio.Strings("en")` names the language you expect, so accented speech is transcribed in the right language. The server takes one language code at present; more than one, or a code it does not support, is an `invalid_config` error. `transcribe-stream-1` ignores it.
 
-A field you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When the model serving the session is not the one you asked for, the SDK logs a warning with `log/slog`.
+An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
 
 ```go
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{

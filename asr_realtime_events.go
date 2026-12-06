@@ -106,8 +106,8 @@ type ASRContext struct {
 }
 
 // ASRRealtimeParams contains parameters for a realtime speech-to-text session.
-// The zero value is a valid session: 16 kHz audio, auto turn detection, and
-// the server's defaults for everything else.
+// The zero value is a valid session: transcribe-stream-2, 16 kHz audio, auto
+// turn detection, and the server's defaults for everything else.
 type ASRRealtimeParams struct {
 	// Model is the realtime model, sent as the "model" header:
 	// ASRModelTranscribeStream2 (recommended) or ASRModelTranscribeStream1.

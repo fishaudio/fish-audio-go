@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -2778,9 +2779,15 @@ func TestASRRealtime_DefaultModelIsStream2(t *testing.T) {
 func TestASRRealtime_WarnsWhenServedByAnotherModel(t *testing.T) {
 	asrTestDeadline(t)
 	capture := &slogCapture{}
-	previous := slog.Default()
+	// SetDefault also points the log package at the new handler: put both
+	// back as they were.
+	previous, logWriter, logFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(capture))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		log.SetOutput(logWriter)
+		log.SetFlags(logFlags)
+	})
 
 	for _, tt := range []struct {
 		model ASRModel
@@ -2790,6 +2797,7 @@ func TestASRRealtime_WarnsWhenServedByAnotherModel(t *testing.T) {
 		{ASRModelTranscribeStream2, nil},
 		{ASRModelTranscribeStream1, nil},
 		{"transcribe-1-pro-realtime", nil}, // the legacy name of transcribe-stream-1
+		{" transcribe-stream-2\t", nil},    // the header is sent without the spaces and tabs around it
 		{"transcribe-steam-2", [][2]string{{"transcribe-steam-2", "transcribe-stream-1"}}},
 	} {
 		capture.mu.Lock()
@@ -2801,8 +2809,57 @@ func TestASRRealtime_WarnsWhenServedByAnotherModel(t *testing.T) {
 		if err := stream.Err(); err != nil {
 			t.Errorf("Model %q: Err() = %v", tt.model, err)
 		}
-		if got := capture.modelWarnings(); !reflect.DeepEqual(got, tt.want) {
+		if got := f.header().Get("model"); tt.model != "" && got != strings.Trim(string(tt.model), " \t") {
+			t.Errorf("Model %q: model header = %q", tt.model, got)
+		}
+		// The warning is logged on its own goroutine: give it a moment.
+		var got [][2]string
+		for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			if got = capture.modelWarnings(); len(got) >= len(tt.want) && len(tt.want) > 0 {
+				break
+			}
+			if len(tt.want) == 0 && time.Until(deadline) < 900*time.Millisecond {
+				break
+			}
+		}
+		if !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("Model %q: warnings = %v, want %v", tt.model, got, tt.want)
 		}
 	}
 }
+
+// A log handler that blocks holds back neither the session nor its end.
+func TestASRRealtime_BlockedLogHandlerDoesNotHoldTheSession(t *testing.T) {
+	asrTestDeadline(t)
+	release := make(chan struct{})
+	previous, logWriter, logFlags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(blockingHandler{release}))
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		log.SetOutput(logWriter)
+		log.SetFlags(logFlags)
+	})
+
+	f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
+	stream := mustStream(t, f, context.Background(), audioOf([]byte{0, 0}), &ASRRealtimeParams{Model: "transcribe-steam-2"})
+	events := collect(t, stream)
+	// The session ran to its end with the handler still blocked: let the
+	// warning's goroutine go before the test ends.
+	close(release)
+	if _, ok := events[len(events)-1].(*ASRSessionDoneEvent); !ok {
+		t.Errorf("last event = %T, want *ASRSessionDoneEvent", events[len(events)-1])
+	}
+	if err := stream.Err(); err != nil {
+		t.Errorf("Err() = %v", err)
+	}
+}
+
+type blockingHandler struct{ release chan struct{} }
+
+func (blockingHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h blockingHandler) Handle(context.Context, slog.Record) error {
+	<-h.release
+	return nil
+}
+func (h blockingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h blockingHandler) WithGroup(string) slog.Handler      { return h }

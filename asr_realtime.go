@@ -698,7 +698,9 @@ func (s *ASRRealtimeStream) readLoop() {
 			select {
 			case <-s.started:
 			default:
-				warnIfOtherModel(s.model, e)
+				// On its own goroutine: a log handler that blocks must not
+				// hold the session, or its end, back.
+				go warnIfOtherModel(s.model, e)
 				close(s.started)
 			}
 		}
@@ -993,6 +995,8 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 // transcribe-stream-1 is served by it on purpose.
 func warnIfOtherModel(asked ASRModel, started *ASRSessionStartedEvent) {
 	served, _ := started.Config["model"].(string)
+	// As the server reads the header: without the spaces and tabs around it.
+	asked = ASRModel(strings.Trim(string(asked), " \t"))
 	if served == "" || served == string(asked) {
 		return
 	}
