@@ -66,14 +66,17 @@ type ASRResults struct {
 	// TextFormat is for transcribe-stream-2 only. It chooses how numbers,
 	// amounts and times are written: ASRTextFormatWritten ("$25 at 3:30 PM",
 	// the default) or ASRTextFormatSpoken ("twenty-five dollars at three
-	// thirty PM"). transcribe-stream-1 refuses the field with an
+	// thirty PM"). Set it when the session starts: the API defines it for
+	// the whole session. transcribe-stream-1 refuses the field with an
 	// invalid_config error, so leave it empty there.
 	TextFormat ASRTextFormat `msgpack:"text_format,omitempty"`
 	// PrimarySpeaker is for transcribe-stream-2 only. Bool(true) transcribes
 	// the person speaking to your agent and leaves out other voices in the
 	// background. Default: false. It can be changed with Configure.
 	// transcribe-stream-1 refuses the field, also when it is Bool(false), so
-	// leave it nil there.
+	// leave it nil there: at the start that is an invalid_config error, and
+	// a Configure that carries it changes nothing (ASRConfiguredEvent.OK is
+	// false, with the reason in Message).
 	PrimarySpeaker *bool `msgpack:"primary_speaker,omitempty"`
 }
 
