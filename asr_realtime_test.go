@@ -169,6 +169,94 @@ func TestASRRealtime_ModelHeader(t *testing.T) {
 	}
 }
 
+// transcribe-stream-2: the model header selects it, session_started names the
+// model serving the session and echoes the options in effect.
+func TestASRRealtime_Stream2Session(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
+	stream := mustStream(t, f, context.Background(), audioOf([]byte{0, 0}), &ASRRealtimeParams{
+		Model:         ASRModelTranscribeStream2,
+		Results:       &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true)},
+		LanguageHints: Strings("en"),
+	})
+	events := collect(t, stream)
+	if got := f.header().Get("model"); got != "transcribe-stream-2" {
+		t.Errorf("model header = %q", got)
+	}
+	started, _ := events[0].(*ASRSessionStartedEvent)
+	if started == nil {
+		t.Fatalf("first event = %T, want *ASRSessionStartedEvent", events[0])
+	}
+	results, _ := started.Config["results"].(map[string]interface{})
+	hints, _ := started.Config["language_hints"].([]interface{})
+	if started.Config["model"] != "transcribe-stream-2" || results["text_format"] != "spoken" ||
+		results["primary_speaker"] != true || len(hints) != 1 || hints[0] != "en" {
+		t.Errorf("session_started.config = %v", started.Config)
+	}
+	if err := stream.Err(); err != nil {
+		t.Errorf("Err() = %v", err)
+	}
+}
+
+// What the models do with options that are not theirs comes back as the
+// server's own error, from StreamWebSocket: transcribe-stream-1 refuses
+// TextFormat and PrimarySpeaker (also Bool(false)), transcribe-stream-2
+// refuses a second language hint. transcribe-stream-1 ignores LanguageHints.
+func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
+	asrTestDeadline(t)
+	for name, tt := range map[string]struct {
+		params *ASRRealtimeParams
+		want   string // "" when the session starts
+	}{
+		"stream-1, TextFormat":           {&ASRRealtimeParams{Results: &ASRResults{TextFormat: ASRTextFormatWritten}}, "results.text_format is not supported by this model"},
+		"stream-1, PrimarySpeaker false": {&ASRRealtimeParams{Results: &ASRResults{PrimarySpeaker: Bool(false)}}, "results.primary_speaker is not supported by this model"},
+		"stream-1, LanguageHints":        {&ASRRealtimeParams{LanguageHints: Strings("en")}, ""},
+		"a misspelled model is stream-1": {&ASRRealtimeParams{Model: "transcribe-steam-2", Results: &ASRResults{PrimarySpeaker: Bool(true)}}, "results.primary_speaker is not supported by this model"},
+		"stream-2, two LanguageHints":    {&ASRRealtimeParams{Model: ASRModelTranscribeStream2, LanguageHints: Strings("en", "zh")}, "language_hints supports at most one language"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
+			audio := make(chan []byte)
+			close(audio)
+			stream, err := f.client().ASR.StreamWebSocket(context.Background(), audio, tt.params, nil)
+			if stream != nil {
+				defer func() { _ = stream.Close() }()
+			}
+			var rtErr *ASRRealtimeError
+			switch {
+			case tt.want == "" && err != nil:
+				t.Errorf("StreamWebSocket() error = %v, want a session", err)
+			case tt.want != "" && (!errors.As(err, &rtErr) || rtErr.ErrorType != "invalid_config" || !strings.Contains(rtErr.Message, tt.want)):
+				t.Errorf("StreamWebSocket() error = %v, want invalid_config: %s", err, tt.want)
+			}
+		})
+	}
+}
+
+// PrimarySpeaker can be changed during a session.
+func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
+	asrTestDeadline(t)
+	got := make(chan msg, 1)
+	f := newFakeASRServer(t, func(c *fakeASRConn) {
+		c.serve(func(m msg, _ []byte) {
+			if m["type"] == "configure" {
+				got <- normalize(m)
+			}
+		})
+	})
+	audio := make(chan []byte)
+	stream := mustStream(t, f, context.Background(), audio, &ASRRealtimeParams{Model: ASRModelTranscribeStream2})
+	if err := stream.Configure(&ASRConfigureParams{Results: &ASRResults{PrimarySpeaker: Bool(true)}}); err != nil {
+		t.Fatalf("Configure() error = %v", err)
+	}
+	close(audio)
+	collect(t, stream)
+	want := msg{"type": "configure", "results": msg{"primary_speaker": true}}
+	if m := <-got; !reflect.DeepEqual(m, want) {
+		t.Errorf("configure = %v, want %v", m, want)
+	}
+}
+
 func TestASRRealtime_ConfigMessage(t *testing.T) {
 	asrTestDeadline(t)
 	tests := []struct {
@@ -214,6 +302,31 @@ func TestASRRealtime_ConfigMessage(t *testing.T) {
 					"history": []interface{}{msg{"role": "assistant", "text": "Hi."}, msg{"role": "user", "text": "Hello."}},
 					"terms":   []interface{}{"Fish Audio"}},
 				"client_reference_id": "call-42"},
+		},
+		{
+			name: "transcribe-stream-2 options",
+			params: &ASRRealtimeParams{
+				Model:         ASRModelTranscribeStream2,
+				Results:       &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true)},
+				LanguageHints: Strings("en"),
+			},
+			want: msg{"type": "config",
+				"audio":          msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results":        msg{"text_format": "spoken", "primary_speaker": true},
+				"language_hints": []interface{}{"en"}},
+		},
+		{
+			// transcribe-stream-1 refuses primary_speaker even when false,
+			// and text_format: a field that is not set must not be sent.
+			name: "primary_speaker false is sent, unset stream-2 options are not",
+			params: &ASRRealtimeParams{
+				Model:         ASRModelTranscribeStream2,
+				Results:       &ASRResults{Drafts: Bool(true), PrimarySpeaker: Bool(false)},
+				LanguageHints: Strings(),
+			},
+			want: msg{"type": "config",
+				"audio":   msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results": msg{"drafts": true, "primary_speaker": false}},
 		},
 	}
 	for _, tt := range tests {

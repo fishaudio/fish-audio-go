@@ -58,7 +58,11 @@ func newFakeASRServer(t *testing.T, script func(c *fakeASRConn)) *fakeASRServer 
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		script(&fakeASRConn{t: t, conn: conn})
+		model := "transcribe-stream-1"
+		if r.Header.Get("model") == "transcribe-stream-2" {
+			model = "transcribe-stream-2"
+		}
+		script(&fakeASRConn{t: t, conn: conn, model: model})
 	}))
 	t.Cleanup(func() {
 		f.CloseClientConnections()
@@ -102,6 +106,11 @@ type fakeASRConn struct {
 
 	audioBytes int
 	turns      int
+
+	// model is the model serving the session: transcribe-stream-2 when the
+	// handshake's model header names it exactly, transcribe-stream-1 for
+	// any other value or none, as on the real server.
+	model string
 }
 
 // recv reads the next client message. raw is the frame as sent; ok is false
@@ -201,11 +210,36 @@ func (c *fakeASRConn) start() msg {
 	}
 	for key := range config {
 		switch key {
-		case "type", "protocol_version", "audio", "turn_detection", "results", "context", "client_reference_id":
+		case "type", "protocol_version", "audio", "turn_detection", "results", "context", "client_reference_id",
+			"language_hints": // transcribe-stream-1 ignores language_hints without an error
 		default:
 			c.fail("invalid_config", 400, "unknown field "+key, 4400)
 			return nil
 		}
+	}
+	results, _ := config["results"].(msg)
+	if c.model != "transcribe-stream-2" {
+		// transcribe-stream-1 refuses the transcribe-stream-2 result
+		// options whatever their value.
+		for _, key := range []string{"text_format", "primary_speaker"} {
+			if _, sent := results[key]; sent {
+				c.fail("invalid_config", 400, "results."+key+" is not supported by this model", 4400)
+				return nil
+			}
+		}
+	}
+	started := msg{"speaker_turns": false}
+	hints, _ := config["language_hints"].([]interface{})
+	if c.model == "transcribe-stream-2" {
+		if len(hints) > 1 {
+			c.fail("invalid_config", 400, "language_hints supports at most one language", 4400)
+			return nil
+		}
+		started["text_format"] = "written"
+		if format, sent := results["text_format"]; sent {
+			started["text_format"] = format
+		}
+		started["primary_speaker"] = results["primary_speaker"] == true
 	}
 	audio, _ := config["audio"].(msg)
 	rate, _ := asInt(audio["sample_rate"])
@@ -217,8 +251,13 @@ func (c *fakeASRConn) start() msg {
 	}
 	c.send(msg{
 		"type": "session_started", "session_id": "s_test", "request_id": "req-1",
-		"config": msg{"protocol_version": 1, "model": "transcribe-stream-1", "audio": audio,
-			"results": msg{"speaker_turns": false}},
+		"config": func() msg {
+			echo := msg{"protocol_version": 1, "model": c.model, "audio": audio, "results": started}
+			if c.model == "transcribe-stream-2" && len(hints) == 1 {
+				echo["language_hints"] = hints
+			}
+			return echo
+		}(),
 		"limits": msg{"max_session_ms": 3600000, "max_turn_ms": 60000, "max_frame_bytes": 1048576},
 	})
 	return config
