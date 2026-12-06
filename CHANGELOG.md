@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/fishaudio/fish-audio-go/compare/v1.5.0...v1.6.0) (2026-12-06)
+
+
+### Features
+
+* **asr:** transcribe-stream-2 is the default realtime model, and a warning when another model serves the session ([#59](https://github.com/fishaudio/fish-audio-go/issues/59)) ([a3edc5b](https://github.com/fishaudio/fish-audio-go/commit/a3edc5bba110f4e3a77c9270abded429430a35d4))
+* **asr:** transcribe-stream-2 with TextFormat, PrimarySpeaker and LanguageHints ([#57](https://github.com/fishaudio/fish-audio-go/issues/57)) ([00092d7](https://github.com/fishaudio/fish-audio-go/commit/00092d7a1a44a4f357df76cba6e8fb49fb0b23e2))
+
 ## [1.5.0](https://github.com/fishaudio/fish-audio-go/compare/v1.4.1...v1.5.0) (2026-12-05)
 
 
