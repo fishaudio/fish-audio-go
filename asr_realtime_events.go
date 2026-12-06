@@ -10,6 +10,11 @@ import (
 // "not set" (nil, the server default applies) differs from false.
 func Bool(v bool) *bool { return &v }
 
+// Strings returns a pointer to a slice of the given strings, for optional
+// list settings such as ASRRealtimeParams.LanguageHints. Such a setting is a
+// pointer so that the parameter struct stays comparable with ==.
+func Strings(v ...string) *[]string { return &v }
+
 // ASRTurnDetectionMode selects how the server decides that a turn has ended.
 type ASRTurnDetectionMode string
 
@@ -58,6 +63,21 @@ type ASRResults struct {
 	VADEvents *bool `msgpack:"vad_events,omitempty"`
 	// EOTEvents sends ASREOTProbEvent messages. Default: false.
 	EOTEvents *bool `msgpack:"eot_events,omitempty"`
+	// TextFormat is for transcribe-stream-2 only. It chooses how numbers,
+	// amounts and times are written: ASRTextFormatWritten ("$25 at 3:30 PM",
+	// the default) or ASRTextFormatSpoken ("twenty-five dollars at three
+	// thirty PM"). Set it when the session starts: the API defines it for
+	// the whole session. transcribe-stream-1 refuses the field with an
+	// invalid_config error, so leave it empty there.
+	TextFormat ASRTextFormat `msgpack:"text_format,omitempty"`
+	// PrimarySpeaker is for transcribe-stream-2 only. Bool(true) transcribes
+	// the person speaking to your agent and leaves out other voices in the
+	// background. Default: false. It can be changed with Configure.
+	// transcribe-stream-1 refuses the field, also when it is Bool(false), so
+	// leave it nil there: at the start that is an invalid_config error, and
+	// a Configure that carries it changes nothing (ASRConfiguredEvent.OK is
+	// false, with the reason in Message).
+	PrimarySpeaker *bool `msgpack:"primary_speaker,omitempty"`
 }
 
 // ASRContextRole is the speaker of an ASRContextItem.
@@ -89,8 +109,11 @@ type ASRContext struct {
 // The zero value is a valid session: 16 kHz audio, auto turn detection, and
 // the server's defaults for everything else.
 type ASRRealtimeParams struct {
-	// Model is the realtime model, sent as the "model" header.
-	// Default: ASRModelTranscribeStream1.
+	// Model is the realtime model, sent as the "model" header:
+	// ASRModelTranscribeStream2 (recommended) or ASRModelTranscribeStream1.
+	// Default: ASRModelTranscribeStream1. The API serves any name it does
+	// not know with transcribe-stream-1, without an error:
+	// ASRSessionStartedEvent.Config["model"] is the model serving the session.
 	Model ASRModel
 	// SampleRate is the sample rate of your audio in Hz: 8000, 12000, 16000,
 	// 22050, 24000, 32000, 44100 or 48000. The server converts it, so do not
@@ -105,6 +128,13 @@ type ASRRealtimeParams struct {
 	Context *ASRContext
 	// ClientReferenceID is your own ID for the session, up to 256 characters.
 	ClientReferenceID string
+	// LanguageHints is for transcribe-stream-2 only. It names the language
+	// you expect, as a code such as "en", so accented speech is transcribed
+	// in the right language. The API takes one code at present: more than
+	// one, or a code it does not support, is an invalid_config error. Set it
+	// with Strings("en"). nil or an empty list is not sent.
+	// transcribe-stream-1 ignores the field without an error.
+	LanguageHints *[]string
 }
 
 // ASRConfigureParams changes settings during a session. Everything left out
@@ -135,6 +165,7 @@ type asrConfigMessage struct {
 	Results           *ASRResults       `msgpack:"results,omitempty"`
 	Context           *ASRContext       `msgpack:"context,omitempty"`
 	ClientReferenceID string            `msgpack:"client_reference_id,omitempty"`
+	LanguageHints     []string          `msgpack:"language_hints,omitempty"`
 }
 
 // asrAudioMessage carries PCM. Data is a []byte so that it is encoded as
@@ -176,7 +207,7 @@ func newASRConfigMessage(params *ASRRealtimeParams) *asrConfigMessage {
 	if sampleRate == 0 {
 		sampleRate = 16000
 	}
-	return &asrConfigMessage{
+	msg := &asrConfigMessage{
 		Type:              "config",
 		Audio:             asrAudioFormat{Format: "pcm_s16le", SampleRate: sampleRate, Channels: 1},
 		TurnDetection:     params.TurnDetection,
@@ -184,6 +215,10 @@ func newASRConfigMessage(params *ASRRealtimeParams) *asrConfigMessage {
 		Context:           params.Context,
 		ClientReferenceID: params.ClientReferenceID,
 	}
+	if params.LanguageHints != nil {
+		msg.LanguageHints = *params.LanguageHints
+	}
+	return msg
 }
 
 func newASRConfigureMessage(params *ASRConfigureParams) *asrConfigureMessage {
