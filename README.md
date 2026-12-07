@@ -202,6 +202,7 @@ Set `Model`. Without it, the SDK sends no model header and the request runs on t
 
 **Plain transcript on `transcribe-2-pro`.** The Pro models mark speakers (`<|speaker:0|>`) and sound cues (`[laughter]`) in `Text` by default. Turn both off for the plain text:
 
+<!-- example: continues -->
 ```go
 plain, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
 	Model: fishaudio.ASRModelTranscribe2Pro,
@@ -305,6 +306,7 @@ if err := stream.Err(); err != nil {
 
 An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
 
+<!-- example: skip uses the audio channel of the microphone example above -->
 ```go
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
 	Results: &fishaudio.ASRResults{
@@ -386,6 +388,7 @@ The server starts speaking once it has about 50 characters, and it keeps the las
 
 To flush yourself, send `fishaudio.Flush` on the text channel. It keeps its place among your chunks and is never spoken. Use it when a short line before a tool call ends without punctuation:
 
+<!-- example: skip lines for the text producer of the streaming example above -->
 ```go
 textChan <- "Let me check that for you"
 textChan <- fishaudio.Flush // speak it now, while the tool runs
