@@ -105,6 +105,10 @@ var (
 // Transcripts start with a speaker tag such as "<|speaker:0|>" unless
 // params.Results.Diarize is Bool(false).
 //
+// The connection goes through the proxy that HTTPS_PROXY, HTTP_PROXY and
+// NO_PROXY name, as with net/http, and must be open within 45 seconds, or
+// before ctx's deadline if that is sooner.
+//
 // Canceling ctx, or reaching its deadline, ends the session at once, at any
 // point from the dial on. The error, returned here or by Err, then matches
 // context.Canceled or context.DeadlineExceeded with errors.Is, and
@@ -144,15 +148,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	}
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
 
-	dialer := websocket.Dialer{
-		Proxy:            http.ProxyFromEnvironment,
-		HandshakeTimeout: 45 * time.Second,
-		ReadBufferSize:   opts.ReadBufferSize,
-		WriteBufferSize:  opts.WriteBufferSize,
-	}
-	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
-	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
-	stopWatchingDial()
+	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
