@@ -74,7 +74,7 @@ func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *
 			conn = tls.Client(conn, &tls.Config{ServerName: tunnel.Hostname(), RootCAs: wsProxyRoots})
 		}
 		if err := connectTunnel(conn, tunnel.User, addr); err != nil {
-			_ = conn.Close()
+			closeAtOnce(conn)
 			return nil, fmt.Errorf("proxy %s: %w", tunnel.Host, err)
 		}
 		return conn, nil

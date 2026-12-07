@@ -397,3 +397,30 @@ func TestProxyAddr(t *testing.T) {
 		}
 	}
 }
+
+// Through an https:// proxy a secure stream is TLS inside TLS: closing it at
+// once waits for neither layer when the peer has stopped reading.
+func TestCloseAtOnce_NestedTLS(t *testing.T) {
+	certs := httptest.NewTLSServer(nil)
+	defer certs.Close()
+	client, server := net.Pipe()
+	defer func() { _ = server.Close() }()
+	for i := 0; i < 2; i++ {
+		c := tls.Client(client, &tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS12})
+		s := tls.Server(server, &tls.Config{Certificates: certs.TLS.Certificates})
+		done := make(chan error, 1)
+		go func() { done <- s.Handshake() }()
+		if err := c.Handshake(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		client, server = c, s
+	}
+	start := time.Now()
+	closeAtOnce(client)
+	if took := time.Since(start); took > wsEndTimeout {
+		t.Errorf("closeAtOnce() took %v", took)
+	}
+}

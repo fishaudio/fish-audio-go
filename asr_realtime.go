@@ -532,9 +532,13 @@ func (s *ASRRealtimeStream) writeFrame(data []byte) error {
 // deadline, and would hold up the end of the session that long when the peer
 // has stopped reading. The close frame has already been offered, so the TCP
 // connection under the TLS one is closed directly; the TLS Close that follows
-// then fails at once.
+// then fails at once. Through an https:// proxy there are two TLS layers.
 func closeAtOnce(c net.Conn) {
-	if t, ok := c.(*tls.Conn); ok {
+	for {
+		t, ok := c.(*tls.Conn)
+		if !ok {
+			break
+		}
 		c = t.NetConn()
 	}
 	_ = c.Close()
