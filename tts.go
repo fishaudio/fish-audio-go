@@ -623,6 +623,10 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 // textChan must not be nil.
 // Returns a WebSocketAudioStream that can be iterated for audio chunks.
 //
+// The connection goes through the proxy that HTTPS_PROXY, HTTP_PROXY and
+// NO_PROXY name, as with net/http, and must be open within 45 seconds, or
+// before ctx's deadline if that is sooner.
+//
 // ctx is passed to the dial, and cancelling it interrupts the start event. It
 // does not end a stream that has started; call Close or CloseWithError to stop
 // one. To stop the stream when ctx ends and have it report why, call
@@ -650,17 +654,9 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	// Build WebSocket URL from baseURL
 	wsURL := strings.Replace(strings.Replace(s.client.baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + "/v1/tts/live"
 
-	// Set up dialer
-	dialer := websocket.Dialer{
-		ReadBufferSize:  opts.ReadBufferSize,
-		WriteBufferSize: opts.WriteBufferSize,
-	}
-
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
 
-	stopWatchingDial := closeDialOnCancel(ctx, &dialer)
-	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
-	stopWatchingDial()
+	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			refused := err
