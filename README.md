@@ -232,6 +232,7 @@ Other models ignore the fields they do not use. The API checks the values: an in
 
 **Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when. It is empty when no speech was found, and nil when the API sent no turns:
 
+<!-- example: continues -->
 ```go
 for _, turn := range result.SpeakerTurns {
 	fmt.Printf("[%6.2fs] %s: %s\n", turn.Start, turn.Speaker, turn.Text)
@@ -244,6 +245,7 @@ for _, turn := range result.SpeakerTurns {
 
 Stream live audio and get the transcript turn by turn, with `transcribe-stream-2` (the default) or `transcribe-stream-1`. Send 16-bit little-endian mono PCM on a channel, 20-40 ms per chunk, and read the events the server sends back:
 
+<!-- example: skip needs your own microphone capture code -->
 ```go
 audio := make(chan []byte)
 
@@ -495,6 +497,7 @@ When the server answers a WebSocket upgrade with an HTTP error status (400 or ab
 
 Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
 
+<!-- example: continues -->
 ```go
 var apiErr *fishaudio.APIError
 if errors.As(err, &apiErr) {
@@ -526,6 +529,7 @@ The SDK does not create spans or inject trace headers itself. Your application p
 
 Every HTTP call goes through the client passed to `WithHTTPClient`, so an `otelhttp` transport covers them all:
 
+<!-- example: skip needs the OpenTelemetry packages -->
 ```go
 otel.SetTextMapPropagator(propagation.TraceContext{})
 
@@ -536,6 +540,7 @@ client := fishaudio.NewClient(fishaudio.WithHTTPClient(&http.Client{
 
 `TTS.StreamWebSocket` and `ASR.StreamWebSocket` do not use that client. Put the trace on their handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
 
+<!-- example: skip needs the OpenTelemetry packages -->
 ```go
 h := http.Header{}
 propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(h))
