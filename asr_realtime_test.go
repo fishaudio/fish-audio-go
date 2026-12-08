@@ -681,7 +681,8 @@ func TestASRRealtime_HandshakeRejected(t *testing.T) {
 		check  func(err error) bool
 	}{
 		{401, func(err error) bool { var e *AuthenticationError; return errors.As(err, &e) }},
-		{402, func(err error) bool { var e *APIError; return errors.As(err, &e) && e.StatusCode == 402 }},
+		{400, func(err error) bool { var e *BadRequestError; return errors.As(err, &e) }},
+		{402, func(err error) bool { var e *PaymentRequiredError; return errors.As(err, &e) }},
 		{403, func(err error) bool { var e *PermissionError; return errors.As(err, &e) }},
 		{429, func(err error) bool { var e *RateLimitError; return errors.As(err, &e) }},
 		{503, func(err error) bool { var e *ServerError; return errors.As(err, &e) }},

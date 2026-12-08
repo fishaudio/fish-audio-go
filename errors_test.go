@@ -61,7 +61,10 @@ func TestNewAPIError(t *testing.T) {
 		{"500 returns ServerError", 500, "*fishaudio.ServerError"},
 		{"502 returns ServerError", 502, "*fishaudio.ServerError"},
 		{"503 returns ServerError", 503, "*fishaudio.ServerError"},
+		// 400 and 402 have their own types, found with errors.As, but are
+		// returned as *APIError, as before those types existed.
 		{"400 returns APIError", 400, "*fishaudio.APIError"},
+		{"402 returns APIError", 402, "*fishaudio.APIError"},
 		{"418 returns APIError", 418, "*fishaudio.APIError"},
 	}
 
@@ -105,6 +108,8 @@ func TestFishAudioError_Interface(t *testing.T) {
 	var _ FishAudioError = &ValidationError{}
 	var _ FishAudioError = &RateLimitError{}
 	var _ FishAudioError = &ServerError{}
+	var _ FishAudioError = &BadRequestError{}
+	var _ FishAudioError = &PaymentRequiredError{}
 	var _ FishAudioError = &WebSocketError{}
 }
 
