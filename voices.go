@@ -73,9 +73,10 @@ type ListVoicesParams struct {
 	Language []string
 	// TitleLanguage filters by title language(s).
 	TitleLanguage []string
-	// SortBy is the sort order: "score" (best match first), "task_count" (most
-	// used first) or "created_at" (newest first). Default: "score" when Title
-	// is set, else "task_count".
+	// SortBy is the sort order: "score" (best match first in a title search of
+	// the public library, which then gives at most 200 matches), "task_count"
+	// (most used first) or "created_at" (newest first). Default: "score" when
+	// Title is set without SelfOnly or AuthorID, else "task_count".
 	SortBy string
 }
 
@@ -170,9 +171,11 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	sortBy := params.SortBy
 	if sortBy == "" {
 		sortBy = "task_count"
-		if params.Title != "" {
-			// A title search also matches descriptions and tags. Sorted by
-			// use, the most used voices come first, however weakly they match.
+		if params.Title != "" && !params.SelfOnly && params.AuthorID == "" {
+			// A title search of the public library also matches descriptions
+			// and tags. Sorted by use, the most used voices come first, however
+			// weakly they match. The API does not rank a search of one's own
+			// or one author's voices.
 			sortBy = "score"
 		}
 	}

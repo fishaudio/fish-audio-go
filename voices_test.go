@@ -112,6 +112,8 @@ func TestVoicesService_List_SortOrder(t *testing.T) {
 		want   string
 	}{
 		{"title", &ListVoicesParams{Title: "narrator"}, "score"},
+		{"title in own voices", &ListVoicesParams{Title: "narrator", SelfOnly: true}, "task_count"},
+		{"title in one author's voices", &ListVoicesParams{Title: "narrator", AuthorID: "a"}, "task_count"},
 		{"title and sort order", &ListVoicesParams{Title: "narrator", SortBy: "task_count"}, "task_count"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
