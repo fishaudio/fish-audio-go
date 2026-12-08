@@ -71,8 +71,8 @@ const (
 	ModelS2Pro Model = "s2-pro"
 	// ModelS21Pro is the S2.1 Pro model, the SDK default in v1.2.x.
 	ModelS21Pro Model = "s2.1-pro"
-	// ModelS21ProFree is the earlier name of ModelS3ProFree. The API still
-	// accepts it and serves it with s3-pro-free. Use ModelS3ProFree instead.
+	// ModelS21ProFree is the free S2.1 Pro model. ModelS3ProFree, the free
+	// tier of S3 Pro, replaces it. Use ModelS3ProFree instead.
 	ModelS21ProFree Model = "s2.1-pro-free"
 	// ModelDrama3 is the Drama 3 model.
 	ModelDrama3 Model = "drama-3"
