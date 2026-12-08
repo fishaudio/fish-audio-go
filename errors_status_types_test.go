@@ -9,14 +9,15 @@ import (
 	"testing"
 )
 
-// statusTypeMatches reports which of the two status types errors.As finds in
-// err, and the APIError each one holds.
-func statusTypeMatches(err error) (badRequest *BadRequestError, payment *PaymentRequiredError) {
-	if !errors.As(err, &badRequest) {
-		badRequest = nil
+// statusTypeMatches is what errors.As finds in err for the two status types:
+// nil when it reports no match. A match that leaves its target nil fails t.
+func statusTypeMatches(t *testing.T, err error) (badRequest *BadRequestError, payment *PaymentRequiredError) {
+	t.Helper()
+	if ok := errors.As(err, &badRequest); ok != (badRequest != nil) {
+		t.Errorf("errors.As(*BadRequestError) = %v with target %v", ok, badRequest)
 	}
-	if !errors.As(err, &payment) {
-		payment = nil
+	if ok := errors.As(err, &payment); ok != (payment != nil) {
+		t.Errorf("errors.As(*PaymentRequiredError) = %v with target %v", ok, payment)
 	}
 	return badRequest, payment
 }
@@ -70,7 +71,7 @@ func TestNewAPIError_400And402StayAPIError(t *testing.T) {
 			}
 
 			// The new type shares the APIError: same fields, same text.
-			badRequest, payment := statusTypeMatches(err)
+			badRequest, payment := statusTypeMatches(t, err)
 			var typed *APIError
 			var text string
 			switch tt.status {
@@ -105,7 +106,7 @@ func TestNewAPIError_400And402StayAPIError(t *testing.T) {
 func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 	for status := 400; status <= 599; status++ {
 		err := newAPIError(status, "", "{}", nil)
-		badRequest, payment := statusTypeMatches(err)
+		badRequest, payment := statusTypeMatches(t, err)
 		if (badRequest != nil) != (status == 400) || (payment != nil) != (status == 402) {
 			t.Errorf("%d: BadRequestError %v, PaymentRequiredError %v", status, badRequest != nil, payment != nil)
 		}
@@ -237,7 +238,7 @@ func TestStatusTypes_EveryPath(t *testing.T) {
 					apiErr.Header.Get("x-fish-trace-id") != "trace-9" {
 					t.Fatalf("errors.As(*APIError) = %v", apiErr)
 				}
-				badRequest, payment := statusTypeMatches(err)
+				badRequest, payment := statusTypeMatches(t, err)
 				switch st.status {
 				case 400:
 					if badRequest == nil || badRequest.APIError != apiErr || payment != nil {
