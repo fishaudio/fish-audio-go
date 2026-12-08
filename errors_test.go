@@ -61,7 +61,8 @@ func TestNewAPIError(t *testing.T) {
 		{"500 returns ServerError", 500, "*fishaudio.ServerError"},
 		{"502 returns ServerError", 502, "*fishaudio.ServerError"},
 		{"503 returns ServerError", 503, "*fishaudio.ServerError"},
-		{"400 returns APIError", 400, "*fishaudio.APIError"},
+		{"400 returns BadRequestError", 400, "*fishaudio.BadRequestError"},
+		{"402 returns PaymentRequiredError", 402, "*fishaudio.PaymentRequiredError"},
 		{"418 returns APIError", 418, "*fishaudio.APIError"},
 	}
 
@@ -105,12 +106,18 @@ func TestFishAudioError_Interface(t *testing.T) {
 	var _ FishAudioError = &ValidationError{}
 	var _ FishAudioError = &RateLimitError{}
 	var _ FishAudioError = &ServerError{}
+	var _ FishAudioError = &BadRequestError{}
+	var _ FishAudioError = &PaymentRequiredError{}
 	var _ FishAudioError = &WebSocketError{}
 }
 
 // getTypeName returns the type name of an error for comparison
 func getTypeName(err error) string {
 	switch err.(type) {
+	case *BadRequestError:
+		return "*fishaudio.BadRequestError"
+	case *PaymentRequiredError:
+		return "*fishaudio.PaymentRequiredError"
 	case *AuthenticationError:
 		return "*fishaudio.AuthenticationError"
 	case *PermissionError:

@@ -229,7 +229,7 @@ fmt.Println(plain.Text)
 | `Verbatim` | `verbatim` | `transcribe-2-pro` | `Bool(false)` leaves out filler words, stutters and false starts. Default: kept. |
 | `Keyterms` | `keyterms` | `transcribe-2-pro` | Up to 128 names or phrases to spell as listed, in order. Each term has length and character limits, such as no ASCII comma: see the [key-term rules](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text#key-terms). |
 
-Other models ignore the fields they do not use. The API checks the values: an invalid one returns `*fishaudio.APIError` with status 400, and its `Body` names the field.
+Other models ignore the fields they do not use. The API checks the values: an invalid one returns `*fishaudio.BadRequestError` (status 400), and its `Body` names the field.
 
 **Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when. It is empty when no speech was found, and nil when the API sent no turns:
 
@@ -475,6 +475,8 @@ import "errors"
 audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{Text: "Hello!"})
 if err != nil {
 	var authErr *fishaudio.AuthenticationError
+	var paymentErr *fishaudio.PaymentRequiredError
+	var badRequestErr *fishaudio.BadRequestError
 	var rateLimitErr *fishaudio.RateLimitError
 	var validationErr *fishaudio.ValidationError
 	var apiErr *fishaudio.APIError
@@ -482,6 +484,10 @@ if err != nil {
 	switch {
 	case errors.As(err, &authErr):
 		fmt.Println("Invalid API key")
+	case errors.As(err, &paymentErr):
+		fmt.Println("Not enough API credit")
+	case errors.As(err, &badRequestErr):
+		fmt.Printf("Invalid request: %v\n", badRequestErr)
 	case errors.As(err, &rateLimitErr):
 		fmt.Println("Rate limit exceeded")
 	case errors.As(err, &validationErr):
@@ -494,9 +500,23 @@ if err != nil {
 }
 ```
 
+| Status | Type |
+| --- | --- |
+| 400 | `*BadRequestError` |
+| 401 | `*AuthenticationError` |
+| 402 | `*PaymentRequiredError` (not enough API credit) |
+| 403 | `*PermissionError` |
+| 404 | `*NotFoundError` |
+| 422 | `*ValidationError` |
+| 429 | `*RateLimitError` |
+| 500 and above | `*ServerError` |
+| any other | `*APIError` |
+
+Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body` and `Header`. Match them with `errors.As`, as above.
+
 `APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`. From a JSON body of at most 64 KiB it is the first text among, in order: `message`; `detail`; validation entries, as their location and `msg` (`page_size: Must be at least 1`, the first that fit, then `(and N more)`; numbers in a location as sent; a location longer than 100 characters keeps its end); `detail.message`; `detail.code`; `error`; `code`. Other fields of a validation entry, which may hold your input, are never shown, nor is JSON the SDK does not recognize. A body that is not JSON gives its text, such as a proxy's error page, when the response has exactly one `Content-Type` value, which Go's `mime.ParseMediaType` accepts, of type `text/plain` or `text/html`. Everything else gives the HTTP status text, such as `Bad Request`: JSON with none of those fields, a JSON body over 64 KiB (not read, so the work for a message stays small), text that may be JSON, whole or cut: it starts with `{`, `[` or a quote, or is a number, `true`, `false` or `null` once trimmed (so `[warn] upstream refused` gives the status text, and `429 try again` is shown), another, a missing or a malformed `Content-Type`, and a body that is not clean UTF-8 text. The message is one line of at most 300 characters. `Body` holds the response body as received.
 
-When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an `APIError` built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
+When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an error in which `errors.As` finds the type for that status, as in the table above, built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
 
 Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
 

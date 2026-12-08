@@ -34,6 +34,34 @@ func (e *APIError) Error() string {
 
 func (e *APIError) IsFishAudioError() {}
 
+// BadRequestError is raised when the API refuses the request as invalid
+// (400), such as a parameter value it does not accept.
+type BadRequestError struct {
+	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *BadRequestError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
+// PaymentRequiredError is raised when the account has not enough API credit
+// for the request (402).
+type PaymentRequiredError struct {
+	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *PaymentRequiredError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
 // AuthenticationError is raised when authentication fails (401).
 type AuthenticationError struct {
 	*APIError
@@ -551,8 +579,12 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 	}
 
 	switch statusCode {
+	case 400:
+		return &BadRequestError{APIError: base}
 	case 401:
 		return &AuthenticationError{APIError: base}
+	case 402:
+		return &PaymentRequiredError{APIError: base}
 	case 403:
 		return &PermissionError{APIError: base}
 	case 404:

@@ -258,21 +258,25 @@ func TestWebSocketDial_ProxyRefuses(t *testing.T) {
 		"HTTP/1.1 407\r\n\r\n",
 		"HTTP/1.1 407 \r\n\r\n",
 		"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 2\r\n\r\nno",
+		// A proxy's 402 is not the API asking for credit.
+		"HTTP/1.1 402 Payment Required\r\n\r\n",
 	} {
 		for name, open := range dialStreams {
 			t.Run(name, func(t *testing.T) {
 				proxy := startFakeProxy(t, nil, replyWith(reply))
 				useProxy(t, "http://user:secret@"+proxy.addr)
 				err := dialWithin(t, context.Background(), open, proxiedClient("https"))
-				if err == nil || !strings.Contains(err.Error(), "407") {
-					t.Errorf("reply %q: StreamWebSocket() error = %v, want the status 407", reply, err)
+				status := reply[len("HTTP/1.1 "):len("HTTP/1.1 407")]
+				if err == nil || !strings.Contains(err.Error(), status) {
+					t.Errorf("reply %q: StreamWebSocket() error = %v, want the status %s", reply, err, status)
 				}
 				if err != nil && strings.Contains(err.Error(), "secret") {
 					t.Errorf("StreamWebSocket() error = %v, shows the proxy password", err)
 				}
 				// The proxy's refusal is not the API's.
 				var apiErr *APIError
-				if errors.As(err, &apiErr) {
+				var payment *PaymentRequiredError
+				if errors.As(err, &apiErr) || errors.As(err, &payment) {
 					t.Errorf("StreamWebSocket() error = %v, want no APIError", err)
 				}
 				proxy.waitClosed(t)
