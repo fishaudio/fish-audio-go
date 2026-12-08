@@ -60,7 +60,8 @@ type ListVoicesParams struct {
 	PageSize int
 	// PageNumber is the page number (1-indexed). Default: 1.
 	PageNumber int
-	// Title filters by title.
+	// Title is the search term, matched against title, description and tags
+	// (with SelfOnly, the title only).
 	Title string
 	// Tags filters by tags.
 	Tags []string
@@ -72,7 +73,9 @@ type ListVoicesParams struct {
 	Language []string
 	// TitleLanguage filters by title language(s).
 	TitleLanguage []string
-	// SortBy is the sort field. Options: "task_count", "created_at". Default: "task_count".
+	// SortBy is the sort order: "score" (best match first), "task_count" (most
+	// used first) or "created_at" (newest first). Default: "score" when Title
+	// is set, else "task_count".
 	SortBy string
 }
 
@@ -167,6 +170,11 @@ func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*Pa
 	sortBy := params.SortBy
 	if sortBy == "" {
 		sortBy = "task_count"
+		if params.Title != "" {
+			// A title search also matches descriptions and tags. Sorted by
+			// use, the most used voices come first, however weakly they match.
+			sortBy = "score"
+		}
 	}
 	query.Set("sort_by", sortBy)
 

@@ -105,6 +105,34 @@ func TestVoicesService_List_WithParams(t *testing.T) {
 	}
 }
 
+func TestVoicesService_List_SortOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params *ListVoicesParams
+		want   string
+	}{
+		{"title", &ListVoicesParams{Title: "narrator"}, "score"},
+		{"title and sort order", &ListVoicesParams{Title: "narrator", SortBy: "task_count"}, "task_count"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL.Query().Get("sort_by")
+				_, _ = io.WriteString(w, `{"total":0,"items":[]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+			if _, err := client.Voices.List(context.Background(), tc.params); err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("sort_by = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestVoicesService_List_Response(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
