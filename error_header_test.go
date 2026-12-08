@@ -143,7 +143,7 @@ func TestStreamWebSocket_DialFailureWithoutResponse(t *testing.T) {
 
 // Every typed error unwraps to the *APIError that carries the headers.
 func TestAPIError_TypedErrorsUnwrap(t *testing.T) {
-	for _, status := range []int{400, 401, 403, 404, 422, 429, 500, 503} {
+	for _, status := range []int{400, 401, 402, 403, 404, 422, 429, 500, 503} {
 		header := http.Header{"X-Fish-Trace-Id": {"trace-123"}}
 		err := newAPIError(status, "refused", "", header)
 
@@ -163,7 +163,9 @@ func TestAPIError_TypedErrorsUnwrap(t *testing.T) {
 // pointer.
 func TestAPIError_ZeroValueTypedErrorsDoNotMatch(t *testing.T) {
 	for _, err := range []error{
+		&BadRequestError{},
 		&AuthenticationError{},
+		&PaymentRequiredError{},
 		&PermissionError{},
 		&NotFoundError{},
 		&RateLimitError{},
