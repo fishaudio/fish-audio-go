@@ -34,37 +34,8 @@ func (e *APIError) Error() string {
 
 func (e *APIError) IsFishAudioError() {}
 
-// As lets errors.As find a *BadRequestError in an APIError of status 400 and
-// a *PaymentRequiredError in one of status 402. The SDK returns those
-// errors as *APIError, as it always has, so code that checks for *APIError
-// keeps working; the target gets a new value whose APIError is e.
-func (e *APIError) As(target any) bool {
-	if e == nil {
-		return false
-	}
-	switch target := target.(type) {
-	case **BadRequestError:
-		if e.StatusCode == http.StatusBadRequest {
-			*target = &BadRequestError{APIError: e}
-			return true
-		}
-	case **PaymentRequiredError:
-		if e.StatusCode == http.StatusPaymentRequired {
-			*target = &PaymentRequiredError{APIError: e}
-			return true
-		}
-	}
-	return false
-}
-
-// BadRequestError is the API refusing the request as invalid (400), such as
-// a parameter value it does not accept or an unknown reference_id.
-//
-// The SDK returns a 400 as *APIError, so match it with errors.As, not with a
-// type switch or a type assertion:
-//
-//	var badRequest *fishaudio.BadRequestError
-//	if errors.As(err, &badRequest) { ... }
+// BadRequestError is raised when the API refuses the request as invalid
+// (400), such as a parameter value it does not accept.
 type BadRequestError struct {
 	*APIError
 }
@@ -77,14 +48,8 @@ func (e *BadRequestError) Unwrap() error {
 	return e.APIError
 }
 
-// PaymentRequiredError is the API refusing the request because the account
-// has not enough API credit for it (402).
-//
-// The SDK returns a 402 as *APIError, so match it with errors.As, not with a
-// type switch or a type assertion:
-//
-//	var noCredit *fishaudio.PaymentRequiredError
-//	if errors.As(err, &noCredit) { ... }
+// PaymentRequiredError is raised when the account has not enough API credit
+// for the request (402).
 type PaymentRequiredError struct {
 	*APIError
 }
@@ -589,8 +554,7 @@ func isSpace(r rune) bool { return unicode.IsSpace(r) || (0x1c <= r && r <= 0x1f
 // strip is s without leading and trailing whitespace (isSpace).
 func strip(s string) string { return strings.TrimFunc(s, isSpace) }
 
-// newAPIError creates the appropriate error type based on status code: the
-// types of 400 and 402 are found with errors.As (APIError.As). Its
+// newAPIError creates the appropriate error type based on status code. Its
 // Message is the API's reason (apiErrorMessage); Body is the body as received.
 func newAPIError(statusCode int, status, body string, header http.Header) error {
 	return buildAPIError(statusCode, status, body, header, false)
@@ -614,11 +578,13 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 		Header:     header,
 	}
 
-	// 400 and 402 stay *APIError, as before they had types; APIError.As
-	// gives their types.
 	switch statusCode {
+	case 400:
+		return &BadRequestError{APIError: base}
 	case 401:
 		return &AuthenticationError{APIError: base}
+	case 402:
+		return &PaymentRequiredError{APIError: base}
 	case 403:
 		return &PermissionError{APIError: base}
 	case 404:

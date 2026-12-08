@@ -22,10 +22,11 @@ func statusTypeMatches(t *testing.T, err error) (badRequest *BadRequestError, pa
 	return badRequest, payment
 }
 
-// The error of a 400 or 402 is still the *APIError it was before those
-// statuses had their own types: a type switch, a type assertion and
-// errors.As for *APIError match it, and its fields and text are the same.
-func TestNewAPIError_400And402StayAPIError(t *testing.T) {
+// A 400 is a *BadRequestError and a 402 a *PaymentRequiredError, returned
+// like the other typed errors. errors.As with *APIError matches them as
+// before, with the same fields and text; a type switch sees the new types,
+// and err.(*APIError) is false for them, as it already is for a 401.
+func TestNewAPIError_400And402Types(t *testing.T) {
 	header := http.Header{"X-Fish-Trace-Id": {"trace-1"}}
 	tests := []struct {
 		status int
@@ -40,24 +41,10 @@ func TestNewAPIError_400And402StayAPIError(t *testing.T) {
 		t.Run(fmt.Sprint(tt.status, tt.body), func(t *testing.T) {
 			err := newAPIError(tt.status, fmt.Sprintf("%d %s", tt.status, http.StatusText(tt.status)), tt.body, header)
 
-			// A type switch with a case for *APIError takes that case.
-			switch err.(type) {
-			case *AuthenticationError, *PermissionError, *NotFoundError, *ValidationError, *RateLimitError, *ServerError:
-				t.Fatalf("type switch took a status type's case for %T", err)
-			case *APIError:
-			default:
-				t.Fatalf("type switch: %T is not *APIError", err)
-			}
-			apiErr, ok := err.(*APIError)
-			if !ok {
-				t.Fatalf("err.(*APIError) failed for %T", err)
-			}
-			if got := fmt.Sprintf("%T", err); got != "*fishaudio.APIError" {
-				t.Errorf("%%T = %s, want *fishaudio.APIError", got)
-			}
-			var asAPI *APIError
-			if !errors.As(err, &asAPI) || asAPI != apiErr {
-				t.Errorf("errors.As(*APIError) = %p, want %p", asAPI, apiErr)
+			// What stays: errors.As with *APIError, its fields, the text.
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("errors.As(*APIError) did not match %T", err)
 			}
 			if apiErr.StatusCode != tt.status || apiErr.Body != tt.body || apiErr.Header.Get("x-fish-trace-id") != "trace-1" {
 				t.Errorf("fields = %d %q %v", apiErr.StatusCode, apiErr.Body, apiErr.Header)
@@ -65,44 +52,48 @@ func TestNewAPIError_400And402StayAPIError(t *testing.T) {
 			if got := err.Error(); got != tt.text {
 				t.Errorf("Error() = %q, want %q", got, tt.text)
 			}
+			if got := apiErr.Error(); got != tt.text {
+				t.Errorf("APIError.Error() = %q, want %q", got, tt.text)
+			}
 			var sdkErr FishAudioError
 			if !errors.As(err, &sdkErr) {
 				t.Errorf("%T is not a FishAudioError", err)
 			}
 
-			// The new type shares the APIError: same fields, same text.
-			badRequest, payment := statusTypeMatches(t, err)
+			// What changes: the concrete type, as for the other typed errors.
 			var typed *APIError
-			var text string
-			switch tt.status {
-			case 400:
-				if badRequest == nil || payment != nil {
-					t.Fatalf("400: BadRequestError %v, PaymentRequiredError %v", badRequest, payment)
+			switch e := err.(type) {
+			case *BadRequestError:
+				if tt.status != 400 {
+					t.Fatalf("%d is a *BadRequestError", tt.status)
 				}
-				typed, text = badRequest.APIError, badRequest.Error()
-				if got := errors.Unwrap(badRequest); got != apiErr {
-					t.Errorf("Unwrap = %v, want the APIError", got)
+				typed = e.APIError
+			case *PaymentRequiredError:
+				if tt.status != 402 {
+					t.Fatalf("%d is a *PaymentRequiredError", tt.status)
 				}
-			case 402:
-				if payment == nil || badRequest != nil {
-					t.Fatalf("402: PaymentRequiredError %v, BadRequestError %v", payment, badRequest)
-				}
-				typed, text = payment.APIError, payment.Error()
-				if got := errors.Unwrap(payment); got != apiErr {
-					t.Errorf("Unwrap = %v, want the APIError", got)
-				}
+				typed = e.APIError
+			default:
+				t.Fatalf("type switch: %T is not the status's type", err)
 			}
 			if typed != apiErr {
-				t.Errorf("the status type holds %p, want the returned APIError %p", typed, apiErr)
+				t.Errorf("errors.As(*APIError) = %p, want the typed error's %p", apiErr, typed)
 			}
-			if text != tt.text {
-				t.Errorf("status type Error() = %q, want %q", text, tt.text)
+			if errors.Unwrap(err) != apiErr {
+				t.Errorf("Unwrap = %v, want the APIError", errors.Unwrap(err))
+			}
+			if _, ok := err.(*APIError); ok {
+				t.Errorf("err.(*APIError) = true for %d, want false as for 401", tt.status)
+			}
+			badRequest, payment := statusTypeMatches(t, err)
+			if (badRequest != nil) != (tt.status == 400) || (payment != nil) != (tt.status == 402) {
+				t.Errorf("errors.As: BadRequestError %v, PaymentRequiredError %v", badRequest, payment)
 			}
 		})
 	}
 }
 
-// No other status gains a type, and every other status keeps its type.
+// Every status from 400 to 599 has the expected type; only 400 and 402 changed.
 func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 	for status := 400; status <= 599; status++ {
 		err := newAPIError(status, "", "{}", nil)
@@ -112,6 +103,10 @@ func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 		}
 		want := "*fishaudio.APIError"
 		switch {
+		case status == 400:
+			want = "*fishaudio.BadRequestError"
+		case status == 402:
+			want = "*fishaudio.PaymentRequiredError"
 		case status == 401:
 			want = "*fishaudio.AuthenticationError"
 		case status == 403:
@@ -131,30 +126,24 @@ func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 	}
 }
 
-// An APIError the caller builds, and a nil one, are handled as well.
-func TestAPIError_AsEdgeCases(t *testing.T) {
-	var nilErr *APIError
-	if nilErr.As(new(*BadRequestError)) {
-		t.Error("a nil *APIError matched *BadRequestError")
-	}
-	var payment *PaymentRequiredError
-	if !errors.As(fmt.Errorf("wrapped: %w", &APIError{StatusCode: 402}), &payment) || payment.StatusCode != 402 {
-		t.Error("a wrapped APIError of status 402 did not match *PaymentRequiredError")
-	}
-	// A status type whose embedded APIError has another status does not match.
-	var badRequest *BadRequestError
-	if errors.As(&AuthenticationError{APIError: &APIError{StatusCode: 401}}, &badRequest) {
-		t.Error("an AuthenticationError matched *BadRequestError")
-	}
-	// A status type the caller builds matches itself and the APIError.
+// The new types behave as the existing ones when the caller builds them.
+func TestStatusTypes_BuiltByCaller(t *testing.T) {
 	built := &PaymentRequiredError{APIError: &APIError{StatusCode: 402}}
+	var payment *PaymentRequiredError
 	var apiErr *APIError
-	if !errors.As(built, &payment) || payment != built || !errors.As(built, &apiErr) || apiErr != built.APIError {
+	if !errors.As(fmt.Errorf("wrapped: %w", built), &payment) || payment != built ||
+		!errors.As(built, &apiErr) || apiErr != built.APIError {
 		t.Error("a built PaymentRequiredError does not match itself and its APIError")
+	}
+	var badRequest *BadRequestError
+	if errors.As(&APIError{StatusCode: 400}, &badRequest) {
+		t.Error("a plain APIError of status 400 matched *BadRequestError")
 	}
 	if (&BadRequestError{}).Unwrap() != nil || (&PaymentRequiredError{}).Unwrap() != nil {
 		t.Error("Unwrap of an empty status type is not nil")
 	}
+	var _ FishAudioError = &BadRequestError{}
+	var _ FishAudioError = &PaymentRequiredError{}
 }
 
 // Every way the SDK builds an error from a status gives the new types, with
@@ -237,6 +226,14 @@ func TestStatusTypes_EveryPath(t *testing.T) {
 				if !errors.As(err, &apiErr) || apiErr.StatusCode != st.status || apiErr.Body != st.body ||
 					apiErr.Header.Get("x-fish-trace-id") != "trace-9" {
 					t.Fatalf("errors.As(*APIError) = %v", apiErr)
+				}
+				// Where the SDK returns the typed error itself (all but the
+				// TTS handshake, which wraps it), a type switch sees it.
+				if p.prefix == "" {
+					want := map[int]string{400: "*fishaudio.BadRequestError", 402: "*fishaudio.PaymentRequiredError"}[st.status]
+					if got := fmt.Sprintf("%T", err); got != want {
+						t.Errorf("type %s, want %s", got, want)
+					}
 				}
 				badRequest, payment := statusTypeMatches(t, err)
 				switch st.status {

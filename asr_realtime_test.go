@@ -684,6 +684,7 @@ func TestASRRealtime_HandshakeRejected(t *testing.T) {
 		{400, func(err error) bool { var e *BadRequestError; return errors.As(err, &e) }},
 		{402, func(err error) bool { var e *PaymentRequiredError; return errors.As(err, &e) }},
 		{403, func(err error) bool { var e *PermissionError; return errors.As(err, &e) }},
+		{418, func(err error) bool { var e *APIError; return errors.As(err, &e) && e.StatusCode == 418 }},
 		{429, func(err error) bool { var e *RateLimitError; return errors.As(err, &e) }},
 		{503, func(err error) bool { var e *ServerError; return errors.As(err, &e) }},
 	}
@@ -707,6 +708,10 @@ func TestASRRealtime_HandshakeRejected(t *testing.T) {
 			// Every status error carries the *APIError with the response body.
 			var base *APIError
 			switch e := err.(type) {
+			case *BadRequestError:
+				base = e.APIError
+			case *PaymentRequiredError:
+				base = e.APIError
 			case *AuthenticationError:
 				base = e.APIError
 			case *PermissionError:
