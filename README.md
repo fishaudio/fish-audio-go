@@ -7,7 +7,6 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/fishaudio/fish-audio-go)](https://github.com/fishaudio/fish-audio-go/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/fishaudio/fish-audio-go.svg)](https://pkg.go.dev/github.com/fishaudio/fish-audio-go)
-[![Go Report Card](https://goreportcard.com/badge/github.com/fishaudio/fish-audio-go)](https://goreportcard.com/report/github.com/fishaudio/fish-audio-go)
 [![codecov](https://img.shields.io/codecov/c/github/fishaudio/fish-audio-go)](https://codecov.io/gh/fishaudio/fish-audio-go)
 [![License](https://img.shields.io/github/license/fishaudio/fish-audio-go)](https://github.com/fishaudio/fish-audio-go/blob/main/LICENSE)
 
@@ -396,7 +395,7 @@ textChan <- fishaudio.Flush // speak it now, while the tool runs
 
 Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
 
-[Learn more](https://docs.fish.audio/features/realtime-streaming)
+[Learn more](https://docs.fish.audio/features/text-to-speech/realtime)
 
 ### Voice Cloning
 
@@ -580,4 +579,4 @@ wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, params, opts)
 
 ## License
 
-This project is licensed under the Apache-2.0 License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the Apache-2.0 License - see the [LICENSE](https://github.com/fishaudio/fish-audio-go/blob/main/LICENSE) file for details.
