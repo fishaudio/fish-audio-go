@@ -31,7 +31,7 @@ func TestAPIError_HeaderFromHTTPError(t *testing.T) {
 
 	_, err := client.TTS.Convert(context.Background(), &ConvertParams{Text: "hi"})
 
-	// The README's pattern: *APIError matches a typed error such as 401.
+	// The guide's pattern: *APIError matches a typed error such as 401.
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		t.Fatalf("errors.As(*APIError) did not match %T: %v", err, err)

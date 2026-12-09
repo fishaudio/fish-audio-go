@@ -7,37 +7,32 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/fishaudio/fish-audio-go)](https://github.com/fishaudio/fish-audio-go/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/fishaudio/fish-audio-go.svg)](https://pkg.go.dev/github.com/fishaudio/fish-audio-go)
-[![Go Report Card](https://goreportcard.com/badge/github.com/fishaudio/fish-audio-go)](https://goreportcard.com/report/github.com/fishaudio/fish-audio-go)
-[![codecov](https://img.shields.io/codecov/c/github/fishaudio/fish-audio-go)](https://codecov.io/gh/fishaudio/fish-audio-go)
+[![Go version](https://img.shields.io/github/go-mod/go-version/fishaudio/fish-audio-go)](https://github.com/fishaudio/fish-audio-go/blob/main/go.mod)
+[![codecov](https://codecov.io/gh/fishaudio/fish-audio-go/branch/main/graph/badge.svg)](https://codecov.io/gh/fishaudio/fish-audio-go)
 [![License](https://img.shields.io/github/license/fishaudio/fish-audio-go)](https://github.com/fishaudio/fish-audio-go/blob/main/LICENSE)
 
-The official Go library for the Fish Audio API
+The official Go library for the [Fish Audio](https://fish.audio/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=intro) API: text-to-speech, speech-to-text and voice cloning.
 
-**Documentation:** [Go package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [Fish Audio docs](https://docs.fish.audio)
+**[Docs](https://docs.fish.audio/overview/capabilities?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav)** · [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md) · [API reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) · [Get an API key](https://fish.audio/app/api-keys/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Migrate from ElevenLabs](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Discord](https://discord.gg/dF9Db2Tt3Y)
 
-## Installation
+> **New: [S3 Pro](https://fish.audio/s3-pro/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=promo)**, our newest text-to-speech model, is the default in this SDK. Leave `Model` out and you get it.
+
+## Install
+
+Requires Go 1.22 or later. In a new directory, create a module first, then add the SDK:
 
 ```bash
+go mod init example.com/hello
 go get github.com/fishaudio/fish-audio-go
 ```
 
-## Authentication
+## Quick start
 
-Get your API key from [fish.audio/app/api-keys](https://fish.audio/app/api-keys):
+Get an API key from [fish.audio/app/api-keys](https://fish.audio/app/api-keys/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=quickstart) and set it as `FISH_API_KEY`:
 
 ```bash
 export FISH_API_KEY=your_api_key_here
 ```
-
-Or provide directly:
-
-```go
-import fishaudio "github.com/fishaudio/fish-audio-go"
-
-client := fishaudio.NewClient(fishaudio.WithAPIKey("your_api_key"))
-```
-
-## Quick Start
 
 ```go
 package main
@@ -54,8 +49,10 @@ func main() {
 	client := fishaudio.NewClient() // reads from FISH_API_KEY
 	defer client.Close()
 
+	// Generate audio (MP3 by default) and save it to a file
 	audio, err := client.TTS.Convert(context.Background(), &fishaudio.ConvertParams{
 		Text: "Hello, world!",
+		// Model: fishaudio.ModelS3ProFree, // free under fair-use limits; see below
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -67,517 +64,39 @@ func main() {
 }
 ```
 
-## Core Features
+Save it as `main.go` next to `go.mod` and run `go run .`.
 
-### Text-to-Speech
+S3 Pro uses API credit, and on a $0 balance the call above returns a `*fishaudio.PaymentRequiredError` (HTTP 402). To try it for free, uncomment the `Model` line: `ModelS3ProFree` is the same model, free under fair-use limits.
 
-**With custom voice:**
+The [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#authentication) covers passing the key in code, and [Text-to-speech](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#text-to-speech) covers voices, models and formats.
 
-```go
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text:        "Custom voice",
-	ReferenceID: "802e3bc2b27e49c2995d23ef70e6ac89",
-})
+## Building with an AI coding assistant?
+
+Give your assistant the Fish Audio docs skills, which describe the SDKs and the API:
+
+```bash
+npx skills add https://docs.fish.audio
 ```
 
-**With speed control:**
+Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or connect it to the docs MCP server at `https://docs.fish.audio/mcp`.
 
-```go
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text:  "Speaking faster!",
-	Speed: 1.5, // 1.5x speed
-})
-```
+## What you can do
 
-**Language of the text:**
+| Feature | In this SDK | Read more |
+|---|---|---|
+| Text-to-speech | `client.TTS.Convert()`, `client.TTS.Stream()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#text-to-speech) · [Docs](https://docs.fish.audio/features/text-to-speech?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Speech-to-text | `client.ASR.Transcribe()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#speech-to-text) · [Docs](https://docs.fish.audio/features/speech-to-text?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Real-time text-to-speech | `client.TTS.StreamWebSocket()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#real-time-streaming) · [Docs](https://docs.fish.audio/features/text-to-speech/realtime?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Real-time speech-to-text | `client.ASR.StreamWebSocket()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#realtime-speech-to-text) · [Docs](https://docs.fish.audio/features/speech-to-text/realtime?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Voice cloning and your voices | `client.Voices.Create()`, `client.Voices.List()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#voice-cloning) · [Docs](https://docs.fish.audio/features/voice-cloning?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Account credit | `client.Account.GetCredits()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#resource-clients) |
+| Timeouts and long audio | `fishaudio.WithTimeout()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#timeouts-and-long-audio) |
+| Errors, trace IDs, tracing | `*fishaudio.APIError` and its typed errors | [Errors](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling) · [Tracing](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#tracing) · [Docs](https://docs.fish.audio/api-reference/errors?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
 
-```go
-// On s2.1-pro, "$300" is read as pesos with es-MX and as dólares with es.
-// s3-pro, the default, normalizes a regional tag with its base language and
-// reads this "$300" as pesos with es and es-MX alike.
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text:     "La entrada cuesta $300.",
-	Language: "es-MX",
-	Model:    fishaudio.ModelS21Pro,
-})
-```
+## Coming from ElevenLabs?
 
-`Language` is a BCP-47 tag such as `en`, `es-MX` or `zh-CN`. It only changes how numbers, dates, units and symbols are spelled out before synthesis; it does not change the voice or accent. It is also available on `StreamParams` and `TTSConfig`; a value on the params overrides the config, and an empty one uses the config. When neither sets it, the API detects the language of each chunk, which is also the right choice for text that mixes languages; `"auto"` asks for detection even when the config sets a language. On `StreamWebSocket` it applies to the whole session. See [supported normalization languages](https://docs.fish.audio/features/text-to-speech#supported-normalization-languages).
+The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) shows how to point the official ElevenLabs SDK at Fish Audio's ElevenLabs-compatible endpoint by changing the base URL and API key. Your ElevenLabs `model_id` values keep working there; voice IDs become your Fish voice IDs (or `default`).
 
-**Choosing a model:**
+## Contributing · Support · License
 
-```go
-// Defaults to fishaudio.ModelS3Pro ("s3-pro") when Model is not set
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text:  "Hello with Drama 3!",
-	Model: fishaudio.ModelDrama3,
-})
-```
-
-Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31; requests that specify `s1` are then served by `s3-pro`). `ModelS21ProFree` (`s2.1-pro-free`) is replaced by `ModelS3ProFree`, the free tier of S3 Pro; use `ModelS3ProFree` instead.
-
-The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
-
-`ModelS3Pro`, `ModelS3ProFree` and the `s3-pro` default are not in v1.2.x or earlier; v1.2.x defaults to `s2.1-pro`. In those releases, pass `Model: "s3-pro"`. To keep `s2.1-pro` in later releases, set `Model: fishaudio.ModelS21Pro`.
-
-**Reusable configuration:**
-
-```go
-config := &fishaudio.TTSConfig{
-	Prosody:     &fishaudio.Prosody{Speed: 1.2, Volume: -5},
-	ReferenceID: "933563129e564b19a115bedd57b7406a",
-	Format:      fishaudio.AudioFormatWAV,
-	Latency:     fishaudio.LatencyBalanced, // LatencyLow: earlier first audio on s3-pro
-}
-
-// Reuse across generations
-audio1, _ := client.TTS.Convert(ctx, &fishaudio.ConvertParams{Text: "First message", Config: config})
-audio2, _ := client.TTS.Convert(ctx, &fishaudio.ConvertParams{Text: "Second message", Config: config})
-```
-
-**Chunk-by-chunk streaming:**
-
-```go
-stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{
-	Text: "Long content to stream...",
-})
-if err != nil {
-	log.Fatal(err)
-}
-defer stream.Close()
-
-out, err := os.Create("stream.mp3")
-if err != nil {
-	log.Fatal(err)
-}
-defer out.Close()
-
-for stream.Next() {
-	chunk := stream.Bytes() // each chunk as it arrives
-	if _, err := out.Write(chunk); err != nil {
-		log.Fatal(err)
-	}
-}
-if err := stream.Err(); err != nil {
-	log.Fatal(err)
-}
-
-// Or collect all chunks at once
-whole, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
-if err != nil {
-	log.Fatal(err)
-}
-audio, err := whole.Collect()
-if err != nil {
-	log.Fatal(err) // the audio is incomplete
-}
-if err := os.WriteFile("hello.mp3", audio, 0644); err != nil {
-	log.Fatal(err)
-}
-```
-
-[Learn more](https://docs.fish.audio/features/text-to-speech)
-
-### Speech-to-Text
-
-```go
-audioData, _ := os.ReadFile("audio.wav")
-result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
-	Model:    fishaudio.ASRModelTranscribe2Pro, // set it: see below
-	Language: "en",
-})
-if err != nil {
-	log.Fatal(err)
-}
-
-fmt.Println(result.Text)
-
-// Access timestamped segments
-for _, seg := range result.Segments {
-	fmt.Printf("[%.2fs - %.2fs] %s\n", seg.Start, seg.End, seg.Text)
-}
-```
-
-Set `Model`. Without it, the SDK sends no model header and the request runs on the API's default model. The default is `transcribe-1` until it is retired on December 31, 2026. After that date, requests without a model are served and billed as `transcribe-2-pro`, and transcripts can include speaker markers (`<|speaker:0|>`) and audio-event tags (`[laughter]`). Set a model, for example `Model: fishaudio.ASRModelTranscribe2Pro`, to choose it yourself. The SDK prints no warning at run time, either for a request without a model or for one that names `transcribe-1`. See the [migration guide](https://docs.fish.audio/developer-guide/models-pricing/migrate-from-transcribe-1).
-
-**Plain transcript on `transcribe-2-pro`.** The Pro models mark speakers (`<|speaker:0|>`) and sound cues (`[laughter]`) in `Text` by default. Turn both off for the plain text:
-
-<!-- example: continues -->
-```go
-plain, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
-	Model: fishaudio.ASRModelTranscribe2Pro,
-	Pro: &fishaudio.ASRProOptions{
-		Diarize:        fishaudio.Bool(false), // no speaker markers, no SpeakerTurns
-		TagAudioEvents: fishaudio.Bool(false), // no [laughter] or other cues
-	},
-})
-if err != nil {
-	log.Fatal(err)
-}
-
-fmt.Println(plain.Text)
-```
-
-**Pro model options.** They go in `TranscribeParams.Pro`, an `*ASRProOptions`. Leave `Pro` nil, or an option at its zero value, to get the API's default; nothing is sent for it.
-
-| `ASRProOptions` field | API field | Models | Effect |
-|---|---|---|---|
-| `Diarize` | `diarize` | Pro | `Bool(false)` removes speaker markers and `SpeakerTurns`. Default: on. |
-| `TagAudioEvents` | `tag_audio_events` | Pro | `Bool(false)` removes sound and emotion cues. Default: on. |
-| `NumSpeakers`, `MinSpeakers`, `MaxSpeakers` | `num_speakers`, `min_speakers`, `max_speakers` | Pro | Best-effort speaker-count hints. Not with `Diarize: Bool(false)`. |
-| `TextFormat` | `text_format` | `transcribe-2-pro` | `ASRTextFormatSpoken` writes numbers as words ("twenty-five dollars"); default `ASRTextFormatWritten` ("$25"). With `Keyterms` set, spoken numbers are not always applied and can come back as "$25". |
-| `Verbatim` | `verbatim` | `transcribe-2-pro` | `Bool(false)` leaves out filler words, stutters and false starts. Default: kept. |
-| `Keyterms` | `keyterms` | `transcribe-2-pro` | Up to 128 names or phrases to spell as listed, in order. Each term has length and character limits, such as no ASCII comma: see the [key-term rules](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text#key-terms). |
-
-Other models ignore the fields they do not use. The API checks the values: an invalid one returns `*fishaudio.BadRequestError` (status 400), and its `Body` names the field.
-
-**Speaker turns.** With timestamps included (the SDK's default) and `Diarize` not `Bool(false)`, the Pro models return `result.SpeakerTurns`, who spoke when. It is empty when no speech was found, and nil when the API sent no turns:
-
-<!-- example: continues -->
-```go
-for _, turn := range result.SpeakerTurns {
-	fmt.Printf("[%6.2fs] %s: %s\n", turn.Start, turn.Speaker, turn.Text)
-}
-```
-
-[Learn more](https://docs.fish.audio/features/speech-to-text)
-
-### Realtime Speech-to-Text
-
-Stream live audio and get the transcript turn by turn, with `transcribe-stream-2` (the default) or `transcribe-stream-1`. Send 16-bit little-endian mono PCM on a channel, 20-40 ms per chunk, and read the events the server sends back:
-
-<!-- example: skip needs your own microphone capture code -->
-```go
-audio := make(chan []byte)
-
-stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
-	SampleRate: 16000,
-	Results: &fishaudio.ASRResults{
-		Drafts:  fishaudio.Bool(true),  // live drafts while a turn is open
-		Diarize: fishaudio.Bool(false), // plain text, without speaker tags
-	},
-}, nil)
-if err != nil {
-	log.Fatal(err)
-}
-defer stream.Close()
-
-go func() {
-	defer close(audio) // no more audio: the server commits the last turn and ends the session
-	for chunk := range microphone() { // 16-bit mono PCM, 16 kHz, 40 ms per chunk, a new slice each time
-		select {
-		case audio <- chunk:
-		case <-stream.Done(): // the session ended early (an error, ctx, Close): stop sending
-			return
-		}
-	}
-}()
-
-for stream.Next() {
-	switch e := stream.Event().(type) {
-	case *fishaudio.ASRDraftEvent: // the turn so far, not final
-		fmt.Println("...", e.Text)
-	case *fishaudio.ASRCommittedEvent: // the final transcript of the turn
-		if e.Degraded { // the final pass failed: this is the turn's last draft
-			fmt.Println(e.Text, "(last draft)")
-		} else {
-			fmt.Println(e.Text)
-		}
-	case *fishaudio.ASRErrorEvent: // recoverable: log it and keep reading
-		log.Printf("%s: %s", e.ErrorType, e.Message)
-	}
-}
-if err := stream.Err(); err != nil {
-	log.Fatal(err)
-}
-```
-
-**Sending audio.** The SDK reads no audio before `StreamWebSocket` returns, so start the producer after it, as above. Each chunk belongs to the SDK once it is sent: send a new slice every time, not one buffer you read into again (`buf := make([]byte, n)` inside the loop, or copy). The session can end before your audio does; `stream.Done()` is closed then, and a producer that does not select on it blocks on its next send.
-
-**Speaker tags.** By default every transcript starts with a speaker tag, such as `<|speaker:0|> Hello.` Set `Results.Diarize` to `fishaudio.Bool(false)`, as above, for plain text. Optional booleans are pointers so that "not set" (the server default) differs from `false`; `fishaudio.Bool` makes one.
-
-**Events.** Each event is its own type: `ASRSessionStartedEvent`, `ASRSpeechStartEvent`, `ASRUserTurnTakenEvent`, `ASRDraftEvent`, `ASREagerEndOfTurnEvent`, `ASRTurnResumedEvent`, `ASRUserBackchannelEvent`, `ASRCommittedEvent`, `ASRVADEvent`, `ASREOTProbEvent`, `ASRConfiguredEvent`, `ASRProgressEvent`, `ASRErrorEvent` (an error the session survived) and `ASRSessionDoneEvent`. Message types the SDK does not know are skipped.
-
-**Models.** `transcribe-stream-2` is the default; set `Model: fishaudio.ASRModelTranscribeStream1` for the earlier model. `transcribe-stream-2` takes three options of its own:
-
-- `Results.TextFormat` is the style for numbers, amounts and times: `ASRTextFormatWritten` (the default, "$25 at 3:30 PM") or `ASRTextFormatSpoken` ("twenty-five dollars at three thirty PM"). `transcribe-stream-1` refuses it with an `invalid_config` error.
-- `Results.PrimarySpeaker: fishaudio.Bool(true)` transcribes the person speaking to your agent and leaves out other voices in the background. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it.
-- `LanguageHints: fishaudio.Strings("en")` names the language you expect, so accented speech is transcribed in the right language. The server takes one language code at present; more than one, or a code it does not support, is an `invalid_config` error. `transcribe-stream-1` ignores it.
-
-An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
-
-<!-- example: skip uses the audio channel of the microphone example above -->
-```go
-stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
-	Results: &fishaudio.ASRResults{
-		TextFormat:     fishaudio.ASRTextFormatSpoken,
-		PrimarySpeaker: fishaudio.Bool(true),
-	},
-	LanguageHints: fishaudio.Strings("en"),
-}, nil)
-```
-
-**Options.** `ASRRealtimeParams` covers the session's settings: `SampleRate` (the server converts it, so do not resample), `TurnDetection` (`auto`, `vad` or `manual` mode, eager end of turn, silence timeout), `Results` (drafts, word timestamps, speaker and sound tags, VAD and end-of-turn events), `Context` (terms to recognize and earlier conversation) and `ClientReferenceID`.
-
-**During the session.** The stream also sends control messages, in order with the audio: `Finalize()` commits the current turn (push-to-talk), `AgentSpeaking(bool)`, `AddContext(...)` and `ReplaceContext(...)` are for voice agents, `Configure(...)` changes settings, and `Keepalive()` keeps an idle session open.
-
-**Ending a session.** Close the audio channel to end normally: the last event is `ASRSessionDoneEvent`. `stream.Close()` or canceling `ctx` ends it at once. The client's `WithTimeout` applies to HTTP requests only, and the SDK sets no limit on a session in progress, so bound the whole session with `ctx`: `ctx, cancel := context.WithTimeout(ctx, time.Minute)` before `StreamWebSocket`. When it fires, `StreamWebSocket` (while connecting) or `stream.Err()` returns an error for which `errors.Is(err, context.DeadlineExceeded)` is true. If your audio source fails, cancel `ctx` with the error (`context.WithCancelCause`) and `stream.Err()` returns it. The SDK sends a WebSocket ping every 20 seconds, which keeps a session open, and billed, while no audio arrives: close the channel when your source stops, or set `WebSocketOptions.PingInterval` to 0 to let the server close idle sessions.
-
-**Errors.** A refused connection is returned by `StreamWebSocket` as the usual API error (`*AuthenticationError`, `*RateLimitError`, ...), and so is an invalid configuration, as `*ASRRealtimeError`. A session the server ends abnormally makes `stream.Err()` return `*ASRRealtimeError`, with the server's `ErrorType`, `Code`, `RequestID` and the WebSocket `CloseCode`; a lost connection returns `*WebSocketError`. A server close before `ASRSessionDoneEvent`, even with code 1000, is an `*ASRRealtimeError` too, so unless you ended the session yourself (`Close()`), `stream.Err()` is nil only when you have the whole transcript.
-
-[Learn more](https://docs.fish.audio/features/speech-to-text/realtime)
-
-### Real-time Streaming
-
-Stream dynamically generated text for conversational AI and live applications:
-
-```go
-textChan := make(chan string)
-wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, &fishaudio.StreamParams{
-	Latency: fishaudio.LatencyBalanced,
-}, nil)
-if err != nil {
-	log.Fatal(err)
-}
-defer wsStream.Close() // releases the connection if you stop reading early
-// Canceling ctx ends the stream with ctx's error.
-stop := context.AfterFunc(ctx, func() { wsStream.CloseWithError(context.Cause(ctx)) })
-defer stop()
-
-go func() {
-	for _, text := range []string{"Hello, ", "this is ", "streaming!"} { // e.g. tokens from an LLM
-		select {
-		case textChan <- text:
-		case <-wsStream.Done(): // the stream has ended: stop sending
-			return
-		}
-	}
-	close(textChan) // all text sent: the stream finishes normally
-	// If your text source fails, end the stream with its error instead:
-	// wsStream.CloseWithError(err)
-}()
-
-out, err := os.Create("reply.mp3") // or send each chunk to your audio player
-if err != nil {
-	log.Fatal(err)
-}
-defer out.Close()
-
-for wsStream.Next() {
-	chunk := wsStream.Bytes()
-	if _, err := out.Write(chunk); err != nil {
-		log.Fatal(err)
-	}
-}
-if err := wsStream.Err(); err != nil {
-	log.Fatal(err) // the server's or connection's error, ctx's, or your source's
-}
-```
-
-Closing the text channel tells the API that all text was sent, and the stream finishes normally. Close the text channel after the last chunk so the SDK sends `stop`; if the stream ends first, stop sending when `Done()` closes. While the channel stays open, the API may hold back the audio of short text while it waits for more, so `Next` can wait with no audio. If the source of your text fails, call `wsStream.CloseWithError(err)` instead: the stream ends at once (without waiting for the server), audio not read yet is dropped, and `Err()`, `Collect` and `Read` report `err`, so part of the audio is never mistaken for all of it (an `err` that is `io.EOF` itself reaches `Read` as `io.ErrUnexpectedEOF`; an error that wraps `io.EOF` is returned as it is). If the stream had already ended, `CloseWithError` with a non-nil `err` changes nothing: it keeps how it ended, and audio already received stays readable. `CloseWithError(nil)` is `Close`, which drops audio not read yet, also after the server's finish; to end a stream normally, close the text channel. `CloseWithError` and `Close` are safe from any goroutine. After a failure, `Next` and `Read` still return the audio received before it, then the error; `Collect` returns only the error.
-
-`ctx` covers connecting and sending the start message. Once `StreamWebSocket` has returned, canceling `ctx` does not end the stream by itself, so code that passes a short-lived context just to connect keeps streaming. The example ties the two with `context.AfterFunc`, which calls `CloseWithError(context.Cause(ctx))` when `ctx` ends, so a canceled stream reports `ctx`'s error. A plain `Close()` ends the stream without an error: after it, `Next` returns false, and `Err()` is nil when `Close()` is what ended the stream, as after a complete stream. A stream that had already failed keeps its error.
-
-`wsStream.Done()` is for the producer: it is closed once the stream has ended, for any reason, and the SDK has stopped reading the text channel. The producer selects on it at each send, so it never blocks on a stream that has ended. It is not a signal for the reader: keep reading audio until `Next` returns false, or call `Close()` when you stop. The stream buffers up to 100 unread chunks. When another chunk arrives while 100 wait, the SDK holds it until you read one and reads nothing more from the server meanwhile, so it cannot see the server's finish or error, and `Done()` stays open. Use a new text channel for each stream: `select` picks at random among ready cases, so a producer whose send stays ready (a buffered channel, or another reader) can send more than once after `Done()` is closed, and that text goes to whoever reads the channel next.
-
-#### Voice agents: when the reply pauses
-
-The server starts speaking once it has about 50 characters, and it keeps the last sentence it received until more text, a flush or the end of the text (`stop`) arrives. So when your text pauses, for example an LLM says "One moment." and then runs a tool, that sentence could wait in silence.
-
-`AutoFlush` handles this by default: when text that ends a sentence (`.`, `!`, `?`, `…`, `。` and similar) is followed by 300 ms with no new text, the SDK sends one flush, and the server speaks what it holds. It flushes only at the end of a sentence, not after a digit and a period such as "3."; an abbreviation such as "Dr." just before a pause counts as an end. To turn it off, set `off := false; opts.AutoFlush = &off`.
-
-To flush yourself, send `fishaudio.Flush` on the text channel. It keeps its place among your chunks and is never spoken. Use it when a short line before a tool call ends without punctuation:
-
-<!-- example: skip lines for the text producer of the streaming example above -->
-```go
-textChan <- "Let me check that for you"
-textChan <- fishaudio.Flush // speak it now, while the tool runs
-```
-
-Realtime speech-to-text differs here: canceling its `ctx` ends the session (see [Realtime Speech-to-Text](#realtime-speech-to-text)).
-
-[Learn more](https://docs.fish.audio/features/realtime-streaming)
-
-### Voice Cloning
-
-**Instant cloning:**
-
-```go
-refAudio, _ := os.ReadFile("reference.wav")
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text: "Cloned voice speaking",
-	References: []fishaudio.ReferenceAudio{{
-		Audio: refAudio,
-		Text:  "Text spoken in reference",
-	}},
-})
-```
-
-**Persistent voice models:**
-
-```go
-// Create a voice model for reuse
-sample, _ := os.ReadFile("voice_sample.wav")
-voice, err := client.Voices.Create(ctx, &fishaudio.CreateVoiceParams{
-	Title:       "My Voice",
-	Voices:      [][]byte{sample},
-	Description: "Custom voice clone",
-})
-if err != nil {
-	log.Fatal(err)
-}
-
-// Use the created model
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
-	Text:        "Using my saved voice",
-	ReferenceID: voice.ID,
-})
-```
-
-[Learn more](https://docs.fish.audio/features/voice-cloning)
-
-## Resource Clients
-
-| Resource         | Description      | Key Methods                              |
-|------------------|------------------|------------------------------------------|
-| `client.TTS`     | Text-to-speech   | `Convert()`, `Stream()`, `StreamWebSocket()` |
-| `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
-| `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
-| `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
-
-## Timeouts and long audio
-
-Each HTTP request is limited to `DefaultTimeout` (240 s), or to the value of `WithTimeout`. The limit covers the whole request, including reading the response body. So when audio from `TTS.Stream` or `TTS.Convert` takes longer than the limit to arrive, the call fails with a timeout error and the audio is cut.
-
-For audio that can take longer, turn the client's limit off with `WithTimeout(0)` and put a deadline on each call's context instead:
-
-```go
-client := fishaudio.NewClient(fishaudio.WithTimeout(0))
-
-ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-defer cancel()
-
-stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: longText})
-if err != nil {
-	return err
-}
-defer stream.Close()
-audio, err := stream.Collect()
-```
-
-Without a deadline on the context, nothing stops a request that stalls. `WithTimeout(0)` also applies to a client passed with `WithHTTPClient`. WebSocket streams (`TTS.StreamWebSocket`, realtime transcription) do not use this limit: opening the connection is limited to 45 s, or to the context's deadline if that is sooner, and the SDK puts no limit on an open stream. Like HTTP requests, they go through the proxy set in `HTTPS_PROXY`, unless `NO_PROXY` lists the host.
-
-## Error Handling
-
-```go
-import "errors"
-
-audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{Text: "Hello!"})
-if err != nil {
-	var authErr *fishaudio.AuthenticationError
-	var paymentErr *fishaudio.PaymentRequiredError
-	var badRequestErr *fishaudio.BadRequestError
-	var rateLimitErr *fishaudio.RateLimitError
-	var validationErr *fishaudio.ValidationError
-	var apiErr *fishaudio.APIError
-
-	switch {
-	case errors.As(err, &authErr):
-		fmt.Println("Invalid API key")
-	case errors.As(err, &paymentErr):
-		fmt.Println("Not enough API credit")
-	case errors.As(err, &badRequestErr):
-		fmt.Printf("Invalid request: %v\n", badRequestErr)
-	case errors.As(err, &rateLimitErr):
-		fmt.Println("Rate limit exceeded")
-	case errors.As(err, &validationErr):
-		fmt.Printf("Invalid request: %v\n", validationErr)
-	case errors.As(err, &apiErr):
-		fmt.Printf("API error: %v\n", apiErr)
-	default:
-		fmt.Printf("Error: %v\n", err)
-	}
-}
-```
-
-| Status | Type |
-| --- | --- |
-| 400 | `*BadRequestError` |
-| 401 | `*AuthenticationError` |
-| 402 | `*PaymentRequiredError` (not enough API credit) |
-| 403 | `*PermissionError` |
-| 404 | `*NotFoundError` |
-| 422 | `*ValidationError` |
-| 429 | `*RateLimitError` |
-| 500 and above | `*ServerError` |
-| any other | `*APIError` |
-
-Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body` and `Header`. Match them with `errors.As`, as above.
-
-`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`. From a JSON body of at most 64 KiB it is the first text among, in order: `message`; `detail`; validation entries, as their location and `msg` (`page_size: Must be at least 1`, the first that fit, then `(and N more)`; numbers in a location as sent; a location longer than 100 characters keeps its end); `detail.message`; `detail.code`; `error`; `code`. Other fields of a validation entry, which may hold your input, are never shown, nor is JSON the SDK does not recognize. A body that is not JSON gives its text, such as a proxy's error page, when the response has exactly one `Content-Type` value, which Go's `mime.ParseMediaType` accepts, of type `text/plain` or `text/html`. Everything else gives the HTTP status text, such as `Bad Request`: JSON with none of those fields, a JSON body over 64 KiB (not read, so the work for a message stays small), text that may be JSON, whole or cut: it starts with `{`, `[` or a quote, or is a number, `true`, `false` or `null` once trimmed (so `[warn] upstream refused` gives the status text, and `429 try again` is shown), another, a missing or a malformed `Content-Type`, and a body that is not clean UTF-8 text. The message is one line of at most 300 characters. `Body` holds the response body as received.
-
-When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an error in which `errors.As` finds the type for that status, as in the table above, built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
-
-Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
-
-<!-- example: continues -->
-```go
-var apiErr *fishaudio.APIError
-if errors.As(err, &apiErr) {
-	fmt.Println(apiErr.Header.Get("x-fish-trace-id"), apiErr.Header.Get("x-fish-error-code"))
-}
-```
-
-### Trace IDs
-
-Responses to speech and transcription requests carry an `x-fish-trace-id` header. Include it when you contact support about a request, also one that succeeded but sounds wrong. The stream that `TTS.Stream` returns has the response headers:
-
-```go
-stream, err := client.TTS.Stream(ctx, &fishaudio.StreamParams{Text: "Hello!"})
-if err != nil {
-	return err // the stream could not be opened
-}
-audio, err := stream.Collect()
-traceID := stream.Header.Get("x-fish-trace-id") // also set when Collect fails
-if err != nil {
-	return fmt.Errorf("trace %s: %w", traceID, err)
-}
-```
-
-`TTS.StreamWebSocket` and `ASR.StreamWebSocket` return a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
-
-## Tracing
-
-The SDK does not create spans or inject trace headers itself. Your application propagates the W3C `traceparent`.
-
-Every HTTP call goes through the client passed to `WithHTTPClient`, so an `otelhttp` transport covers them all:
-
-<!-- example: skip needs the OpenTelemetry packages -->
-```go
-otel.SetTextMapPropagator(propagation.TraceContext{})
-
-client := fishaudio.NewClient(fishaudio.WithHTTPClient(&http.Client{
-	Transport: otelhttp.NewTransport(http.DefaultTransport),
-}))
-```
-
-`TTS.StreamWebSocket` and `ASR.StreamWebSocket` do not use that client. Put the trace on their handshake with `WebSocketOptions.Header`. `ctx` must carry a span; without one, `Inject` adds nothing:
-
-<!-- example: skip needs the OpenTelemetry packages -->
-```go
-h := http.Header{}
-propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(h))
-opts := fishaudio.DefaultWebSocketOptions()
-opts.Header = h
-wsStream, err := client.TTS.StreamWebSocket(ctx, textChan, params, opts)
-```
-
-
-## Resources
-
-- **Documentation:** [Go package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [Fish Audio docs](https://docs.fish.audio)
-- **Package:** [pkg.go.dev](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) | [GitHub](https://github.com/fishaudio/fish-audio-go)
-
-## License
-
-This project is licensed under the Apache-2.0 License - see the [LICENSE](LICENSE) file for details.
+[Contributing](https://github.com/fishaudio/fish-audio-go/blob/main/CONTRIBUTING.md) · [Issues](https://github.com/fishaudio/fish-audio-go/issues) · [Discord](https://discord.gg/dF9Db2Tt3Y) · Licensed under [Apache-2.0](https://github.com/fishaudio/fish-audio-go/blob/main/LICENSE)

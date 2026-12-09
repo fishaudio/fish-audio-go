@@ -766,7 +766,7 @@ func TestTTSService_StreamWebSocket_ContextCoversConnectingOnly(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
-// The README's realtime TTS example: context.AfterFunc calls Close when ctx
+// The guide's realtime TTS example: context.AfterFunc calls Close when ctx
 // ends, which releases a Next that is waiting for audio, and the producer,
 // which selects on ctx.Done at each send, exits although the SDK has
 // stopped reading the text channel.

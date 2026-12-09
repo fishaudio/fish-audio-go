@@ -17,7 +17,7 @@ import (
 // producer side of the audio channel, which error a session reports, and the
 // drain of the server's last events after a write fails.
 
-// The producer pattern the README and the GoDoc show: start after
+// The producer pattern the guide and the GoDoc show: start after
 // StreamWebSocket, a new slice for each chunk, select on Done. Every chunk
 // arrives whole and in order.
 func TestASRRealtime_ProducerWithFreshSlices(t *testing.T) {
