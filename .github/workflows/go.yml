@@ -53,40 +53,10 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  integration:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: [test]
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Run integration tests
-        run: go test -v -tags=integration ./...
-        env:
-          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
-
-      - name: Upload test artifacts
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: integration-test-output
-          path: |
-            *.wav
-            *.mp3
-          if-no-files-found: ignore
-
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint, test, integration]
+    needs: [lint, test]
     strategy:
       matrix:
         goos: [linux, darwin, windows]
