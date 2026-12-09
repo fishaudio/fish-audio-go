@@ -13,13 +13,16 @@
 
 The official Go library for the [Fish Audio](https://fish.audio/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=intro) API: text-to-speech, speech-to-text and voice cloning.
 
-**[Docs](https://docs.fish.audio/developer-guide/sdk-guide/quickstart?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav)** · [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md) · [API reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) · [Get an API key](https://fish.audio/app/api-keys/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Migrate from ElevenLabs](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Discord](https://discord.gg/dF9Db2Tt3Y)
+**[Docs](https://docs.fish.audio/overview/capabilities?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav)** · [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md) · [API reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) · [Get an API key](https://fish.audio/app/api-keys/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Migrate from ElevenLabs](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=nav) · [Discord](https://discord.gg/dF9Db2Tt3Y)
 
 > **New: [S3 Pro](https://fish.audio/s3-pro/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=promo)**, our newest text-to-speech model, is the default in this SDK. Leave `Model` out and you get it.
 
 ## Install
 
+Requires Go 1.22 or later. In a new directory, create a module first, then add the SDK:
+
 ```bash
+go mod init example.com/hello
 go get github.com/fishaudio/fish-audio-go
 ```
 
@@ -49,6 +52,7 @@ func main() {
 	// Generate audio (MP3 by default) and save it to a file
 	audio, err := client.TTS.Convert(context.Background(), &fishaudio.ConvertParams{
 		Text: "Hello, world!",
+		// Model: fishaudio.ModelS3ProFree, // free under fair-use limits; see below
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -60,9 +64,9 @@ func main() {
 }
 ```
 
-Save it as `main.go` in a module that requires the SDK, and run `go run .`.
+Save it as `main.go` next to `go.mod` and run `go run .`.
 
-S3 Pro uses API credit, and on a $0 balance the call above returns a `*fishaudio.PaymentRequiredError` (HTTP 402). To try it for free, set `Model: fishaudio.ModelS3ProFree`: the same model, free under fair-use limits.
+S3 Pro uses API credit, and on a $0 balance the call above returns a `*fishaudio.PaymentRequiredError` (HTTP 402). To try it for free, uncomment the `Model` line: `ModelS3ProFree` is the same model, free under fair-use limits.
 
 The [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#authentication) covers passing the key in code, and [Text-to-speech](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#text-to-speech) covers voices, models and formats.
 
@@ -91,7 +95,7 @@ Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or 
 
 ## Coming from ElevenLabs?
 
-The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) shows how to point the official ElevenLabs SDK at Fish Audio by changing the base URL and API key. Your `model_id` values keep working; voice IDs become your Fish voice IDs (or `default`).
+The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) shows how to point the official ElevenLabs SDK at Fish Audio's ElevenLabs-compatible endpoint by changing the base URL and API key. Your ElevenLabs `model_id` values keep working there; voice IDs become your Fish voice IDs (or `default`).
 
 ## Contributing · Support · License
 
