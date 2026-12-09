@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/fishaudio/fish-audio-go/compare/v1.6.0...v1.7.0) (2026-12-09)
+
+
+### Features
+
+* **errors:** BadRequestError for 400 and PaymentRequiredError for 402 ([#64](https://github.com/fishaudio/fish-audio-go/issues/64)) ([738207c](https://github.com/fishaudio/fish-audio-go/commit/738207c22cf5292f035fafffc5bb3140f8d86e5a))
+
+
+### Bug Fixes
+
+* realtime streams honour the proxy, time out, and survive a refused CONNECT ([#61](https://github.com/fishaudio/fish-audio-go/issues/61)) ([9bd87b0](https://github.com/fishaudio/fish-audio-go/commit/9bd87b02e1aff4ada51f5b1e3252d3b6cf7c06af))
+* **voices:** a title search lists the best match first ([#66](https://github.com/fishaudio/fish-audio-go/issues/66)) ([4799893](https://github.com/fishaudio/fish-audio-go/commit/4799893a4efb7405cf88a3b30016e17be2fcb2f7))
+
 ## [1.6.0](https://github.com/fishaudio/fish-audio-go/compare/v1.5.0...v1.6.0) (2026-12-06)
 
 
