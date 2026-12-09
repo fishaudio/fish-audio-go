@@ -19,12 +19,11 @@ The official Go library for the [Fish Audio](https://fish.audio/?utm_source=sdk_
 
 ## Install
 
-Requires Go 1.22 or later. In a new directory, create a module first, then add the SDK:
-
 ```bash
-go mod init example.com/hello
 go get github.com/fishaudio/fish-audio-go
 ```
+
+Requires Go 1.22 or later. In a new directory, run `go mod init example.com/hello` first.
 
 ## Quick start
 
@@ -68,7 +67,7 @@ Save it as `main.go` next to `go.mod` and run `go run .`.
 
 S3 Pro uses API credit, and on a $0 balance the call above returns a `*fishaudio.PaymentRequiredError` (HTTP 402). To try it for free, uncomment the `Model` line: `ModelS3ProFree` is the same model, free under fair-use limits.
 
-The [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#authentication) covers passing the key in code, and [Text-to-speech](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#text-to-speech) covers voices, models and formats.
+The [SDK guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#authentication) covers passing the key in code, and [Text-to-speech](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#text-to-speech) covers voices and models.
 
 ## Building with an AI coding assistant?
 
@@ -91,11 +90,11 @@ Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or 
 | Voice cloning and your voices | `client.Voices.Create()`, `client.Voices.List()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#voice-cloning) · [Docs](https://docs.fish.audio/features/voice-cloning?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
 | Account credit | `client.Account.GetCredits()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#resource-clients) |
 | Timeouts and long audio | `fishaudio.WithTimeout()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#timeouts-and-long-audio) |
-| Errors, trace IDs, tracing | `*fishaudio.APIError` and its typed errors | [Errors](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling) · [Tracing](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#tracing) · [Docs](https://docs.fish.audio/api-reference/errors?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
+| Errors, trace IDs, tracing | `*fishaudio.APIError` and its typed errors | [Errors](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling) · [Trace IDs](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#trace-ids) · [Tracing](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#tracing) · [Docs](https://docs.fish.audio/api-reference/errors?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
 
 ## Coming from ElevenLabs?
 
-The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) shows how to point the official ElevenLabs SDK at Fish Audio's ElevenLabs-compatible endpoint by changing the base URL and API key. Your ElevenLabs `model_id` values keep working there; voice IDs become your Fish voice IDs (or `default`).
+Calling the ElevenLabs API from Go over HTTP? Point your requests at `https://api.fish.audio/compat/elevenlabs` and send your Fish Audio API key in the `xi-api-key` header. Your ElevenLabs `model_id` values keep working there; voice IDs become your Fish voice IDs (or `default`). The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) lists what is supported. Or switch to this SDK: `ReferenceID` takes the place of the ElevenLabs voice ID.
 
 ## Contributing · Support · License
 
