@@ -50,7 +50,7 @@ func TestWebSocketAudioStream_CloseWithErrorReportsSourceFailure(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 }
 
-// Ending the stream with ctx, as the README shows: Next returns, and Err is
+// Ending the stream with ctx, as the guide (docs/guide.md) shows: Next returns, and Err is
 // ctx's cause.
 func TestWebSocketAudioStream_CloseWithErrorOnContextCancel(t *testing.T) {
 	client, _ := wsEndServer(t, audioThenWait)

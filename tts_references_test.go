@@ -52,7 +52,7 @@ func ttsBodyServer(t *testing.T) (*httptest.Server, *sentTTSBody) {
 	return server, sent
 }
 
-// The README's instant cloning example: inline reference audio through
+// The guide's instant cloning example: inline reference audio through
 // Convert and Stream, given directly or through Config.
 func TestTTSService_InlineReferencesAreSentAsMessagePack(t *testing.T) {
 	audio := []byte{0x52, 0x49, 0x46, 0x46, 0x00, 0xff, 0x10} // not valid UTF-8
