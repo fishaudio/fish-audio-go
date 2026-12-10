@@ -532,20 +532,27 @@ func main() {
 }
 
 func handleWebhook(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // read at most 1 MiB before the check
-	body, err := io.ReadAll(r.Body)                 // the raw body: the signature covers its bytes
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // read at most 10 MiB before the check
+	body, err := io.ReadAll(r.Body)                  // the raw body: the signature covers its bytes
 	if err != nil {
 		http.Error(w, "cannot read the body", http.StatusBadRequest)
 		return
 	}
 	event, err := webhooks.Unwrap(body, r.Header, os.Getenv("FISH_WEBHOOK_SECRET"))
 	var forged *webhooks.SignatureError
+	var malformed *webhooks.PayloadError
 	switch {
 	case errors.As(err, &forged):
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
+	case errors.As(err, &malformed):
+		http.Error(w, "bad payload", http.StatusBadRequest)
+		return
 	case err != nil:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		// Such as a missing secret: our fault, and a 5xx makes the platform
+		// send the webhook again.
+		log.Print(err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	if ended := event.Payload.OfCallEnded; ended != nil {
@@ -657,7 +664,15 @@ fmt.Println(source.KnowledgeSourceID)
 
 A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the body its template makes, so check it with `webhooks.Verify(body, header, secret)`, which returns the body to decode into your own type.
 
-Both need the raw body as it arrived: the signature covers its exact bytes, so a body that was decoded and encoded again does not match. They return a `*webhooks.SignatureError` when the request is not proven to come from Fish Audio (answer 401) and a `*webhooks.PayloadError` when the signature is right but the body is not what they read. While you rotate a secret, pass both: `webhooks.Unwrap(body, r.Header, newSecret, oldSecret)`.
+Both need the raw body as it arrived: the signature covers its exact bytes, so a body that was decoded and encoded again does not match. They return a `*webhooks.SignatureError` when the request is not proven to come from Fish Audio (answer 401) and a `*webhooks.PayloadError` when the signature is right but the body is not what they read. While you rotate a secret, pass both. An empty secret is refused, so pass only the ones that are set:
+
+```go
+secrets := []string{os.Getenv("FISH_WEBHOOK_SECRET")}
+if old := os.Getenv("FISH_WEBHOOK_SECRET_OLD"); old != "" {
+	secrets = append(secrets, old)
+}
+event, err := webhooks.Unwrap(body, r.Header, secrets...)
+```
 
 ### Test batches
 
