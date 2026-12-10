@@ -49,7 +49,7 @@ func (e *BadRequestError) Unwrap() error {
 }
 
 // PaymentRequiredError is raised when the account has not enough API credit
-// for the request (402).
+// for the request, or the API key reached its spend limit (402).
 type PaymentRequiredError struct {
 	*APIError
 }

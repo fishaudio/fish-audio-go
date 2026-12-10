@@ -26,6 +26,8 @@ import fishaudio "github.com/fishaudio/fish-audio-go"
 client := fishaudio.NewClient(fishaudio.WithAPIKey("your_api_key"))
 ```
 
+Other options: `WithBaseURL` (another API host, such as a proxy), `WithTimeout` (see [Timeouts and long audio](#timeouts-and-long-audio)) and `WithHTTPClient`.
+
 ## Quick Start
 
 ```go
@@ -109,6 +111,8 @@ The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3
 
 `ModelS3Pro`, `ModelS3ProFree` and the `s3-pro` default are not in v1.2.x or earlier; v1.2.x defaults to `s2.1-pro`. In those releases, pass `Model: "s3-pro"`. To keep `s2.1-pro` in later releases, set `Model: fishaudio.ModelS21Pro`.
 
+**Output format:** set `Format` to `fishaudio.AudioFormatMP3` (the default), `AudioFormatWAV`, `AudioFormatPCM` or `AudioFormatOpus`.
+
 **Reusable configuration:**
 
 ```go
@@ -170,7 +174,10 @@ if err := os.WriteFile("hello.mp3", audio, 0644); err != nil {
 ### Speech-to-Text
 
 ```go
-audioData, _ := os.ReadFile("audio.wav")
+audioData, err := os.ReadFile("audio.wav")
+if err != nil {
+	log.Fatal(err)
+}
 result, err := client.ASR.Transcribe(ctx, audioData, &fishaudio.TranscribeParams{
 	Model:    fishaudio.ASRModelTranscribe2Pro, // set it: see below
 	Language: "en",
@@ -392,7 +399,10 @@ Realtime speech-to-text differs here: canceling its `ctx` ends the session (see 
 **Instant cloning:**
 
 ```go
-refAudio, _ := os.ReadFile("reference.wav")
+refAudio, err := os.ReadFile("reference.wav")
+if err != nil {
+	log.Fatal(err)
+}
 audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 	Text: "Cloned voice speaking",
 	References: []fishaudio.ReferenceAudio{{
@@ -402,11 +412,26 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
+**Find a voice ID:** list your own voices, then pass a voice's `ID` as `ReferenceID`. Voices from the public library at [fish.audio](https://fish.audio) work too; the ID is in the voice page's URL.
+
+```go
+voices, err := client.Voices.List(ctx, &fishaudio.ListVoicesParams{SelfOnly: true})
+if err != nil {
+	log.Fatal(err)
+}
+for _, v := range voices.Items {
+	fmt.Println(v.ID, v.Title)
+}
+```
+
 **Persistent voice models:**
 
 ```go
 // Create a voice model for reuse
-sample, _ := os.ReadFile("voice_sample.wav")
+sample, err := os.ReadFile("voice_sample.wav")
+if err != nil {
+	log.Fatal(err)
+}
 voice, err := client.Voices.Create(ctx, &fishaudio.CreateVoiceParams{
 	Title:       "My Voice",
 	Voices:      [][]byte{sample},
@@ -433,6 +458,16 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 | `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
+
+Check your API credit:
+
+```go
+credits, err := client.Account.GetCredits(ctx, nil)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println("API credit:", credits.Credit) // a decimal number in a string
+```
 
 ## Timeouts and long audio
 
@@ -474,7 +509,7 @@ if err != nil {
 	case errors.As(err, &authErr):
 		fmt.Println("Invalid API key")
 	case errors.As(err, &paymentErr):
-		fmt.Println("Not enough API credit")
+		fmt.Println("No API credit for this model, or the key reached its spend limit:", paymentErr)
 	case errors.As(err, &badRequestErr):
 		fmt.Printf("Invalid request: %v\n", badRequestErr)
 	case errors.As(err, &rateLimitErr):
