@@ -88,9 +88,24 @@ func userAgentWith(caller string) string {
 	return userAgent + " " + caller
 }
 
+// hiddenKey holds the API key behind a pointer. fmt prints a pointer inside a
+// struct as an address, so %v, %+v, %#v and %s of a Client, or of a service
+// that holds one, never show the key.
+type hiddenKey struct{ value *string }
+
+func newHiddenKey(value string) hiddenKey { return hiddenKey{&value} }
+
+// reveal returns the key, or "" when none was set.
+func (s hiddenKey) reveal() string {
+	if s.value == nil {
+		return ""
+	}
+	return *s.value
+}
+
 // Client is the Fish Audio API client.
 type Client struct {
-	apiKey     string
+	apiKey     hiddenKey
 	baseURL    string
 	timeout    time.Duration
 	timeoutSet bool
@@ -117,8 +132,8 @@ func NewClient(opts ...ClientOption) *Client {
 	}
 
 	// Fall back to env var if no API key was set via options
-	if c.apiKey == "" {
-		c.apiKey = os.Getenv("FISH_API_KEY")
+	if c.apiKey.reveal() == "" {
+		c.apiKey = newHiddenKey(os.Getenv("FISH_API_KEY"))
 	}
 
 	switch {
@@ -183,7 +198,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 
 	// Set headers
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Authorization", "Bearer "+c.apiKey.reveal())
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -230,10 +245,31 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	defer func() { _ = resp.Body.Close() }()
 
 	if result != nil {
-		if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
-			return fmt.Errorf("failed to decode response: %w", err)
-		}
+		return decodeObject(resp, result)
 	}
 
+	return nil
+}
+
+// decodeObject decodes a response body that must be a JSON object into
+// result. Any other body, such as an empty body or a proxy's HTML page sent
+// with 200, gives an *APIError with the response's status, body and headers,
+// as the body holds no result.
+func decodeObject(resp *http.Response, result any) error {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("failed to decode response: %w", err)
+	}
+	if trimmed := bytes.TrimLeft(body, " \t\r\n"); len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(body) {
+		return &APIError{
+			StatusCode: resp.StatusCode,
+			Message:    "the response body is not a JSON object",
+			Body:       string(body),
+			Header:     resp.Header,
+		}
+	}
+	if err := json.Unmarshal(body, result); err != nil {
+		return fmt.Errorf("failed to decode response: %w", err)
+	}
 	return nil
 }

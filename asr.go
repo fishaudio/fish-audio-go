@@ -3,7 +3,6 @@ package fishaudio
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -226,7 +225,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+s.client.apiKey)
+	req.Header.Set("Authorization", "Bearer "+s.client.apiKey.reveal())
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("User-Agent", userAgent)
 	if params.Model != "" {
@@ -247,8 +246,8 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 
 	// Parse response
 	var result ASRResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+	if err := decodeObject(resp, &result); err != nil {
+		return nil, err
 	}
 	result.Header = resp.Header
 

@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +17,8 @@ func TestNewClient_WithAPIKey(t *testing.T) {
 	apiKey := "test-api-key-12345"
 	client := NewClient(WithAPIKey(apiKey))
 
-	if client.apiKey != apiKey {
-		t.Errorf("apiKey = %q, want %q", client.apiKey, apiKey)
+	if client.apiKey.reveal() != apiKey {
+		t.Errorf("apiKey = %q, want %q", client.apiKey.reveal(), apiKey)
 	}
 }
 
@@ -28,8 +29,8 @@ func TestNewClient_EnvFallback(t *testing.T) {
 
 	client := NewClient()
 
-	if client.apiKey != envKey {
-		t.Errorf("apiKey = %q, want %q (from env)", client.apiKey, envKey)
+	if client.apiKey.reveal() != envKey {
+		t.Errorf("apiKey = %q, want %q (from env)", client.apiKey.reveal(), envKey)
 	}
 }
 
@@ -278,11 +279,9 @@ func TestClient_DoJSONRequest_MalformedJSON(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
 	var result map[string]interface{}
 	err := client.doJSONRequest(context.Background(), http.MethodGet, "/test", nil, &result, nil)
-	if err == nil {
-		t.Fatal("expected decode error, got nil")
-	}
-	if !strings.Contains(err.Error(), "failed to decode") {
-		t.Errorf("error = %q, want to contain %q", err.Error(), "failed to decode")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusOK || apiErr.Body != `{invalid json` {
+		t.Fatalf("error = %v (%T), want an *APIError with status 200 and the body", err, err)
 	}
 }
 

@@ -3,7 +3,6 @@ package fishaudio
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -286,7 +285,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	}
 
 	var result Voice
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := decodeObject(resp, &result); err != nil {
 		return nil, err
 	}
 
@@ -409,7 +408,7 @@ func (c *Client) newFormRequest(ctx context.Context, method, path string, build 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Authorization", "Bearer "+c.apiKey.reveal())
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("User-Agent", userAgent)
 	return req, nil
