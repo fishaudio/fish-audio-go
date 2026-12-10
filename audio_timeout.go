@@ -90,9 +90,15 @@ func (w *audioWatch) begin() bool {
 
 func (w *audioWatch) fire(gen uint64) {
 	w.mu.Lock()
-	// The caller's context is checked too: a custom context may pass its
-	// cancellation on to the child later than it reports it.
-	if !w.pending || gen != w.gen || w.closed || w.fired || w.parent.Err() != nil {
+	if !w.pending || gen != w.gen || w.closed || w.fired {
+		w.mu.Unlock()
+		return
+	}
+	// A custom caller context may report its cancellation before it passes
+	// it on to the child: stop the request now, with the caller's cause, and
+	// do not count it as the SDK's timeout.
+	if w.parent.Err() != nil {
+		w.cancel(context.Cause(w.parent))
 		w.mu.Unlock()
 		return
 	}
@@ -209,9 +215,10 @@ func (b *audioBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Close cancels the request first, so a body whose Close waits for the
-// request to end does not wait on itself.
+// Close closes the body before it cancels the request, so net/http can
+// still drain a small remainder and reuse the connection.
 func (b *audioBody) Close() error {
+	err := b.rc.Close()
 	b.w.release()
-	return b.rc.Close()
+	return err
 }

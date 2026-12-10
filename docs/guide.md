@@ -484,9 +484,9 @@ fmt.Println("API credit:", credits.Credit) // a decimal number in a string
 
 By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`) is limited per wait, not in total:
 
-- The response must start within `DefaultTimeout` (240 s): connecting, sending the request and waiting for the response headers (and reading the body of an error response, which keeps its status error).
-- Once audio is coming, the stream runs as long as the audio does. A 30-minute chapter that takes 6 minutes to generate finishes with the default client.
-- If the server stops sending, the stream ends with a timeout error: the SDK cancels the request when one read of the audio has not returned within 240 s. Each read that returns starts a fresh 240 s, and between your reads nothing runs, so pausing playback does not cut the stream.
+- The final response headers must arrive within `DefaultTimeout` (240 s): connecting, sending the request, redirects and waiting for the headers (and reading the body of an error response, which keeps its status error).
+- Once audio is coming, there is no limit on the total: a 30-minute chapter that takes 6 minutes to generate finishes with the default client.
+- If the server stops sending, the stream ends with a timeout error: each read of the audio must return within 240 s, or the SDK cancels the request. Each read that returns starts a fresh 240 s, and between your reads nothing runs, so pausing playback does not cut the stream.
 - The total time of a call is bounded by its context. To cap it, put a deadline on `ctx`:
 
 ```go

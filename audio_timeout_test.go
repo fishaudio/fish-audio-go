@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 	"time"
@@ -400,9 +401,10 @@ func TestAudioWatch_FiredWinsOverData(t *testing.T) {
 	}
 	wantAudioTimeout(t, err, true)
 	n, err = body.Read(make([]byte, 8))
-	if n != 0 || err == nil {
-		t.Errorf("read after the timeout: n %d, err %v; want 0 and the timeout", n, err)
+	if n != 0 {
+		t.Errorf("read after the timeout: n %d, want 0", n)
 	}
+	wantAudioTimeout(t, err, true)
 	_ = body.Close()
 }
 
@@ -465,11 +467,59 @@ type canceledParent struct{ context.Context }
 func (canceledParent) Err() error { return context.Canceled }
 
 func TestAudioWatch_CallerCancelNotYetPropagated(t *testing.T) {
-	_, w := newAudioWatch(canceledParent{context.Background()}, time.Hour)
+	ctx, w := newAudioWatch(canceledParent{context.Background()}, time.Hour)
 	w.begin()
 	w.fire(w.gen)
 	if w.end() {
 		t.Fatal("the watch fired although the caller's context was already canceled")
 	}
+	// The request is stopped at once, with the caller's cause.
+	if !errors.Is(context.Cause(ctx), context.Canceled) {
+		t.Errorf("request context cause = %v, want the caller's Canceled", context.Cause(ctx))
+	}
 	w.release()
+}
+
+// Closing a stream early keeps the connection for the next call as often as
+// a plain net/http request does with the same client (how often depends on
+// the Go version).
+func TestAudioTimeout_EarlyCloseReusesConnection(t *testing.T) {
+	srv := dripServer(t, 1, 512, 0, true)
+	count := func(send func(ctx context.Context) io.Closer) int {
+		reused := 0
+		for i := 0; i < 5; i++ {
+			ctx := httptrace.WithClientTrace(guardCtx(t), &httptrace.ClientTrace{
+				GotConn: func(info httptrace.GotConnInfo) {
+					if info.Reused {
+						reused++
+					}
+				},
+			})
+			body := send(ctx)
+			time.Sleep(20 * time.Millisecond) // let the small body arrive
+			_ = body.Close()
+		}
+		return reused
+	}
+
+	plainClient := audioTestClient(t, srv.URL)
+	plain := count(func(ctx context.Context) io.Closer {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/v1/tts", strings.NewReader("{}"))
+		resp, err := plainClient.audioClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Body
+	})
+	c := audioTestClient(t, srv.URL)
+	sdk := count(func(ctx context.Context) io.Closer {
+		s, err := c.TTS.Stream(ctx, ttsParams())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	})
+	if sdk < plain {
+		t.Errorf("after an early Close the SDK reused %d connections, plain net/http %d", sdk, plain)
+	}
 }

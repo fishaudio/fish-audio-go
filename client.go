@@ -24,9 +24,9 @@ const (
 	// except for text to speech over HTTP (TTS.Stream, TTS.Convert): there
 	// the response headers must arrive within DefaultTimeout, and then the
 	// SDK cancels the request only when one read of the audio has not
-	// returned within DefaultTimeout. Each completed read starts a fresh
-	// limit, so a stream that keeps delivering audio is not cut, however
-	// long; the call's context bounds its total time.
+	// returned within DefaultTimeout. Each read that returns starts a fresh
+	// limit and there is no limit on the total, which the call's context
+	// bounds; a stream whose reads keep returning is not cut, however long.
 	DefaultTimeout = 240 * time.Second
 
 	// Version is the SDK version.
