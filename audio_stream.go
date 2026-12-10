@@ -12,6 +12,8 @@ import (
 //   - Iterate chunk-by-chunk using Next() and Bytes()
 //   - Collect all chunks at once using Collect()
 //
+// A stream is read by one goroutine at a time.
+//
 // Example:
 //
 //	// Stream chunks
@@ -95,7 +97,9 @@ func (s *AudioStream) Collect() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Close closes the underlying response body.
+// Close closes the underlying response body. Close a stream you stop
+// reading: an abandoned stream stays open until it is closed or its context
+// ends.
 func (s *AudioStream) Close() error {
 	if s.closed {
 		return nil

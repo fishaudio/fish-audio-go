@@ -22,10 +22,15 @@ const (
 	DefaultBaseURL = "https://api.fish.audio"
 
 	// DefaultTimeout is the time limit of each HTTP request when WithTimeout
-	// is not given. It covers the whole request, the response body
-	// included, so audio from TTS.Stream or TTS.Convert that takes longer
-	// to arrive is cut with a timeout error. For longer audio, use
-	// WithTimeout(0) and a deadline on the call's context.
+	// is not given. It covers the whole request, the response body included,
+	// except for text to speech over HTTP (TTS.Stream, TTS.Convert): there
+	// the response headers must arrive within DefaultTimeout, and then the
+	// SDK cancels the request only when one Read or Close of the audio has
+	// not returned within DefaultTimeout. Each read that returns starts a fresh
+	// limit and there is no limit on the total, which the call's context
+	// bounds; a stream whose reads keep returning is not cut, however long.
+	// With a context type of your own that passes its deadline on late, this
+	// limit's timeout may be reported before the context's error.
 	DefaultTimeout = 240 * time.Second
 
 	// Version is the SDK version.
@@ -98,6 +103,14 @@ type Client struct {
 	timeoutSet bool
 	httpClient *http.Client
 
+	// audioClient and audioLimit serve HTTP text to speech in the default
+	// configuration (no WithTimeout, and no caller client with its own
+	// Timeout): a copy of httpClient without Timeout, and the limit on the
+	// wait for the response and on each read of the audio. Otherwise
+	// audioLimit is 0 and TTS uses httpClient like every other call.
+	audioClient *http.Client
+	audioLimit  time.Duration
+
 	// Services
 	TTS     *TTSService
 	ASR     *ASRService
@@ -123,6 +136,7 @@ func NewClient(opts ...ClientOption) *Client {
 		c.apiKey = os.Getenv("FISH_API_KEY")
 	}
 
+	defaultPolicy := !c.timeoutSet && (c.httpClient == nil || c.httpClient.Timeout <= 0)
 	switch {
 	case c.httpClient == nil:
 		c.httpClient = &http.Client{Timeout: c.timeout}
@@ -136,6 +150,13 @@ func NewClient(opts ...ClientOption) *Client {
 	default:
 		// A client with its own Timeout is used as given.
 		c.timeout = c.httpClient.Timeout
+	}
+	if defaultPolicy {
+		// Same Transport, Jar and CheckRedirect, so one connection pool.
+		ac := *c.httpClient
+		ac.Timeout = 0
+		c.audioClient = &ac
+		c.audioLimit = DefaultTimeout
 	}
 
 	// Initialize services
@@ -157,9 +178,18 @@ func (c *Client) Close() error {
 // of JSON.
 type msgpackBody struct{ value any }
 
-// doRequest performs an HTTP request with authentication. The body is sent as
-// JSON, or as MessagePack when it is a msgpackBody.
+// doRequest performs an HTTP request with authentication through httpClient.
 func (c *Client) doRequest(ctx context.Context, method, path string, body interface{}, opts *RequestOptions) (*http.Response, error) {
+	req, err := c.newRequest(ctx, method, path, body, opts)
+	if err != nil {
+		return nil, err
+	}
+	return c.send(c.httpClient, req)
+}
+
+// newRequest builds an authenticated request. The body is sent as JSON, or
+// as MessagePack when it is a msgpackBody.
+func (c *Client) newRequest(ctx context.Context, method, path string, body interface{}, opts *RequestOptions) (*http.Request, error) {
 	url := c.baseURL + path
 
 	var bodyReader io.Reader
@@ -209,18 +239,26 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		}
 	}
 
-	resp, err := c.httpClient.Do(req)
+	return req, nil
+}
+
+// send sends req with hc and turns an HTTP error status into an error.
+func (c *Client) send(hc *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
-
 	if resp.StatusCode >= 400 {
-		defer func() { _ = resp.Body.Close() }()
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+		return nil, c.responseError(resp)
 	}
-
 	return resp, nil
+}
+
+// responseError reads an error response's body and closes it.
+func (c *Client) responseError(resp *http.Response) error {
+	defer func() { _ = resp.Body.Close() }()
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
 }
 
 // doJSONRequest performs an HTTP request and decodes the JSON response.
