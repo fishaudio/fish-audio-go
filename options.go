@@ -44,8 +44,8 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 // response body, and wins over the Timeout of a client from WithHTTPClient in
 // either order. WithTimeout(0) means no limit. Because the limit covers the
 // body, an audio stream from TTS.Stream or TTS.Convert that lasts longer is
-// cut. Without WithTimeout, text to speech is not cut while audio keeps
-// coming (see DefaultTimeout).
+// cut. Without WithTimeout (and without a client that has its own Timeout),
+// text to speech is not cut while audio keeps coming (see DefaultTimeout).
 func WithTimeout(timeout time.Duration) ClientOption {
 	return func(c *Client) {
 		c.timeout = timeout

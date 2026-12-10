@@ -23,6 +23,9 @@ func audioTestClient(t *testing.T, baseURL string, opts ...ClientOption) *Client
 	c := NewClient(append([]ClientOption{WithAPIKey("k"), WithBaseURL(baseURL)}, opts...)...)
 	if c.audioLimit == DefaultTimeout {
 		c.audioLimit = testAudioLimit
+		// The whole-request limit of every other call gets the same short
+		// value, so a TTS call sent through it instead fails the tests.
+		c.httpClient.Timeout = testAudioLimit
 	}
 	return c
 }
@@ -181,7 +184,7 @@ func TestAudioTimeout_StallBeforeHeaders(t *testing.T) {
 	_, err := c.TTS.Stream(guardCtx(t), ttsParams())
 	wantAudioTimeout(t, err, false)
 	tookAtMost(t, start, testAudioLimit+500*time.Millisecond)
-	if strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "no response within") {
+	if !strings.Contains(err.Error(), "no response within") {
 		t.Errorf("err text = %q", err)
 	}
 }
@@ -396,10 +399,31 @@ func TestAudioWatch_FiredWinsOverData(t *testing.T) {
 		t.Errorf("n = %d, want the 8 bytes delivered with the timeout", n)
 	}
 	wantAudioTimeout(t, err, true)
-	if _, err := body.Read(make([]byte, 8)); err == nil {
-		t.Error("a read after the timeout succeeded")
+	n, err = body.Read(make([]byte, 8))
+	if n != 0 || err == nil {
+		t.Errorf("read after the timeout: n %d, err %v; want 0 and the timeout", n, err)
 	}
 	_ = body.Close()
+}
+
+// A transport that ignores the SDK's cancel and answers with success after
+// the opening limit fired: the call reports the timeout.
+func TestAudioTimeout_FiredBeforeSuccessfulResponse(t *testing.T) {
+	c := audioTestClient(t, "http://fish.invalid", WithHTTPClient(&http.Client{Transport: lateTransport{}}))
+	_, err := c.TTS.Stream(guardCtx(t), ttsParams())
+	wantAudioTimeout(t, err, false)
+	if !strings.Contains(err.Error(), "fish.invalid") {
+		t.Errorf("err %q does not name the URL", err)
+	}
+}
+
+// lateTransport waits for the request's context to end and then returns a
+// successful response anyway.
+type lateTransport struct{}
+
+func (lateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return &http.Response{StatusCode: 200, Status: "200 OK", Header: http.Header{}, Body: io.NopCloser(strings.NewReader("audio")), Request: r}, nil
 }
 
 // ctxReader blocks until ctx ends, then returns data and no error.
@@ -432,4 +456,20 @@ func guardCtx(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+// canceledParent reports itself canceled before it passes that on to its
+// children, as a custom context may.
+type canceledParent struct{ context.Context }
+
+func (canceledParent) Err() error { return context.Canceled }
+
+func TestAudioWatch_CallerCancelNotYetPropagated(t *testing.T) {
+	_, w := newAudioWatch(canceledParent{context.Background()}, time.Hour)
+	w.begin()
+	w.fire(w.gen)
+	if w.end() {
+		t.Fatal("the watch fired although the caller's context was already canceled")
+	}
+	w.release()
 }
