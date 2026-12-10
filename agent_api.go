@@ -684,7 +684,7 @@ func bodyFields(params any) ([]jsonField, error) {
 // splitObject returns the fields of a JSON object, in their order.
 func splitObject(data []byte) ([]jsonField, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+	if tok, err := dec.Token(); !json.Valid(data) || err != nil || tok != json.Delim('{') {
 		return nil, inputErrorf("fishaudio: the body is not a JSON object: %s", data)
 	}
 	var fields []jsonField
