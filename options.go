@@ -25,9 +25,15 @@ func WithBaseURL(url string) ClientOption {
 // WithHTTPClient sets the HTTP client the SDK uses for HTTP requests; the SDK
 // never modifies it, and nil means the SDK's default client. If the client has
 // no Timeout and WithTimeout is not given, the SDK uses a copy of it with
-// DefaultTimeout. Whenever the SDK uses a copy (also with WithTimeout), it takes
+// DefaultTimeout (applied per wait to text to speech, see DefaultTimeout); a
+// client with its own Timeout is used as given, and that Timeout also covers
+// audio bodies. Whenever the SDK uses a copy (also with WithTimeout), it takes
 // it in NewClient, so later changes to the client's fields do not reach the SDK,
 // while the Transport and Jar values the copy holds stay shared.
+//
+// In the default case the SDK stops a text-to-speech request by canceling its
+// context, so a custom Transport must honor the request's context; one that
+// watches only the deprecated Request.Cancel is not stopped by the SDK.
 func WithHTTPClient(httpClient *http.Client) ClientOption {
 	return func(c *Client) {
 		c.httpClient = httpClient
@@ -38,7 +44,8 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 // response body, and wins over the Timeout of a client from WithHTTPClient in
 // either order. WithTimeout(0) means no limit. Because the limit covers the
 // body, an audio stream from TTS.Stream or TTS.Convert that lasts longer is
-// cut; for long audio, use WithTimeout(0) and a deadline on the context.
+// cut. Without WithTimeout, text to speech is not cut while audio keeps
+// coming (see DefaultTimeout).
 func WithTimeout(timeout time.Duration) ClientOption {
 	return func(c *Client) {
 		c.timeout = timeout

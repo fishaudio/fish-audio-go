@@ -482,13 +482,14 @@ fmt.Println("API credit:", credits.Credit) // a decimal number in a string
 
 ## Timeouts and long audio
 
-Each HTTP request is limited to `DefaultTimeout` (240 s), or to the value of `WithTimeout`. The limit covers the whole request, including reading the response body. So when audio from `TTS.Stream` or `TTS.Convert` takes longer than the limit to arrive, the call fails with a timeout error and the audio is cut.
+By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`) is limited per wait, not in total:
 
-For audio that can take longer, turn the client's limit off with `WithTimeout(0)` and put a deadline on each call's context instead:
+- The response must start within `DefaultTimeout` (240 s): connecting, sending the request and waiting for the response headers.
+- Once audio is coming, the stream runs as long as the audio does. A 30-minute chapter that takes 6 minutes to generate finishes with the default client.
+- If the server stops sending, the stream ends with a timeout error: the SDK cancels the request when one read of the audio has not returned within 240 s. Between your reads nothing runs, so pausing playback does not cut the stream.
+- The total time of a call is bounded by its context. To cap it, put a deadline on `ctx`:
 
 ```go
-client := fishaudio.NewClient(fishaudio.WithTimeout(0))
-
 ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 defer cancel()
 
@@ -500,7 +501,13 @@ defer stream.Close()
 audio, err := stream.Collect()
 ```
 
-Without a deadline on the context, nothing stops a request that stalls. `WithTimeout(0)` also applies to a client passed with `WithHTTPClient`. WebSocket streams (`TTS.StreamWebSocket`, realtime transcription) do not use this limit: opening the connection is limited to 45 s, or to the context's deadline if that is sooner, and the SDK puts no limit on an open stream. Like HTTP requests, they go through the proxy set in `HTTPS_PROXY`, unless `NO_PROXY` lists the host.
+Every other HTTP request (speech to text, voices, account) is limited to 240 s in total, response body included.
+
+A timeout error satisfies `errors.Is(err, context.DeadlineExceeded)`, and `errors.As(err, &netErr)` finds a `net.Error` whose `Timeout()` is true. `Collect` and `Convert` return no audio when the stream fails; to keep what arrived, read with `Next` and `Bytes`.
+
+`WithTimeout(d)` sets one limit on the whole of every HTTP request, response body included, text to speech too: an audio stream that lasts longer than `d` is cut. `WithTimeout(0)` removes the limit; the context then bounds each call. A client passed with `WithHTTPClient` that has its own `Timeout` is used as given, and its `Timeout` also covers the audio; a client without one gets the default behaviour above.
+
+WebSocket streams (`TTS.StreamWebSocket`, realtime transcription) do not use these limits: opening the connection is limited to 45 s, or to the context's deadline if that is sooner, and the SDK puts no limit on an open stream. Like HTTP requests, they go through the proxy set in `HTTPS_PROXY`, unless `NO_PROXY` lists the host.
 
 ## Error Handling
 

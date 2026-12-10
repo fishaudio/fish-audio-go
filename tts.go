@@ -193,7 +193,11 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 		body = msgpackBody{req}
 	}
 
-	resp, err := s.client.doRequest(ctx, http.MethodPost, "/v1/tts", body, opts)
+	httpReq, err := s.client.newRequest(ctx, http.MethodPost, "/v1/tts", body, opts)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.client.doAudio(httpReq)
 	if err != nil {
 		return nil, err
 	}
