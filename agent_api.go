@@ -147,10 +147,10 @@ func (c *Client) send(ctx context.Context, op *operation, opts []RequestOptions,
 		}
 		return unexpected(op, status, header, body, "a body that is not JSON")
 	}
-	if !isObject(body) {
-		return unexpected(op, status, header, body, "a body that is not a JSON object")
-	}
-	if err := json.Unmarshal(body, result); err != nil {
+	// isObject has checked the syntax, and the types' UnmarshalJSON
+	// tolerate a value of another type, so Unmarshal fails only for a
+	// result that is not a generated type.
+	if !isObject(body) || json.Unmarshal(body, result) != nil {
 		return unexpected(op, status, header, body, "a body that is not a JSON object")
 	}
 	return nil
@@ -214,10 +214,7 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	query, err := buildQuery(op, o)
-	if err != nil {
-		return 0, nil, nil, err
-	}
+	query := buildQuery(op, o)
 	body, contentType, err := buildBody(op, o)
 	if err != nil {
 		return 0, nil, nil, err
@@ -507,17 +504,15 @@ func fillPath(op *operation) (string, error) {
 
 // buildQuery returns the query: the fields of params tagged query, then the
 // extra query parameters, then the pager's values.
-func buildQuery(op *operation, o callOptions) (url.Values, error) {
+func buildQuery(op *operation, o callOptions) url.Values {
 	query := url.Values{}
-	err := eachField(op.params, "query", func(name string, v reflect.Value) error {
+	// The function never fails, so neither does eachField.
+	_ = eachField(op.params, "query", func(name string, v reflect.Value) error {
 		for _, s := range queryValues(v) {
 			query.Add(name, s)
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
 	for k, v := range op.rawQuery {
 		query[k] = v
 	}
@@ -532,7 +527,7 @@ func buildQuery(op *operation, o callOptions) (url.Values, error) {
 			}
 		}
 	}
-	return query, nil
+	return query
 }
 
 // queryValues is a query field as text: one value, one per item of a list,

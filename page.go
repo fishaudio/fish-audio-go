@@ -51,7 +51,7 @@ func list[T any](ctx context.Context, c *Client, op *operation, items string, op
 	}
 	page.seen = map[string]bool{}
 	// The caller's own first cursor coming back would repeat the same pages.
-	if q, err := buildQuery(op, mergeOptions(opts)); err == nil && q.Get("cursor") != "" {
+	if q := buildQuery(op, mergeOptions(opts)); q.Get("cursor") != "" {
 		page.seen[q.Get("cursor")] = true
 	}
 	return page, nil
@@ -68,33 +68,18 @@ func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error
 	var envelope map[string]json.RawMessage
 	_ = json.Unmarshal(body, &envelope)
 	items, ok := envelope[l.items]
-	if !ok || !isArray(items) {
-		return nil, unexpected(op, status, header, body, fmt.Sprintf("no list in %q", l.items))
-	}
 	page := &Page[T]{raw: body, list: l}
-	if err := json.Unmarshal(items, &page.Items); err != nil {
-		return nil, unexpected(op, status, header, body, fmt.Sprintf("a list in %q that cannot be read", l.items))
+	// A raw value from Unmarshal starts with its first byte. The item types
+	// tolerate a value of another type, so the list fails only when it is
+	// not a list.
+	if !ok || len(items) == 0 || items[0] != '[' || json.Unmarshal(items, &page.Items) != nil {
+		return nil, unexpected(op, status, header, body, fmt.Sprintf("no list in %q", l.items))
 	}
 	// A paging field of another type counts as absent: the list ends.
 	_ = json.Unmarshal(envelope["has_more"], &page.HasMore)
-	if raw, ok := envelope["next_cursor"]; ok && page.NextCursor.UnmarshalJSON(raw) != nil {
-		page.NextCursor = Opt[string]{}
-	}
-	if raw, ok := envelope["total"]; ok && page.Total.UnmarshalJSON(raw) != nil {
-		page.Total = Opt[int]{}
-	}
+	_ = json.Unmarshal(envelope["next_cursor"], &page.NextCursor)
+	_ = json.Unmarshal(envelope["total"], &page.Total)
 	return page, nil
-}
-
-func isArray(raw json.RawMessage) bool {
-	for _, b := range raw {
-		switch b {
-		case ' ', '\t', '\n', '\r':
-			continue
-		}
-		return b == '['
-	}
-	return false
 }
 
 // NextPage returns the page after p, or nil and no error when p is the last.
