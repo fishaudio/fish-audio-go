@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -245,6 +246,35 @@ func TestAgents_ARedirectIsNotFollowed(t *testing.T) {
 	_, err := client.Agents.Create(context.Background(), &AgentCreatePayload{Name: "x"})
 	if err == nil || !strings.Contains(err.Error(), "/elsewhere") || rec.n() != 1 {
 		t.Fatalf("err %v after %d requests", err, rec.n())
+	}
+}
+
+func TestAgents_ARedirectNamesItsTargetWithoutCredentials(t *testing.T) {
+	long := strings.Repeat("a", 301)
+	cases := [][2]string{
+		{"https://user:pw@cdn.test/a/b?X-Amz-Signature=sig123#access_token=tok123", "https://cdn.test/a/b"},
+		{"/moved?token=tok456", "https://api.test/moved"},
+		{"../login", "https://api.test/v1/login"},
+		{"//cdn.test/x", "https://cdn.test/x"},
+		{"http:alice:pw@cdn.test/p", "http://cdn.test/p"},
+		{"data:text/plain,tok789", "a data: address"},
+		{long + ":tok789", "a " + strings.Repeat("a", 297) + "…"},
+		{"/" + strings.Repeat("a", 400), "https://api.test/" + strings.Repeat("a", 299-len("https://api.test/")) + "…"},
+	}
+	base, _ := url.Parse("https://api.test/v1/x/y")
+	for _, c := range cases {
+		if got := shownLocation(c[0], base); got != c[1] {
+			t.Errorf("%.40q: got %q, want %q", c[0], got, c[1])
+		}
+	}
+	// Through a call: the message names the target, without the token.
+	_, client := newRecorder(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://user:pw@cdn.test/a?sig=sig123#tok=tok123")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	_, err := client.Agents.Get(context.Background(), "a1")
+	if err == nil || !strings.Contains(err.Error(), "is redirected to https://cdn.test/a,") || strings.ContainsAny(err.Error(), "@#?") {
+		t.Errorf("err %v", err)
 	}
 }
 

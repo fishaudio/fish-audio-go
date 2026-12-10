@@ -323,7 +323,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Message: fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), location),
+				op.endpoint(), shownLocation(location, resp.Request.URL)),
 			Body:   string(data),
 			Header: resp.Header,
 		}
@@ -731,4 +731,40 @@ func unionTag(data []byte, key string) (string, bool) {
 		return "", false
 	}
 	return tag, true
+}
+
+// shownLocation is where a redirect points, for an error message: the
+// scheme, host and still-encoded path of an http(s) address, resolved
+// against the request's URL as a browser would; only the scheme of any other
+// address. The user and password, the query and the fragment can hold
+// credentials (signed URLs, tokens), and error messages end up in logs. It
+// is cut at 300 characters, as in the Python and TypeScript SDKs.
+func shownLocation(location string, base *url.URL) string {
+	u, err := url.Parse(strings.TrimSpace(location))
+	if err != nil {
+		return "an address that is not a URL"
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme == "http" || scheme == "https") && u.Opaque != "" {
+		// "http:host/path" is "http://host/path" for a browser.
+		if u, err = url.Parse(scheme + "://" + strings.TrimLeft(u.Opaque, "/") + "?" + u.RawQuery); err != nil {
+			return "an address that is not a URL"
+		}
+	}
+	if base != nil {
+		u = base.ResolveReference(u)
+	}
+	scheme = strings.ToLower(u.Scheme)
+	shown := "a " + scheme + ": address"
+	if scheme == "http" || scheme == "https" {
+		path := u.EscapedPath()
+		if path == "" {
+			path = "/"
+		}
+		shown = scheme + "://" + u.Host + path
+	}
+	if r := []rune(shown); len(r) > 300 {
+		return string(r[:299]) + "…"
+	}
+	return shown
 }
