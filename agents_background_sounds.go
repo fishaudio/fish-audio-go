@@ -4,6 +4,7 @@ package fishaudio
 
 import (
 	"context"
+	"fmt"
 )
 
 // AgentsBackgroundSoundsService is client.Agents.BackgroundSounds.
@@ -15,6 +16,11 @@ func newAgentsBackgroundSoundsService(c *Client) *AgentsBackgroundSoundsService 
 	return &AgentsBackgroundSoundsService{
 		client: c,
 	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsBackgroundSoundsService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsBackgroundSoundsService", s.client)
 }
 
 // List sends GET /v1/agent/background-sounds.

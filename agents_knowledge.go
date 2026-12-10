@@ -2,6 +2,10 @@
 
 package fishaudio
 
+import (
+	"fmt"
+)
+
 // AgentsKnowledgeService is client.Agents.Knowledge.
 type AgentsKnowledgeService struct {
 	client  *Client
@@ -15,4 +19,9 @@ func newAgentsKnowledgeService(c *Client) *AgentsKnowledgeService {
 		Sources: newAgentsKnowledgeSourcesService(c),
 		Folders: newAgentsKnowledgeFoldersService(c),
 	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsKnowledgeService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsKnowledgeService", s.client)
 }

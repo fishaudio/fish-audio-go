@@ -4,6 +4,7 @@ package fishaudio
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 )
 
@@ -16,6 +17,11 @@ func newAgentsVersionsService(c *Client) *AgentsVersionsService {
 	return &AgentsVersionsService{
 		client: c,
 	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsVersionsService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsVersionsService", s.client)
 }
 
 // List sends GET /v1/agent/agents/{agent_id}/versions.

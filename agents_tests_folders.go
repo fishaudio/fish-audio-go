@@ -4,6 +4,7 @@ package fishaudio
 
 import (
 	"context"
+	"fmt"
 )
 
 // AgentsTestsFoldersService is client.Agents.Tests.Folders.
@@ -15,6 +16,11 @@ func newAgentsTestsFoldersService(c *Client) *AgentsTestsFoldersService {
 	return &AgentsTestsFoldersService{
 		client: c,
 	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsTestsFoldersService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsTestsFoldersService", s.client)
 }
 
 // List sends GET /v1/agent/test-folders.

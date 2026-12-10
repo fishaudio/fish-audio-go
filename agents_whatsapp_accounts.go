@@ -4,6 +4,7 @@ package fishaudio
 
 import (
 	"context"
+	"fmt"
 )
 
 // AgentsWhatsappAccountsService is client.Agents.WhatsappAccounts.
@@ -15,6 +16,11 @@ func newAgentsWhatsappAccountsService(c *Client) *AgentsWhatsappAccountsService 
 	return &AgentsWhatsappAccountsService{
 		client: c,
 	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsWhatsappAccountsService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsWhatsappAccountsService", s.client)
 }
 
 // List sends GET /v1/agent/whatsapp-accounts.
