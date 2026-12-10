@@ -17,8 +17,8 @@ func TestNewClient_WithAPIKey(t *testing.T) {
 	apiKey := "test-api-key-12345"
 	client := NewClient(WithAPIKey(apiKey))
 
-	if client.apiKey.reveal() != apiKey {
-		t.Errorf("apiKey = %q, want %q", client.apiKey.reveal(), apiKey)
+	if client.apiKey != apiKey {
+		t.Errorf("apiKey = %q, want %q", client.apiKey, apiKey)
 	}
 }
 
@@ -29,8 +29,8 @@ func TestNewClient_EnvFallback(t *testing.T) {
 
 	client := NewClient()
 
-	if client.apiKey.reveal() != envKey {
-		t.Errorf("apiKey = %q, want %q (from env)", client.apiKey.reveal(), envKey)
+	if client.apiKey != envKey {
+		t.Errorf("apiKey = %q, want %q (from env)", client.apiKey, envKey)
 	}
 }
 

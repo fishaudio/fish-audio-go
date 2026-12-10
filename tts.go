@@ -654,7 +654,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	// Build WebSocket URL from baseURL
 	wsURL := strings.Replace(strings.Replace(s.client.baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + "/v1/tts/live"
 
-	header := handshakeHeader(opts.Header, s.client.apiKey.reveal(), string(s.getModel(params)))
+	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
 
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {

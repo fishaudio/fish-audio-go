@@ -90,24 +90,9 @@ func userAgentWith(caller string) string {
 	return userAgent + " " + caller
 }
 
-// hiddenKey holds the API key behind a pointer. fmt prints a pointer inside a
-// struct as an address, so %v, %+v, %#v and %s of a Client, or of a service
-// that holds one, never show the key.
-type hiddenKey struct{ value *string }
-
-func newHiddenKey(value string) hiddenKey { return hiddenKey{&value} }
-
-// reveal returns the key, or "" when none was set.
-func (s hiddenKey) reveal() string {
-	if s.value == nil {
-		return ""
-	}
-	return *s.value
-}
-
 // Client is the Fish Audio API client.
 type Client struct {
-	apiKey     hiddenKey
+	apiKey     string
 	baseURL    string
 	timeout    time.Duration
 	timeoutSet bool
@@ -134,8 +119,8 @@ func NewClient(opts ...ClientOption) *Client {
 	}
 
 	// Fall back to env var if no API key was set via options
-	if c.apiKey.reveal() == "" {
-		c.apiKey = newHiddenKey(os.Getenv("FISH_API_KEY"))
+	if c.apiKey == "" {
+		c.apiKey = os.Getenv("FISH_API_KEY")
 	}
 
 	switch {
@@ -200,7 +185,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 
 	// Set headers
-	req.Header.Set("Authorization", "Bearer "+c.apiKey.reveal())
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)

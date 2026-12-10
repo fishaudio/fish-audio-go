@@ -13,6 +13,7 @@ func TestFormat_HidesAPIKey(t *testing.T) {
 	c := NewClient(WithAPIKey(key))
 	values := map[string]any{
 		"*Client": c, "Client": *c, "TTS": c.TTS, "ASR": c.ASR, "Voices": c.Voices, "Account": c.Account,
+		"TTS value": *c.TTS, "in a struct": struct{ C *Client }{c}, "in a slice": []*Client{c},
 	}
 	for name, v := range values {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {

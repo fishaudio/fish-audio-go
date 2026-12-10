@@ -11,7 +11,7 @@ type ClientOption func(*Client)
 // WithAPIKey sets the API key for authentication.
 func WithAPIKey(apiKey string) ClientOption {
 	return func(c *Client) {
-		c.apiKey = newHiddenKey(apiKey)
+		c.apiKey = apiKey
 	}
 }
 
