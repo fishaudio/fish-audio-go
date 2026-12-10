@@ -1,3 +1,13 @@
+// Default limit of HTTP text to speech (TTS.Stream, TTS.Convert), when
+// WithTimeout is not given and no client with its own Timeout is used:
+//  1. The response must start within the limit.
+//  2. Each Read or Close of the audio in flight must return within the limit,
+//     else the request is canceled and the error is a timeout.
+//  3. Between calls nothing runs: a paused consumer is not cut, and a stream
+//     the caller abandons stays open until it is closed.
+//  4. The caller's ctx, an explicit WithTimeout and a client's own Timeout
+//     behave as on every other call.
+
 package fishaudio
 
 import (
@@ -45,19 +55,14 @@ func (e *audioTimeoutError) Temporary() bool { return true }
 
 func (e *audioTimeoutError) Is(target error) bool { return target == context.DeadlineExceeded }
 
-// audioWatch limits each wait of one HTTP TTS request: the wait for the
-// final response headers (and an error response's body), then each read of
-// the audio. Each completed read starts a fresh limit; between reads nothing
-// runs, so a consumer that pauses is not cut. When the limit fires, the SDK
-// cancels the request; how fast the read then returns is the transport's.
-//
-// All state is under mu. Each wait gets a new generation; the timer's
-// callback acts only if the same wait is still pending, so a callback that
-// lost the race with the end of its wait does nothing. Whichever of the
-// callback and end takes mu first decides. Once fired, the watch stays fired.
+// audioWatch limits each wait of one HTTP TTS request (rules 1 and 2 above).
+// All state is under mu. Each wait gets a new generation, and the timer's
+// callback acts only if that same wait is still pending, so a callback that
+// lost the race with the end of its wait does nothing. Once fired, the watch
+// stays fired. A caller's cancellation that came first keeps its own error:
+// the SDK's cancel is then a no-op and the watch does not count as fired.
 type audioWatch struct {
 	limit  time.Duration
-	parent context.Context // the caller's
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 
@@ -66,12 +71,11 @@ type audioWatch struct {
 	gen     uint64
 	pending bool
 	fired   bool
-	closed  bool
 }
 
 func newAudioWatch(ctx context.Context, limit time.Duration) (context.Context, *audioWatch) {
 	child, cancel := context.WithCancelCause(ctx)
-	return child, &audioWatch{limit: limit, parent: ctx, ctx: child, cancel: cancel}
+	return child, &audioWatch{limit: limit, ctx: child, cancel: cancel}
 }
 
 // begin starts a wait. It reports false if the watch already fired.
@@ -90,27 +94,15 @@ func (w *audioWatch) begin() bool {
 
 func (w *audioWatch) fire(gen uint64) {
 	w.mu.Lock()
-	if !w.pending || gen != w.gen || w.closed || w.fired {
-		w.mu.Unlock()
+	defer w.mu.Unlock()
+	if !w.pending || gen != w.gen || w.fired {
 		return
 	}
-	// A custom caller context may report its cancellation before it passes
-	// it on to the child: stop the request now, with the caller's cause, and
-	// do not count it as the SDK's timeout.
-	if w.parent.Err() != nil {
-		w.cancel(context.Cause(w.parent))
-		w.mu.Unlock()
-		return
-	}
-	// A caller's cancellation that came first keeps its cause; then the
-	// SDK's cancel is a no-op and the watch does not count as fired.
 	w.cancel(errAudioTimeout)
 	w.fired = context.Cause(w.ctx) == errAudioTimeout
-	w.mu.Unlock()
 }
 
-// end ends the current wait and reports whether the limit fired during it
-// (or before it).
+// end ends the current wait and reports whether the limit fired.
 func (w *audioWatch) end() (fired bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -121,23 +113,9 @@ func (w *audioWatch) end() (fired bool) {
 	return w.fired
 }
 
-// release stops the watch for good and frees its context.
-func (w *audioWatch) release() {
-	w.mu.Lock()
-	w.closed = true
-	w.pending = false
-	if w.timer != nil {
-		w.timer.Stop()
-	}
-	w.mu.Unlock()
-	w.cancel(context.Canceled)
-}
-
 // doAudio sends an HTTP TTS request. With the default configuration
-// (c.audioLimit > 0) the response must start within c.audioLimit and each
-// read of the audio may wait at most c.audioLimit; there is no limit on the
-// total, which is the caller's ctx. Otherwise the request goes through
-// c.httpClient exactly as doRequest sends it.
+// (c.audioLimit > 0) it applies the limit described at the top of this file;
+// otherwise it sends through c.httpClient exactly as doRequest does.
 func (c *Client) doAudio(req *http.Request) (*http.Response, error) {
 	if c.audioLimit <= 0 {
 		return c.send(c.httpClient, req)
@@ -146,55 +124,45 @@ func (c *Client) doAudio(req *http.Request) (*http.Response, error) {
 	w.begin()
 	resp, err := c.audioClient.Do(req.WithContext(ctx))
 	if err != nil {
-		fired := w.end()
-		w.release()
-		if fired {
-			err = withAudioTimeout(err, req, &audioTimeoutError{limit: c.audioLimit})
+		if w.end() {
+			err = timeoutURLError(err, req, &audioTimeoutError{limit: c.audioLimit})
 		}
+		w.cancel(context.Canceled)
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	if resp.StatusCode >= 400 {
-		// The error body is read inside the same wait.
+		// The error body is read in the same wait; the status error wins,
+		// as on every other call.
 		apiErr := c.responseError(resp)
 		w.end()
-		w.release()
+		w.cancel(context.Canceled)
 		return nil, apiErr
 	}
 	if w.end() {
 		_ = resp.Body.Close()
-		w.release()
-		final := req
-		if resp.Request != nil && resp.Request.URL != nil {
-			final = resp.Request // after redirects
-		}
-		return nil, fmt.Errorf("request failed: %w", withAudioTimeout(nil, final, &audioTimeoutError{limit: c.audioLimit}))
+		w.cancel(context.Canceled)
+		return nil, fmt.Errorf("request failed: %w", timeoutURLError(nil, req, &audioTimeoutError{limit: c.audioLimit}))
 	}
 	resp.Body = &audioBody{rc: resp.Body, w: w}
 	return resp, nil
 }
 
-// withAudioTimeout reports the SDK's timeout in net/http's own *url.Error
-// when Do returned one, so Op and URL stay exactly as net/http set them;
-// otherwise it builds one from req with the password masked.
-func withAudioTimeout(err error, req *http.Request, timeout error) error {
+// timeoutURLError reports the SDK's timeout in net/http's own *url.Error when
+// err holds one, so Op and URL stay as net/http set them; otherwise it builds
+// one from req with the password masked.
+func timeoutURLError(err error, req *http.Request, timeout error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		cp := *ue
 		cp.Err = timeout
 		return &cp
 	}
-	u := ""
-	if req != nil && req.URL != nil {
-		u = req.URL.Redacted()
-	}
-	op := "Post"
-	if req != nil && req.Method != "" {
-		op = req.Method[:1] + strings.ToLower(req.Method[1:])
-	}
-	return &url.Error{Op: op, URL: u, Err: timeout}
+	op := req.Method[:1] + strings.ToLower(req.Method[1:])
+	return &url.Error{Op: op, URL: req.URL.Redacted(), Err: timeout}
 }
 
-// audioBody limits each read of an HTTP TTS response body.
+// audioBody applies rule 2 to the audio body: each Read and Close is one
+// limited wait.
 type audioBody struct {
 	rc io.ReadCloser
 	w  *audioWatch
@@ -215,10 +183,15 @@ func (b *audioBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Close closes the body before it cancels the request, so net/http can
-// still drain a small remainder and reuse the connection.
+// Close closes the body inside one limited wait, then frees the request.
+// Closing first lets net/http drain a small remainder and reuse the
+// connection.
 func (b *audioBody) Close() error {
+	firedBefore := !b.w.begin()
 	err := b.rc.Close()
-	b.w.release()
+	if b.w.end() && !firedBefore {
+		err = &audioTimeoutError{limit: b.w.limit, inBody: true}
+	}
+	b.w.cancel(context.Canceled)
 	return err
 }

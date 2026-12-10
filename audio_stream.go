@@ -95,7 +95,9 @@ func (s *AudioStream) Collect() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Close closes the underlying response body.
+// Close closes the underlying response body. Close a stream you stop
+// reading: an abandoned stream stays open until it is closed or its context
+// ends.
 func (s *AudioStream) Close() error {
 	if s.closed {
 		return nil

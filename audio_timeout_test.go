@@ -387,7 +387,7 @@ func TestAudioWatch_StaleCallbackIgnored(t *testing.T) {
 	if w.end() || ctx.Err() != nil {
 		t.Fatalf("stale callback fired the watch: ctx.Err %v", ctx.Err())
 	}
-	w.release()
+	w.cancel(context.Canceled)
 }
 
 // Once the limit fired during a read, the read reports the timeout even if
@@ -447,7 +447,7 @@ func TestAudioWatch_CallerCancelFirst(t *testing.T) {
 	if w.end() {
 		t.Fatal("the watch fired after the caller's cancellation")
 	}
-	w.release()
+	w.cancel(context.Canceled)
 }
 
 // guardCtx bounds a test call, so that a missing SDK limit fails the test
@@ -458,26 +458,6 @@ func guardCtx(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
 	return ctx
-}
-
-// canceledParent reports itself canceled before it passes that on to its
-// children, as a custom context may.
-type canceledParent struct{ context.Context }
-
-func (canceledParent) Err() error { return context.Canceled }
-
-func TestAudioWatch_CallerCancelNotYetPropagated(t *testing.T) {
-	ctx, w := newAudioWatch(canceledParent{context.Background()}, time.Hour)
-	w.begin()
-	w.fire(w.gen)
-	if w.end() {
-		t.Fatal("the watch fired although the caller's context was already canceled")
-	}
-	// The request is stopped at once, with the caller's cause.
-	if !errors.Is(context.Cause(ctx), context.Canceled) {
-		t.Errorf("request context cause = %v, want the caller's Canceled", context.Cause(ctx))
-	}
-	w.release()
 }
 
 // Closing a stream early keeps the connection for the next call as often as
@@ -521,5 +501,113 @@ func TestAudioTimeout_EarlyCloseReusesConnection(t *testing.T) {
 	})
 	if sdk < plain {
 		t.Errorf("after an early Close the SDK reused %d connections, plain net/http %d", sdk, plain)
+	}
+}
+
+// Rule 2, Close: a Close in flight must return within the limit. The body's
+// Close waits until its request is canceled.
+func TestAudioTimeout_CloseInFlightIsLimited(t *testing.T) {
+	c := audioTestClient(t, "http://fish.invalid", WithHTTPClient(&http.Client{Transport: stuckCloseTransport{}}))
+	s, err := c.TTS.Stream(guardCtx(t), ttsParams())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = s.Close()
+	tookAtMost(t, start, testAudioLimit+500*time.Millisecond)
+	wantAudioTimeout(t, err, true)
+}
+
+type stuckCloseTransport struct{}
+
+func (stuckCloseTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Status: "200 OK", Header: http.Header{}, Request: r,
+		Body: stuckCloseBody{r.Context()}}, nil
+}
+
+type stuckCloseBody struct{ ctx context.Context }
+
+func (stuckCloseBody) Read([]byte) (int, error) { return 0, io.EOF }
+func (b stuckCloseBody) Close() error           { <-b.ctx.Done(); return nil }
+
+// Rule 4: a caller deadline that a custom context passes on late is still
+// reported as a deadline.
+func TestAudioTimeout_LateCustomDeadline(t *testing.T) {
+	stall := rawAudioServer(t, func(conn net.Conn) { readRequest(conn) })
+	c := audioTestClient(t, stall)
+	_, err := c.TTS.Stream(lateDeadlineCtx(t, 50*time.Millisecond, 400*time.Millisecond), ttsParams())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want it to match context.DeadlineExceeded", err)
+	}
+}
+
+// lateDeadlineCtx reports DeadlineExceeded after after, but closes Done only
+// after late more, as a custom context may.
+func lateDeadlineCtx(t *testing.T, after, late time.Duration) context.Context {
+	t.Helper()
+	done := make(chan struct{})
+	ctx := &lateCtx{Context: context.Background(), done: done, at: time.Now().Add(after)}
+	tm := time.AfterFunc(after+late, func() { close(done) })
+	t.Cleanup(func() { tm.Stop() })
+	return ctx
+}
+
+type lateCtx struct {
+	context.Context
+	done chan struct{}
+	at   time.Time
+}
+
+func (c *lateCtx) Deadline() (time.Time, bool) { return c.at, true }
+func (c *lateCtx) Done() <-chan struct{}       { return c.done }
+func (c *lateCtx) Err() error {
+	if time.Now().After(c.at) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// Many concurrent streams on one client, run with -race.
+func TestAudioTimeout_ConcurrentStreams(t *testing.T) {
+	srv := dripServer(t, 3, 2048, 20*time.Millisecond, false)
+	// At most 32 connections, so 192 dials at once do not overflow the
+	// test server's listen backlog; the streams still run concurrently.
+	tr := &http.Transport{MaxConnsPerHost: 32}
+	t.Cleanup(tr.CloseIdleConnections)
+	c := audioTestClient(t, srv.URL, WithHTTPClient(&http.Client{Transport: tr}))
+	const n = 192
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			if i%2 == 0 {
+				b, err := c.TTS.Convert(guardCtx(t), &ConvertParams{Text: "hello"})
+				if err == nil && len(b) != 3*2048 {
+					err = fmt.Errorf("Convert: %d bytes", len(b))
+				}
+				errs <- err
+				return
+			}
+			s, err := c.TTS.Stream(guardCtx(t), ttsParams())
+			if err != nil {
+				errs <- err
+				return
+			}
+			total := 0
+			for s.Next() {
+				total += len(s.Bytes())
+			}
+			if err = s.Err(); err == nil && total != 3*2048 {
+				err = fmt.Errorf("Stream: %d bytes", total)
+			}
+			if cerr := s.Close(); err == nil {
+				err = cerr
+			}
+			errs <- err
+		}(i)
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
 	}
 }
