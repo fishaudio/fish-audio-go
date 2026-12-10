@@ -700,13 +700,13 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 		for _, entry := range entries {
 			var f FieldError
 			// An object of another shape is kept with what it has; an entry
-			// that is no object, or names neither a field nor a message,
+			// that is no object, or has none of the fields of a FieldError,
 			// says nothing.
 			if !isObject(entry) {
 				continue
 			}
 			_ = json.Unmarshal(entry, &f)
-			if f.Field != "" || f.Message != "" {
+			if f != (FieldError{}) {
 				e.Errors = append(e.Errors, f)
 			}
 		}

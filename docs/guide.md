@@ -667,9 +667,11 @@ A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the b
 Both need the raw body as it arrived: the signature covers its exact bytes, so a body that was decoded and encoded again does not match. They return a `*webhooks.SignatureError` when the request is not proven to come from Fish Audio (answer 401) and a `*webhooks.PayloadError` when the signature is right but the body is not what they read. While you rotate a secret, pass both. An empty secret is refused, so pass only the ones that are set:
 
 ```go
-secrets := []string{os.Getenv("FISH_WEBHOOK_SECRET")}
-if old := os.Getenv("FISH_WEBHOOK_SECRET_OLD"); old != "" {
-	secrets = append(secrets, old)
+var secrets []string
+for _, name := range []string{"FISH_WEBHOOK_SECRET", "FISH_WEBHOOK_SECRET_OLD"} {
+	if secret := os.Getenv(name); secret != "" {
+		secrets = append(secrets, secret)
+	}
 }
 event, err := webhooks.Unwrap(body, r.Header, secrets...)
 ```

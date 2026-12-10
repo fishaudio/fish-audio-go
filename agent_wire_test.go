@@ -259,7 +259,7 @@ func TestAgents_BodyFieldsOfAMarshaler(t *testing.T) {
 	}
 }
 
-// Only entries that are objects with a field or a message are kept.
+// Only entries that are objects with a field of a FieldError are kept.
 func TestAPIError_ErrorsKeepsFieldEntries(t *testing.T) {
 	err := newAPIError(422, "422", `{"errors":[null,"bad",7,{},{"field":"name","message":"required"},{"message":"too long"}]}`, nil)
 	var api *ValidationError
@@ -291,11 +291,77 @@ func TestClient_KeyHeader(t *testing.T) {
 		t.Errorf("key %q", c.apiKey)
 	}
 	t.Setenv("FISH_API_KEY", "k2\n")
-	if c := NewClient(WithAPIKey("  ")); c.apiKey != "k2" {
-		t.Errorf("key %q", c.apiKey)
-	}
 	_, err := NewClient(WithBaseURL(srv)).Agents.GetWidget(context.Background(), "a1")
 	if got := rec.get()[1].header.Get("Authorization"); err != nil || got != "Bearer k2" {
 		t.Errorf("err %v Authorization %q", err, got)
+	}
+}
+
+// A nil *Opt is absent: left out of a Body, a Form and AdditionalBodyParams.
+func TestAgents_ANilOptPointerIsLeftOut(t *testing.T) {
+	var p *Opt[int]
+	rec, client := newRecorder(t, reply(200, `{}`), reply(200, `{}`), reply(200, `{}`), reply(200, agentJSON))
+	if _, err := client.Request(context.Background(), "POST", "/v1/x", &RequestParams{Body: map[string]any{"p": p, "a": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.get()[0].body; got != `{"a":1}` {
+		t.Errorf("Body: %s", got)
+	}
+	if _, err := client.Request(context.Background(), "POST", "/v1/x", &RequestParams{Body: map[string]any{"a": 1}},
+		RequestOptions{AdditionalBodyParams: map[string]any{"p": p}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.get()[1].body; got != `{"a":1}` {
+		t.Errorf("AdditionalBodyParams: %s", got)
+	}
+	if _, err := client.Request(context.Background(), "POST", "/v1/x", &RequestParams{Form: map[string]any{"p": p, "a": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.get()[2].body; strings.Contains(got, `name="p"`) || !strings.Contains(got, `name="a"`) {
+		t.Errorf("Form: %s", got)
+	}
+	_, err := client.Agents.Update(context.Background(), "a1", &AgentUpdatePayload{Name: Value("n")},
+		RequestOptions{AdditionalBodyParams: map[string]any{"name": p}})
+	if err != nil || rec.get()[3].body != `{}` {
+		t.Errorf("err %v body %s", err, rec.get()[3].body)
+	}
+}
+
+// Value of a nil json.RawMessage is null, as encoding/json writes it.
+func TestOpt_ValueOfANilRawMessage(t *testing.T) {
+	if got, err := json.Marshal(Value(json.RawMessage(nil))); err != nil || string(got) != `null` {
+		t.Errorf("%s %v", got, err)
+	}
+}
+
+// An entry with only "in" and "code" is kept.
+func TestAPIError_ErrorsKeepsEntriesWithAnyField(t *testing.T) {
+	err := newAPIError(422, "422", `{"errors":[{},{"in":"body","code":"too_large"},{"other":1}]}`, nil)
+	var api *ValidationError
+	if !errors.As(err, &api) || len(api.Errors) != 1 || api.Errors[0].In != "body" || api.Errors[0].Code != "too_large" {
+		t.Errorf("%+v", api)
+	}
+}
+
+// A known member the caller took out is not written back from RawJSON.
+func TestAgents_AClearedKnownUnionMemberIsNotSent(t *testing.T) {
+	var avatar AgentAvatar
+	if err := json.Unmarshal([]byte(`{"type":"orb","color1":"red"}`), &avatar); err != nil || avatar.OfOrb == nil {
+		t.Fatal(err)
+	}
+	avatar.OfOrb = nil
+	if got, err := json.Marshal(avatar); err == nil {
+		t.Errorf("cleared member marshals: %s", got)
+	}
+}
+
+// Only WithAPIKey("") falls back to FISH_API_KEY; a key of spaces is no key.
+func TestClient_AKeyOfSpacesDoesNotFallBack(t *testing.T) {
+	t.Setenv("FISH_API_KEY", "k2\n")
+	if c := NewClient(WithAPIKey("  ")); c.apiKey != "" {
+		t.Errorf("key %q", c.apiKey)
+	}
+	if c := NewClient(); c.apiKey != "k2" {
+		t.Errorf("key %q", c.apiKey)
 	}
 }

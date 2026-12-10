@@ -16,7 +16,8 @@ type RequestParams struct {
 	// item; a nil value, an absent Opt and a null Opt are left out.
 	Query map[string]any
 	// Body is sent as JSON. Not together with Form. In a map, an absent Opt
-	// is left out.
+	// or a nil *Opt among the top-level entries is left out; deeper down,
+	// encoding/json writes an absent Opt as null (see Opt).
 	Body any
 	// Form is sent as multipart/form-data; a File value is a file.
 	Form map[string]any
@@ -111,7 +112,7 @@ func withoutAbsent(body any) any {
 	}
 	out := reflect.MakeMapWithSize(v.Type(), v.Len())
 	for it := v.MapRange(); it.Next(); {
-		if o, ok := it.Value().Interface().(optional); ok && o.absent() {
+		if isAbsent(it.Value().Interface()) {
 			continue
 		}
 		out.SetMapIndex(it.Key(), it.Value())

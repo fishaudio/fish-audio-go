@@ -615,11 +615,11 @@ func queryValues(v reflect.Value) []string {
 	}
 	if _, ok := v.Interface().(optional); ok {
 		// Absent and null are both left out: a query has no null.
-		out := v.MethodByName("Get").Call(nil)
-		if !out[1].Bool() {
+		value, ok := optGet(v)
+		if !ok {
 			return nil
 		}
-		v = out[0]
+		v = value
 	}
 	if v.Kind() == reflect.Slice {
 		var out []string
@@ -733,7 +733,7 @@ type jsonField struct {
 func objectFields(params any, key string) ([]jsonField, error) {
 	var fields []jsonField
 	err := eachField(params, key, func(name string, v reflect.Value) error {
-		if o, ok := v.Interface().(optional); ok && o.absent() {
+		if isAbsent(v.Interface()) {
 			return nil
 		}
 		data, err := json.Marshal(v.Interface())
@@ -756,7 +756,7 @@ func writeObject(fields []jsonField, extra map[string]any) ([]byte, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if o, ok := extra[k].(optional); ok && o.absent() {
+		if isAbsent(extra[k]) {
 			fields = slices.DeleteFunc(fields, func(f jsonField) bool { return f.name == k })
 			continue
 		}

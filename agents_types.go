@@ -490,7 +490,8 @@ type AgentAvatar struct {
 func (u AgentAvatar) RawJSON() json.RawMessage { return u.raw }
 
 // MarshalJSON writes the member that is set, or else the object as the API
-// sent it, for a member this version of the SDK does not know.
+// sent it, for a member this version of the SDK does not know. A member it
+// knows that the caller took out is not sent again.
 func (u AgentAvatar) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfOrb != nil:
@@ -499,7 +500,11 @@ func (u AgentAvatar) MarshalJSON() ([]byte, error) {
 		return json.Marshal(u.OfImage)
 	}
 	if u.raw != nil {
-		return u.raw, nil
+		switch tag, _ := unionTag(u.raw, "type"); tag {
+		case "orb", "image":
+		default:
+			return u.raw, nil
+		}
 	}
 	return nil, errors.New("fishaudio: AgentAvatar has no member set")
 }
@@ -3611,7 +3616,8 @@ type AgentSessionItem struct {
 func (u AgentSessionItem) RawJSON() json.RawMessage { return u.raw }
 
 // MarshalJSON writes the member that is set, or else the object as the API
-// sent it, for a member this version of the SDK does not know.
+// sent it, for a member this version of the SDK does not know. A member it
+// knows that the caller took out is not sent again.
 func (u AgentSessionItem) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfMessage != nil:
@@ -3624,7 +3630,11 @@ func (u AgentSessionItem) MarshalJSON() ([]byte, error) {
 		return json.Marshal(u.OfToolResult)
 	}
 	if u.raw != nil {
-		return u.raw, nil
+		switch tag, _ := unionTag(u.raw, "type"); tag {
+		case "message", "tool_call", "transfer", "tool_result":
+		default:
+			return u.raw, nil
+		}
 	}
 	return nil, errors.New("fishaudio: AgentSessionItem has no member set")
 }
@@ -11392,7 +11402,8 @@ type WebhookPayload struct {
 func (u WebhookPayload) RawJSON() json.RawMessage { return u.raw }
 
 // MarshalJSON writes the member that is set, or else the object as the API
-// sent it, for a member this version of the SDK does not know.
+// sent it, for a member this version of the SDK does not know. A member it
+// knows that the caller took out is not sent again.
 func (u WebhookPayload) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfCallEnded != nil:
@@ -11405,7 +11416,11 @@ func (u WebhookPayload) MarshalJSON() ([]byte, error) {
 		return json.Marshal(u.OfCallInbound)
 	}
 	if u.raw != nil {
-		return u.raw, nil
+		switch tag, _ := unionTag(u.raw, "event"); tag {
+		case "call.ended", "call.analyzed", "phone_call.dial_finished", "call.inbound":
+		default:
+			return u.raw, nil
+		}
 	}
 	return nil, errors.New("fishaudio: WebhookPayload has no member set")
 }

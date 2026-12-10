@@ -86,11 +86,11 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 			return nil
 		}
 		if _, ok := v.Interface().(optional); ok {
-			out := v.MethodByName("Get").Call(nil)
-			if !out[1].Bool() {
+			value, ok := optGet(v)
+			if !ok {
 				return nil
 			}
-			v = out[0]
+			v = value
 		}
 		if f := fileOf(v.Interface()); f != nil {
 			return writeFile(w, name, *f)
@@ -126,12 +126,13 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 		}
 		value := extra[k]
 		if _, ok := value.(optional); ok {
-			// An absent or null Opt is left out; a value is sent as itself.
-			out := reflect.ValueOf(value).MethodByName("Get").Call(nil)
-			if !out[1].Bool() {
+			// An absent or null Opt, or a nil *Opt, is left out; a value is
+			// sent as itself.
+			v, ok := optGet(reflect.ValueOf(value))
+			if !ok {
 				continue
 			}
-			value = out[0].Interface()
+			value = v.Interface()
 		}
 		if f := fileOf(value); f != nil {
 			err = writeFile(w, k, *f)

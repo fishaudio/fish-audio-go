@@ -16,10 +16,13 @@ import (
 // and IsSet tell those two apart; the SDK never fills in a value the API did
 // not send.
 //
-// The SDK leaves an absent Opt out of every request it builds, also in
-// RequestOptions.AdditionalBodyParams and Client.Request. In a struct of
-// your own that you marshal with encoding/json, tag the field omitzero (Go
-// 1.24 or later) to leave it out when absent: IsZero reports absent.
+// The SDK leaves an absent Opt, or a nil *Opt, out of every request it
+// builds. In RequestOptions.AdditionalBodyParams and in a map Body or Form
+// of Client.Request, this holds for the top-level entries of the map only:
+// a map or struct inside them is encoded by encoding/json, which writes an
+// absent Opt as null. There, and in a struct of your own that you marshal
+// with encoding/json, tag the field omitzero (Go 1.24 or later) to leave it
+// out when absent: IsZero reports absent.
 type Opt[T any] struct {
 	value T
 	state optState
@@ -63,12 +66,15 @@ func (o Opt[T]) IsZero() bool { return o.state == optAbsent }
 
 // MarshalJSON writes the value, or null for a null or absent Opt. A struct
 // of the Agent API leaves an absent Opt out altogether. A nil slice or map
-// given to Value is a value, written as [] or {}: send null with Null.
+// given to Value is a value, written as [] or {}: send null with Null. A nil
+// json.RawMessage is the exception: it is written as null, as encoding/json
+// writes it.
 func (o Opt[T]) MarshalJSON() ([]byte, error) {
 	if o.state != optValue {
 		return []byte("null"), nil
 	}
 	switch v := reflect.ValueOf(&o.value).Elem(); {
+	case v.Type() == rawMessageType:
 	case v.Kind() == reflect.Slice && v.IsNil():
 		return json.Marshal(reflect.MakeSlice(v.Type(), 0, 0).Interface())
 	case v.Kind() == reflect.Map && v.IsNil():
@@ -98,9 +104,34 @@ func (o *Opt[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+var rawMessageType = reflect.TypeOf(json.RawMessage(nil))
+
 // absent reports whether a struct field of this type is left out of a
 // request.
 func (o Opt[T]) absent() bool { return o.state == optAbsent }
 
-// optional is implemented by every Opt.
+// optional is implemented by every Opt and *Opt.
 type optional interface{ absent() bool }
+
+// isAbsent reports whether v is an Opt that is left out of a request: an
+// absent Opt, or a nil *Opt.
+func isAbsent(v any) bool {
+	o, ok := v.(optional)
+	if !ok {
+		return false
+	}
+	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && rv.IsNil() {
+		return true
+	}
+	return o.absent()
+}
+
+// optGet returns the value of an Opt or *Opt and true, or false when it is
+// absent, null or a nil *Opt.
+func optGet(v reflect.Value) (reflect.Value, bool) {
+	if v.Kind() == reflect.Pointer && v.IsNil() {
+		return reflect.Value{}, false
+	}
+	out := v.MethodByName("Get").Call(nil)
+	return out[0], out[1].Bool()
+}

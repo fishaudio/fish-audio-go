@@ -139,11 +139,12 @@ func NewClient(opts ...ClientOption) *Client {
 
 	// Fall back to env var if no API key was set via options. Whitespace
 	// around the key, such as the newline at the end of a secret file, is
-	// not part of it.
-	c.apiKey = strings.TrimSpace(c.apiKey)
+	// not part of it; a key of only spaces is still a key given, and does
+	// not fall back.
 	if c.apiKey == "" {
-		c.apiKey = strings.TrimSpace(os.Getenv("FISH_API_KEY"))
+		c.apiKey = os.Getenv("FISH_API_KEY")
 	}
+	c.apiKey = strings.TrimSpace(c.apiKey)
 
 	defaultPolicy := !c.timeoutSet && (c.httpClient == nil || c.httpClient.Timeout <= 0)
 	switch {

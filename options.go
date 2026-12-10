@@ -86,7 +86,9 @@ type RequestOptions struct {
 
 	// AdditionalBodyParams are extra top-level fields of a JSON body, such
 	// as one this version of the SDK does not have yet. A field of the same
-	// name in the parameters is replaced; an absent Opt is left out.
+	// name in the parameters is replaced; an absent Opt or a nil *Opt is
+	// left out. Inside a map or struct value, encoding/json writes an
+	// absent Opt as null (see Opt).
 	AdditionalBodyParams map[string]any
 
 	// MaxRetries is how many times this call is sent again, at most, if it
