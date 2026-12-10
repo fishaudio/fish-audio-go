@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/url"
-	"strconv"
+	"strings"
 )
 
 // Page is one page of a list of the Agent API. Items holds this page's
@@ -79,11 +80,8 @@ func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error
 	// A paging field of another type counts as absent: the list ends.
 	_ = json.Unmarshal(envelope["has_more"], &page.HasMore)
 	_ = json.Unmarshal(envelope["next_cursor"], &page.NextCursor)
-	// A whole number is followed as its digits, as in Python and TypeScript.
-	if raw := string(envelope["next_cursor"]); !page.NextCursor.IsSet() {
-		if _, err := strconv.ParseInt(raw, 10, 64); err == nil {
-			page.NextCursor = Value(raw)
-		}
+	if !page.NextCursor.IsSet() {
+		page.NextCursor = wholeNumberCursor(envelope["next_cursor"])
 	}
 	_ = json.Unmarshal(envelope["total"], &page.Total)
 	return page, nil
@@ -156,3 +154,23 @@ func (it *PageIter[T]) Current() T { return it.page.Items[it.index] }
 
 // Err returns the error that ended the iteration, if any.
 func (it *PageIter[T]) Err() error { return it.err }
+
+// wholeNumberCursor reads a next_cursor sent as a JSON number, as Python and
+// TypeScript do: a whole number (5, 5.0, 5e0, -0, or one past int64) is
+// followed as its integer digits ("5", "0"); any other value ends the list.
+func wholeNumberCursor(raw json.RawMessage) Opt[string] {
+	var number json.Number
+	text := strings.TrimSpace(string(raw))
+	// The size limits keep a hostile exponent from costing time or memory.
+	if len(text) > 64 || json.Unmarshal(raw, &number) != nil {
+		return Opt[string]{}
+	}
+	if i := strings.IndexAny(text, "eE"); i >= 0 && len(strings.TrimLeft(text[i+1:], "+-")) > 2 {
+		return Opt[string]{}
+	}
+	r, ok := new(big.Rat).SetString(number.String())
+	if !ok || !r.IsInt() {
+		return Opt[string]{}
+	}
+	return Value(r.Num().String())
+}

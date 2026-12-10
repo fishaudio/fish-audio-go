@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -258,6 +259,8 @@ func TestAgents_ARedirectNamesItsTargetWithoutCredentials(t *testing.T) {
 		{"//cdn.test/x", "https://cdn.test/x"},
 		{"http:alice:pw@cdn.test/p", "http://cdn.test/p"},
 		{"data:text/plain,tok789", "a data: address"},
+		{"https:////user:pw@cdn.test/file", "https://cdn.test/file"},
+		{"https://user:pw@cdn.test/%zz?sig=sig123", "an address that is not a URL"},
 		{long + ":tok789", "a " + strings.Repeat("a", 297) + "…"},
 		{"/" + strings.Repeat("a", 400), "https://api.test/" + strings.Repeat("a", 299-len("https://api.test/")) + "…"},
 	}
@@ -267,15 +270,30 @@ func TestAgents_ARedirectNamesItsTargetWithoutCredentials(t *testing.T) {
 			t.Errorf("%.40q: got %q, want %q", c[0], got, c[1])
 		}
 	}
-	// Through a call: the message names the target, without the token.
-	_, client := newRecorder(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "https://user:pw@cdn.test/a?sig=sig123#tok=tok123")
-		w.WriteHeader(http.StatusTemporaryRedirect)
-	})
-	_, err := client.Agents.Get(context.Background(), "a1")
-	if err == nil || !strings.Contains(err.Error(), "is redirected to https://cdn.test/a,") || strings.ContainsAny(err.Error(), "@#?") {
+	// Through a call: neither the message nor the error printed in full
+	// shows a secret, also for a Location that net/http cannot parse.
+	for _, location := range []string{"https://user:pw@cdn.test/a?sig=sig123#tok=tok123", "https://user:pw@cdn.test/%zz?sig=sig123"} {
+		rec, client := newRecorder(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", location)
+			w.WriteHeader(http.StatusFound)
+		})
+		_, err := client.Agents.Get(context.Background(), "a1")
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 302 || rec.n() != 1 || strings.ContainsAny(fmt.Sprintf("%#v", err), "@#?") {
+			t.Errorf("%s: %d requests, %#v", location, rec.n(), err)
+		}
+	}
+	// A transport of the caller's that returns a response without Request.
+	client := NewClient(WithAPIKey("k"), WithBaseURL("http://api.test"), WithHTTPClient(&http.Client{Transport: noRequest{}}))
+	if _, err := client.Agents.Get(context.Background(), "a1"); err == nil || !strings.Contains(err.Error(), "http://api.test/safe") {
 		t.Errorf("err %v", err)
 	}
+}
+
+type noRequest struct{}
+
+func (noRequest) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"/safe"}}, Body: http.NoBody}, nil
 }
 
 func TestAgents_UnknownFieldsAndValuesAreKept(t *testing.T) {

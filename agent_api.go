@@ -131,7 +131,32 @@ func agentHTTPClient(hc *http.Client) *http.Client {
 	c := *hc
 	c.Timeout = 0
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.Transport = locationKeeper{c.Transport}
 	return &c
+}
+
+// locationHeader is where locationKeeper puts a redirect's Location.
+const locationHeader = "X-Fishaudio-Redirect-Location"
+
+// locationKeeper moves the Location of a redirect out of the way before
+// http.Client sees it: the client parses it even when it will not follow it,
+// and its error for one that does not parse quotes the whole value, which
+// can hold a user and password or a signed query.
+type locationKeeper struct{ next http.RoundTripper }
+
+func (k locationKeeper) RoundTrip(req *http.Request) (*http.Response, error) {
+	next := k.next
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	resp, err := next.RoundTrip(req)
+	if resp != nil && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		if location := resp.Header.Get("Location"); location != "" {
+			resp.Header.Set(locationHeader, location)
+			resp.Header.Del("Location")
+		}
+	}
+	return resp, err
 }
 
 // send sends op and decodes the JSON object it answers into result (a
@@ -319,13 +344,19 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	data, readErr := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	if location := resp.Header.Get("Location"); resp.StatusCode >= 300 && resp.StatusCode < 400 && location != "" {
+	if location := resp.Header.Get(locationHeader); resp.StatusCode >= 300 && resp.StatusCode < 400 && location != "" {
+		// The error keeps only the shown form, in its message and its
+		// Header, so that printing it with %#v shows no secret either.
+		shown := shownLocation(location, req.URL)
+		header := resp.Header.Clone()
+		header.Del(locationHeader)
+		header.Set("Location", shown)
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Message: fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), shownLocation(location, resp.Request.URL)),
+				op.endpoint(), shown),
 			Body:   string(data),
-			Header: resp.Header,
+			Header: header,
 		}
 	}
 	if readErr != nil && attemptCtx.Err() != nil {
@@ -740,21 +771,23 @@ func unionTag(data []byte, key string) (string, bool) {
 // credentials (signed URLs, tokens), and error messages end up in logs. It
 // is cut at 300 characters, as in the Python and TypeScript SDKs.
 func shownLocation(location string, base *url.URL) string {
-	u, err := url.Parse(strings.TrimSpace(location))
+	location = strings.TrimSpace(location)
+	if i := strings.IndexByte(location, ':'); i > 0 {
+		// For http and https a browser reads "http:host/path" and
+		// "https:////host/path" as "scheme://host/path", whatever the
+		// number of slashes (or backslashes) after the colon.
+		if scheme := strings.ToLower(location[:i]); scheme == "http" || scheme == "https" {
+			location = scheme + "://" + strings.TrimLeft(location[i+1:], `/\`)
+		}
+	}
+	u, err := url.Parse(location)
 	if err != nil {
 		return "an address that is not a URL"
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if (scheme == "http" || scheme == "https") && u.Opaque != "" {
-		// "http:host/path" is "http://host/path" for a browser.
-		if u, err = url.Parse(scheme + "://" + strings.TrimLeft(u.Opaque, "/") + "?" + u.RawQuery); err != nil {
-			return "an address that is not a URL"
-		}
 	}
 	if base != nil {
 		u = base.ResolveReference(u)
 	}
-	scheme = strings.ToLower(u.Scheme)
+	scheme := strings.ToLower(u.Scheme)
 	shown := "a " + scheme + ": address"
 	if scheme == "http" || scheme == "https" {
 		path := u.EscapedPath()

@@ -354,3 +354,12 @@ func TestEdges_AWholeNumberCursorIsFollowed(t *testing.T) {
 		t.Errorf("%d items from %d pages, second query %q", n, rec.n(), rec.get()[1].query)
 	}
 }
+
+func TestEdges_NumberCursors(t *testing.T) {
+	for raw, want := range map[string]string{"5": "5", "5.0": "5", "5e0": "5", "-0": "0", "9223372036854775808": "9223372036854775808", "1.5": "", "1e999": "", `"x"`: "", "true": ""} {
+		got := wholeNumberCursor(json.RawMessage(raw))
+		if got.Or("") != want || got.IsSet() != (want != "") {
+			t.Errorf("%s: got %v", raw, got)
+		}
+	}
+}
