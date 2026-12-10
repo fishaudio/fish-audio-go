@@ -4,7 +4,9 @@
 // no API key and no client.
 //
 //	func handle(w http.ResponseWriter, r *http.Request) {
-//		body, _ := io.ReadAll(r.Body)
+//		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+//		body, err := io.ReadAll(r.Body)
+//		…
 //		event, err := webhooks.Unwrap(body, r.Header, os.Getenv("FISH_WEBHOOK_SECRET"))
 //		var bad *webhooks.SignatureError
 //		if errors.As(err, &bad) {
@@ -19,6 +21,11 @@
 //	}
 //
 // Pass the raw body, as it arrived: the signature covers its exact bytes.
+//
+// The signature is the header X-Fish-Webhook-Signature: t=<unix seconds>,v1=<hex>,
+// where hex is the lowercase hex of HMAC-SHA256 with the secret as key over
+// "<t>." followed by the body. A test of your handler can sign a request the
+// same way.
 package webhooks
 
 import (

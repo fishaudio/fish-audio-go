@@ -533,6 +533,15 @@ func buildQuery(op *operation, o callOptions) url.Values {
 // queryValues is a query field as text: one value, one per item of a list,
 // or none for an absent field.
 func queryValues(v reflect.Value) []string {
+	for v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
+		v = v.Elem()
+	}
+	if !v.IsValid() {
+		return nil
+	}
 	if _, ok := v.Interface().(optional); ok {
 		// Absent and null are both left out: a query has no null.
 		out := v.MethodByName("Get").Call(nil)

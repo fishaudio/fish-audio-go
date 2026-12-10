@@ -37,8 +37,13 @@ func TestEdges(t *testing.T) {
 	if body, err := Verify([]byte("order 7"), signed("order 7", "text/plain"), "x"); err != nil || string(body) != "order 7" {
 		t.Errorf("Verify text: %q %v", body, err)
 	}
+	// The right signature, in uppercase hex: the API sends lowercase.
 	upper := signed("{}", "")
-	upper.Set(SignatureHeader, strings.ToUpper(upper.Get(SignatureHeader)[:0])+"t=1796741400,v1="+strings.Repeat("A", 64))
+	t0, v1, _ := strings.Cut(upper.Get(SignatureHeader), ",v1=")
+	upper.Set(SignatureHeader, t0+",v1="+strings.ToUpper(v1))
+	if _, err := Verify([]byte("{}"), signed("{}", ""), "x"); err != nil {
+		t.Fatalf("the lowercase signature: %v", err)
+	}
 	var signature *SignatureError
 	if _, err := Verify([]byte("{}"), upper, "x"); !errors.As(err, &signature) || err.Error() == "" {
 		t.Errorf("an uppercase signature: %v", err)

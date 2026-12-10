@@ -463,8 +463,9 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 
 ## Voice agents
 
-`client.Agents` manages [voice agents](https://docs.fish.audio/agents/concepts): it creates and publishes them, starts sessions, reads conversations, runs tests, and more. Package `webhooks` checks that a webhook really comes from Fish Audio. This program does the first steps end to end:
+`client.Agents` manages [voice agents](https://docs.fish.audio/agents/concepts): it creates and publishes them, starts sessions, reads conversations, runs tests, and more. Package `webhooks` checks that a webhook really comes from Fish Audio. This program does the first steps end to end; it then runs a web server, so it keeps running:
 
+<!-- example: skip runs a web server and creates an agent that stays -->
 ```go
 package main
 
@@ -485,12 +486,18 @@ func main() {
 	ctx := context.Background()
 	client := fishaudio.NewClient() // reads FISH_API_KEY
 
-	// 1. Create an agent.
+	// 1. Create an agent. Config has the fields of its configuration, such
+	// as the prompt and the voice; see docs.fish.audio/agents/build/configuration.
 	agent, err := client.Agents.Create(ctx, &fishaudio.AgentCreatePayload{
 		Name:        "Front desk",
 		Description: fishaudio.Value("Answers questions about opening hours"),
 		Avatar: fishaudio.Value(fishaudio.AgentAvatar{
 			OfOrb: &fishaudio.AgentOrbAvatar{Color1: "#2563eb", Color2: "#22d3ee"},
+		}),
+		Config: fishaudio.Value(fishaudio.AgentConfigPatch{
+			Prompt: fishaudio.Value(fishaudio.AgentPromptPatch{
+				SystemPrompt: fishaudio.Value("You answer questions about our opening hours. Be brief."),
+			}),
 		}),
 	})
 	if err != nil {
@@ -507,8 +514,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// 3. Publish it and start a session. Hand the token to your client app,
-	// which joins the call at LivekitURL.
+	// 3. Publish it and start a session. In your app, a route of your server
+	// does this when a user starts a call, and returns session as JSON: the
+	// web SDK joins with its Token at its LivekitURL.
 	if _, err := client.Agents.Publish(ctx, agent.AgentID, nil); err != nil {
 		log.Fatal(err)
 	}
@@ -524,7 +532,8 @@ func main() {
 }
 
 func handleWebhook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body) // the raw body: the signature covers its bytes
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // read at most 1 MiB before the check
+	body, err := io.ReadAll(r.Body)                 // the raw body: the signature covers its bytes
 	if err != nil {
 		http.Error(w, "cannot read the body", http.StatusBadRequest)
 		return
@@ -548,7 +557,9 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-Run it with `FISH_API_KEY` set and `FISH_WEBHOOK_SECRET` set to a secret you choose. Then add `https://<your server>/fish/webhooks` with that secret to the agent's [webhooks](https://docs.fish.audio/agents/monitor/webhooks#configure-the-endpoint): on its **Webhooks** page in the console, or in `webhooks.post_call` of its configuration with `client.Agents.Config.Update`, and publish again. Delete the agent with `client.Agents.Delete(ctx, agentID)` when you are done.
+Run it with `FISH_API_KEY` set and `FISH_WEBHOOK_SECRET` set to a secret you choose. Then add `https://<your server>/fish/webhooks` with that secret to the agent's [webhooks](https://docs.fish.audio/agents/monitor/webhooks#configure-the-endpoint): on its **Webhooks** page in the console, or in `webhooks.post_call` of its configuration with `client.Agents.Config.Update`, and publish again: sessions started after that send their webhooks. Delete the agent with `client.Agents.Delete(ctx, agentID)` when you are done.
+
+`client.Agents.Get` returns the agent; `client.Agents.Config.Get` returns its configuration (the prompt, the voice and the rest), and `client.Agents.Config.Update` changes the draft, which `Publish` puts live.
 
 Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoint/agent/create-agent) has a method, named as in the Python and JavaScript SDKs: `agents.sessions.create` is `client.Agents.Sessions.Create`, `agents.tests.batches.get` is `client.Agents.Tests.Batches.Get`. IDs in the path come first, then the parameters, then optional `RequestOptions`.
 
@@ -562,12 +573,18 @@ A field the API may leave out, or that may be null, is an `Opt[T]`. In a request
 | `fishaudio.Value(v)` | `"field": v` | set it to `v` |
 | `fishaudio.Null[T]()` | `"field": null` | clear it, where the API documents what null does |
 
+The API decides what null does for each field. For an agent's `Avatar`, null goes back to the default avatar, as in the program above. For its `Description`, the API ignores null today: send `fishaudio.Value("")` to clear it.
+
 `Value` takes its type from its argument, so a field of an enum type needs a typed constant, such as `fishaudio.Value(fishaudio.AgentsListParamsPublicationStateLive)`, not a string. A required field is a plain Go type, such as `Name string`.
 
 In a response, read an `Opt` with `Get`, which also says whether it was there, or with `Or` and a default:
 
-<!-- example: continues -->
+<!-- example: skip needs the id of one of your agents -->
 ```go
+agent, err := client.Agents.Get(ctx, agentID)
+if err != nil {
+	log.Fatal(err)
+}
 if description, ok := agent.Description.Get(); ok {
 	fmt.Println(description)
 }
@@ -583,15 +600,14 @@ A field that holds one of several kinds of object, such as an agent's avatar or 
 
 A list returns its first page. `Items` holds that page; `Iter` goes on through the next pages as you read:
 
-<!-- example: continues -->
 ```go
-page, err := client.Agents.Sessions.List(ctx, &fishaudio.SessionsListParams{AgentID: fishaudio.Value(agent.AgentID)})
+page, err := client.Agents.List(ctx, nil)
 if err != nil {
 	log.Fatal(err)
 }
 it := page.Iter()
 for it.Next() {
-	fmt.Println(it.Current().SessionID)
+	fmt.Println(it.Current().AgentID, it.Current().Name)
 }
 if err := it.Err(); err != nil {
 	log.Fatal(err)
@@ -602,11 +618,11 @@ With Go 1.23 or later, `page.All()` works with `range`. Your own `go.mod` must t
 
 <!-- example: skip needs go 1.23 in the caller's go.mod -->
 ```go
-for session, err := range page.All() {
+for agent, err := range page.All() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println(session.SessionID)
+	fmt.Println(agent.AgentID, agent.Name)
 }
 ```
 
@@ -614,9 +630,11 @@ for session, err := range page.All() {
 
 ### Files
 
-A knowledge source or a background sound is uploaded as a `fishaudio.File`. A file named `.md`, `.markdown`, `.txt` or `.text` is sent as text unless you set `ContentType`; the API refuses a text file sent as binary.
+A knowledge source or a background sound is uploaded as a `fishaudio.File`. A file named `.md`, `.markdown`, `.txt` or `.text` is sent as text unless you set `ContentType`; the API refuses a text file sent as binary. The SDK reads the file whole before it sends the request.
 
-<!-- example: continues -->
+With `AgentID`, the source belongs to that agent and is added to its draft: publish to put it live. Without it, the source is shared in your workspace and no agent uses it yet.
+
+<!-- example: skip uploads a file of yours to an agent of yours -->
 ```go
 f, err := os.Open("faq.md")
 if err != nil {
@@ -624,7 +642,8 @@ if err != nil {
 }
 defer f.Close()
 source, err := client.Agents.Knowledge.Sources.Create(ctx, &fishaudio.KnowledgeSourcesCreateParams{
-	Source: fishaudio.File{Name: "faq.md", Content: f},
+	Source:  fishaudio.File{Name: "faq.md", Content: f},
+	AgentID: fishaudio.Value(agentID),
 })
 if err != nil {
 	log.Fatal(err)
@@ -642,15 +661,15 @@ Both need the raw body as it arrived: the signature covers its exact bytes, so a
 
 ### Test batches
 
-`client.Agents.Tests.Batches.Wait` waits until every run of a batch has finished. A finished batch is not a passed one: compare `Passed` with `RunCount`.
+`client.Agents.Tests.Batches.Wait` waits until every run of a batch has finished. A finished batch is not a passed one: compare `Passed` with `RunCount`. The agent needs [tests](https://docs.fish.audio/agents/test/agent-tests) first, and test runs are billed.
 
-<!-- example: continues -->
+<!-- example: skip runs the billed tests of an agent of yours -->
 ```go
-batch, err := client.Agents.Tests.Batches.Create(ctx, agent.AgentID, &fishaudio.TestsBatchesCreateParams{All: fishaudio.Value(true)})
+batch, err := client.Agents.Tests.Batches.Create(ctx, agentID, &fishaudio.TestsBatchesCreateParams{All: fishaudio.Value(true)})
 if err != nil {
 	log.Fatal(err)
 }
-batch, err = client.Agents.Tests.Batches.Wait(ctx, agent.AgentID, batch.BatchID)
+batch, err = client.Agents.Tests.Batches.Wait(ctx, agentID, batch.BatchID)
 if err != nil {
 	log.Fatal(err) // a *fishaudio.BatchTimeoutError after 30 minutes, or at ctx's deadline
 }
@@ -665,9 +684,8 @@ Set the number of retries with `fishaudio.WithMaxRetries(n)` on the client or `R
 
 ### Operations without a method
 
-`client.Request` calls an operation of the API that this version of the SDK has no method for yet, with the client's key, retries (for a GET) and errors. It returns the status, headers and body bytes, so it also works for audio:
+`client.Request` calls an operation of the API that this version of the SDK has no method for yet, with the client's key, retries (for a GET) and errors. It returns the status, headers and body bytes, so it also works for audio. Escape an id you put in the path with `url.PathEscape`:
 
-<!-- example: continues -->
 ```go
 resp, err := client.Request(ctx, "GET", "/v1/agent/llm-models", nil)
 if err != nil {

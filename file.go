@@ -54,12 +54,19 @@ var fileType = reflect.TypeOf(File{})
 var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 
 // buildForm writes the fields of params tagged form, then Client.Request's
-// form and the extra body fields, as multipart/form-data. Absent and null fields are left out; with
-// no fields at all, the form is still sent, empty.
+// form and the extra body fields, as multipart/form-data. An extra field
+// replaces the field of the same name. Absent and null fields are left out;
+// with no fields at all, the form is still sent, empty.
+//
+// It reads each file whole before the request is sent, so a Content that
+// blocks blocks the call.
 func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	err := eachField(op.params, "form", func(name string, v reflect.Value) error {
+		if _, replaced := extra[name]; replaced {
+			return nil
+		}
 		if _, ok := v.Interface().(optional); ok {
 			out := v.MethodByName("Get").Call(nil)
 			if !out[1].Bool() {
@@ -96,12 +103,17 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
+		if strings.ContainsAny(k, "\r\n") {
+			return nil, "", fmt.Errorf("fishaudio: the form field %q has a line break in its name", k)
+		}
 		switch v := extra[k].(type) {
 		case nil:
 		case File:
 			err = writeFile(w, k, v)
 		case *File:
-			err = writeFile(w, k, *v)
+			if v != nil {
+				err = writeFile(w, k, *v)
+			}
 		default:
 			for _, text := range queryValues(reflect.ValueOf(v)) {
 				if err = w.WriteField(k, text); err != nil {
@@ -125,6 +137,9 @@ func writeFile(w *multipart.Writer, name string, f File) error {
 	}
 	if f.Name == "" {
 		return fmt.Errorf("fishaudio: %s has no Name. The API needs the file name, such as \"faq.md\"", name)
+	}
+	if strings.ContainsAny(name+f.Name+f.ContentType, "\r\n") {
+		return fmt.Errorf("fishaudio: %s: a field name, file name or content type cannot have a line break", name)
 	}
 	h := make(textproto.MIMEHeader)
 	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, quoteEscaper.Replace(name), quoteEscaper.Replace(f.Name)))

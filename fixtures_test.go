@@ -178,11 +178,14 @@ func checkForm(t *testing.T, r *http.Request, want map[string]string) {
 		got[k] = strings.Join(v, ",")
 	}
 	for k, files := range r.MultipartForm.File {
+		if _, alsoText := got[k]; alsoText || len(files) != 1 {
+			t.Errorf("%s: %d files and text %v, want one file", k, len(files), alsoText)
+		}
 		f, _ := files[0].Open()
 		data, _ := io.ReadAll(f)
 		got[k] = string(data)
-		if files[0].Filename == "" {
-			t.Errorf("file %s has no name", k)
+		if files[0].Filename != k+".txt" || files[0].Header.Get("Content-Type") != "text/plain" {
+			t.Errorf("file %s: name %q, type %q", k, files[0].Filename, files[0].Header.Get("Content-Type"))
 		}
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -72,15 +72,15 @@ func TestEdges_ABadBaseURL(t *testing.T) {
 }
 
 func TestEdges_ABodyCutShort(t *testing.T) {
-	_, client := newRecorder(t, func(w http.ResponseWriter, _ *http.Request) {
+	rec, client := newRecorder(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100")
 		w.WriteHeader(200)
 		_, _ = io.WriteString(w, `{"agent_id":`)
 	})
-	_, err := client.Agents.Get(context.Background(), "a1")
+	_, err := client.Agents.Get(context.Background(), "a1", RequestOptions{MaxRetries: Value(1)})
 	var api *APIError
-	if err == nil || errors.As(err, &api) {
-		t.Fatalf("err %v, want a connection error", err)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &api) || rec.n() != 2 {
+		t.Fatalf("err %v after %d requests, want a lost connection, read again once", err, rec.n())
 	}
 }
 
@@ -261,12 +261,23 @@ func TestEdges_BatchWait(t *testing.T) {
 		t.Error("a failed full read is ignored")
 	}
 	hang := func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
-	_, client = newRecorder(t, reply(200, `{"batch_id":"b1","completed":false,"queued":2}`), hang)
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	var timedOut *BatchTimeoutError
-	if _, err := client.Agents.Tests.Batches.Wait(ctx, "a1", "b1"); !errors.As(err, &timedOut) || timedOut.Batch.Queued != 2 {
-		t.Errorf("a deadline during a read: %v", err)
+	for name, first := range map[string]string{
+		"a summary read": `{"batch_id":"b1","completed":false,"queued":2}`,
+		"the full read":  `{"batch_id":"b1","completed":true,"queued":2}`,
+	} {
+		rec, client := newRecorder(t, reply(200, first), hang)
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		var timedOut *BatchTimeoutError
+		_, err := client.Agents.Tests.Batches.Wait(ctx, "a1", "b1")
+		cancel()
+		if !errors.As(err, &timedOut) || timedOut.Batch.Queued != 2 || rec.n() != 2 {
+			t.Errorf("a deadline during %s: %v after %d reads", name, err, rec.n())
+		}
+	}
+	rec, client := newRecorder(t, reply(200, `{}`))
+	if _, err := client.Agents.Tests.Batches.Wait(context.Background(), "a1", "b1",
+		RequestOptions{AdditionalQueryParams: map[string]string{"include_runs": "false"}}); err == nil || rec.n() != 0 {
+		t.Errorf("include_runs set by the caller: %v", err)
 	}
 	(&BatchTimeoutError{}).IsFishAudioError()
 	err := error(&BatchTimeoutError{msg: "still running"})
@@ -274,5 +285,55 @@ func TestEdges_BatchWait(t *testing.T) {
 	var timeout interface{ Timeout() bool }
 	if err.Error() != "still running" || !errors.As(err, &fishErr) || !errors.As(err, &timeout) || !timeout.Timeout() {
 		t.Errorf("BatchTimeoutError %v", err)
+	}
+}
+
+func TestEdges_CallerMistakes(t *testing.T) {
+	ctx := context.Background()
+	rec, client := newRecorder(t, reply(200, `{}`))
+	for name, call := range map[string]func() error{
+		"a fragment": func() error { _, err := client.Request(ctx, "DELETE", "/v1/agent/agents/a#b", nil); return err },
+		"no method":  func() error { _, err := client.Request(ctx, "", "/v1/x", &RequestParams{Body: 1}); return err },
+		"a line break": func() error {
+			_, err := client.Request(ctx, "POST", "/v1/x", &RequestParams{Form: map[string]any{"f": File{Name: "a\nb.txt", Content: strings.NewReader("x")}}})
+			return err
+		},
+		"a line break in a type": func() error {
+			_, err := client.Request(ctx, "POST", "/v1/x", &RequestParams{Form: map[string]any{"f": File{Name: "a.txt", ContentType: "text/plain\r\nX: 1", Content: strings.NewReader("x")}}})
+			return err
+		},
+		"a line break in a field name": func() error {
+			_, err := client.Request(ctx, "POST", "/v1/x", &RequestParams{Form: map[string]any{"a\nb": "1"}})
+			return err
+		},
+	} {
+		if err := call(); err == nil {
+			t.Errorf("%s: sent", name)
+		}
+	}
+	if rec.n() != 0 {
+		t.Fatalf("%d requests sent", rec.n())
+	}
+
+	var none *File
+	_, err := client.Request(ctx, "GET", "/v1/x", &RequestParams{Query: map[string]any{"xs": []any{nil, "a"}, "p": none}})
+	if err != nil || rec.get()[0].query != "xs=a" {
+		t.Errorf("nil query values: %q %v", rec.get()[0].query, err)
+	}
+	if _, err := client.Request(ctx, "POST", "/v1/x", &RequestParams{Form: map[string]any{"file": none, "a": "1"}}); err != nil || strings.Contains(rec.get()[1].body, `name="file"`) {
+		t.Errorf("a nil *File: %v", err)
+	}
+
+	// An extra body field replaces a typed field of the same name, also a file.
+	_, err = client.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{
+		Source: File{Name: "old.md", Content: strings.NewReader("old content")},
+		Name:   Value("old"),
+	}, RequestOptions{AdditionalBodyParams: map[string]any{
+		"name":   "new",
+		"source": File{Name: "new.md", Content: strings.NewReader("new content")},
+	}})
+	body := rec.get()[2].body
+	if err != nil || strings.Contains(body, "old") || strings.Count(body, `name="name"`) != 1 || !strings.Contains(body, "new content") {
+		t.Errorf("err %v, form %q", err, body)
 	}
 }

@@ -39,22 +39,30 @@ func (r *Response) JSON(v any) error { return json.Unmarshal(r.Body, v) }
 // errors: an error status is an error, as for any other call. The body of a
 // success is returned as it came, so it may be JSON, audio or anything else.
 //
-// A GET is sent again as the reads of client.Agents are; any other method is
-// sent once.
+// A GET is sent again as the reads of client.Agents are; the SDK sends any
+// other method once (net/http itself may send a HEAD, OPTIONS or TRACE again
+// on a reused connection that closed).
+//
+// path is sent as written: escape an id you put in it with url.PathEscape.
 //
 //	resp, err := client.Request(ctx, "GET", "/v1/agent/llm-models", nil)
 //	…
-//	var models struct{ Models []map[string]any }
+//	var models struct {
+//		LLMModels []map[string]any `json:"llm_models"`
+//	}
 //	err = resp.JSON(&models)
 func (c *Client) Request(ctx context.Context, method, path string, params *RequestParams, opts ...RequestOptions) (*Response, error) {
 	// The API key goes along: only to the client's own base URL.
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
 		return nil, fmt.Errorf("fishaudio: path must start with one \"/\", such as \"/model\": %q", path)
 	}
-	if strings.Contains(path, "?") {
-		return nil, fmt.Errorf("fishaudio: put the query parameters of %q in RequestParams.Query", path)
+	if strings.ContainsAny(path, "?#") {
+		return nil, fmt.Errorf("fishaudio: put the query parameters of %q in RequestParams.Query, and escape a \"#\" in it as %%23", path)
 	}
 	method = strings.ToUpper(method)
+	if method == "" {
+		return nil, errors.New("fishaudio: Request needs a method, such as \"GET\"")
+	}
 	op := &operation{method: method, path: path, retry: retryNever}
 	if method == http.MethodGet {
 		op.retry = retryRead
