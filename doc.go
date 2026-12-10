@@ -12,15 +12,22 @@
 //	if err != nil {
 //		return err
 //	}
-//	err = os.WriteFile("output.mp3", audio, 0644)
+//	return os.WriteFile("output.mp3", audio, 0644)
+//
+// The default model, s3-pro, is billed. With no API credit, set
+// Model: fishaudio.ModelS3ProFree, the same model at $0 under fair-use limits.
 //
 // The services are client.TTS (text-to-speech, also over a WebSocket),
 // client.ASR (speech-to-text, also realtime), client.Voices (voice models)
-// and client.Account (API credit). Errors from the API are *APIError, or a
-// typed error such as *PaymentRequiredError that wraps it; match them with
-// errors.As.
+// and client.Account (API credit).
 //
-// The guide with examples for every feature is
+// An HTTP error response, including a refused WebSocket connection, is an
+// *APIError, or a typed error such as *PaymentRequiredError that wraps it.
+// An error the server sends on an open WebSocket stream is a *WebSocketError
+// (text-to-speech) or an *ASRRealtimeError (realtime transcription). Match
+// them with errors.As.
+//
+// The guide with usage examples is
 // https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md and the
 // API documentation is https://docs.fish.audio.
 package fishaudio

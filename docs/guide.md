@@ -26,7 +26,7 @@ import fishaudio "github.com/fishaudio/fish-audio-go"
 client := fishaudio.NewClient(fishaudio.WithAPIKey("your_api_key"))
 ```
 
-Other options: `WithBaseURL` (another API host, such as a proxy), `WithTimeout` (see [Timeouts and long audio](#timeouts-and-long-audio)) and `WithHTTPClient`.
+Other options: `WithBaseURL` (another host that serves the Fish Audio API, such as your own reverse proxy; the SDK sends your API key to it. For an outbound proxy, set `HTTPS_PROXY` instead), `WithTimeout` (see [Timeouts and long audio](#timeouts-and-long-audio)) and `WithHTTPClient`.
 
 ## Quick Start
 
@@ -412,7 +412,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-**Find a voice ID:** list your own voices, then pass a voice's `ID` as `ReferenceID`. Voices from the public library at [fish.audio](https://fish.audio) work too; the ID is in the voice page's URL.
+**Find a voice ID:** list your own voices, then pass a voice's `ID` as `ReferenceID`. Voices from the public library at [fish.audio](https://fish.audio) work too; the ID is in the voice page's URL. `List` returns one page (10 voices unless you set `PageSize`); set `PageNumber` for the next. A scoped API key needs the `models:read` scope for this.
 
 ```go
 voices, err := client.Voices.List(ctx, &fishaudio.ListVoicesParams{SelfOnly: true})
@@ -441,6 +441,17 @@ if err != nil {
 	log.Fatal(err)
 }
 
+// Wait until training finishes
+for voice.State == fishaudio.ModelStateCreated || voice.State == fishaudio.ModelStateTraining {
+	time.Sleep(2 * time.Second)
+	if voice, err = client.Voices.Get(ctx, voice.ID); err != nil {
+		log.Fatal(err)
+	}
+}
+if voice.State != fishaudio.ModelStateTrained {
+	log.Fatalf("voice training ended in state %q", voice.State)
+}
+
 // Use the created model
 audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 	Text:        "Using my saved voice",
@@ -459,7 +470,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
 
-Check your API credit:
+Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
 
 ```go
 credits, err := client.Account.GetCredits(ctx, nil)
@@ -528,7 +539,7 @@ if err != nil {
 | --- | --- |
 | 400 | `*BadRequestError` |
 | 401 | `*AuthenticationError` |
-| 402 | `*PaymentRequiredError` (not enough API credit) |
+| 402 | `*PaymentRequiredError` (no API credit for the model, or the key reached its spend limit) |
 | 403 | `*PermissionError` |
 | 404 | `*NotFoundError` |
 | 422 | `*ValidationError` |
