@@ -578,6 +578,32 @@ func (t *AgentBackchannelPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// AgentBackgroundSound is an object of the Agent API.
+type AgentBackgroundSound struct {
+	ID              string  `json:"_id"`
+	Name            string  `json:"name"`
+	DurationSeconds float64 `json:"duration_seconds"`
+	SizeBytes       int     `json:"size_bytes"`
+	CreatedAt       string  `json:"created_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentBackgroundSound) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentBackgroundSound) MarshalJSON() ([]byte, error) {
+	type plain AgentBackgroundSound
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentBackgroundSound) UnmarshalJSON(data []byte) error {
+	type plain AgentBackgroundSound
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // AgentBackgroundSoundConfig is an object of the Agent API.
 type AgentBackgroundSoundConfig struct {
 	Preset        Opt[AgentBackgroundSoundConfigPreset] `json:"preset"`
@@ -659,6 +685,29 @@ const (
 	AgentBackgroundSoundPayloadPresetPhoneLineDigital AgentBackgroundSoundPayloadPreset = "phone_line_digital"
 	AgentBackgroundSoundPayloadPresetCustom           AgentBackgroundSoundPayloadPreset = "custom"
 )
+
+// AgentBackgroundSoundPreview is an object of the Agent API.
+type AgentBackgroundSoundPreview struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expires_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentBackgroundSoundPreview) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentBackgroundSoundPreview) MarshalJSON() ([]byte, error) {
+	type plain AgentBackgroundSoundPreview
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentBackgroundSoundPreview) UnmarshalJSON(data []byte) error {
+	type plain AgentBackgroundSoundPreview
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
 
 // AgentConfig is an object of the Agent API.
 type AgentConfig struct {
@@ -1146,6 +1195,142 @@ const (
 	AgentCreateTemplateLanguageAf AgentCreateTemplateLanguage = "af"
 )
 
+// Result of testing a custom LLM endpoint. A problem with your endpoint is
+// reported here, not as an HTTP error: `error` explains it and `type` and
+// `reason` name it.
+type AgentCustomLLMTestResult struct {
+	// HTTP status your endpoint returned; null when it was never reached.
+	StatusCode Opt[int] `json:"status_code"`
+	// True when your endpoint streamed at least one chunk with text or a tool
+	// call.
+	StreamsContent Opt[bool] `json:"streams_content"`
+	// Number of the agent's tools included in the request, in OpenAI function
+	// format.
+	ToolsSent Opt[int] `json:"tools_sent"`
+	// Number of distinct tool calls your endpoint streamed back.
+	ToolCallsReturned Opt[int] `json:"tool_calls_returned"`
+	// Milliseconds from sending the request to the first chunk with text or a tool
+	// call; null when none arrived.
+	TTFTMs Opt[int] `json:"ttft_ms"`
+	// Total test time in milliseconds.
+	LatencyMs int `json:"latency_ms"`
+	// Readable explanation when the test failed; null on success. It is written
+	// for people and may change, so branch on `type` and `reason` instead.
+	Error Opt[string] `json:"error"`
+	// Kind of failure, with the same values as `type` in a session's
+	// `llm_endpoint_errors`: `http_error` (your endpoint answered with a non-2xx
+	// status), `timeout`, `connection_error` (no answer) or `invalid_response` (a
+	// 2xx reply that was not usable). Null when the test succeeded.
+	Type Opt[AgentCustomLLMTestResultType] `json:"type"`
+	// Detail for `connection_error` and `invalid_response`, with the same values
+	// as `reason` in `llm_endpoint_errors`. For `connection_error`: `dns_failed`,
+	// `connection_refused`, `connection_reset`, `tls_failed`,
+	// `address_not_allowed` (an address Fish does not call) or `unknown`. For
+	// `invalid_response`: `not_event_stream` (the reply was not a stream),
+	// `empty_reply` (no text and no tool call) or `unknown` (the stream carried an
+	// error). Null otherwise.
+	Reason Opt[AgentCustomLLMTestResultReason] `json:"reason"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentCustomLLMTestResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentCustomLLMTestResult) MarshalJSON() ([]byte, error) {
+	type plain AgentCustomLLMTestResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentCustomLLMTestResult) UnmarshalJSON(data []byte) error {
+	type plain AgentCustomLLMTestResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentCustomLLMTestResultReason is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentCustomLLMTestResultReason string
+
+const (
+	AgentCustomLLMTestResultReasonDnsFailed         AgentCustomLLMTestResultReason = "dns_failed"
+	AgentCustomLLMTestResultReasonConnectionRefused AgentCustomLLMTestResultReason = "connection_refused"
+	AgentCustomLLMTestResultReasonConnectionReset   AgentCustomLLMTestResultReason = "connection_reset"
+	AgentCustomLLMTestResultReasonTlsFailed         AgentCustomLLMTestResultReason = "tls_failed"
+	AgentCustomLLMTestResultReasonAddressNotAllowed AgentCustomLLMTestResultReason = "address_not_allowed"
+	AgentCustomLLMTestResultReasonNotEventStream    AgentCustomLLMTestResultReason = "not_event_stream"
+	AgentCustomLLMTestResultReasonStreamIncomplete  AgentCustomLLMTestResultReason = "stream_incomplete"
+	AgentCustomLLMTestResultReasonEmptyReply        AgentCustomLLMTestResultReason = "empty_reply"
+	AgentCustomLLMTestResultReasonRefused           AgentCustomLLMTestResultReason = "refused"
+	AgentCustomLLMTestResultReasonUnknown           AgentCustomLLMTestResultReason = "unknown"
+)
+
+// AgentCustomLLMTestResultType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentCustomLLMTestResultType string
+
+const (
+	AgentCustomLLMTestResultTypeHTTPError       AgentCustomLLMTestResultType = "http_error"
+	AgentCustomLLMTestResultTypeTimeout         AgentCustomLLMTestResultType = "timeout"
+	AgentCustomLLMTestResultTypeConnectionError AgentCustomLLMTestResultType = "connection_error"
+	AgentCustomLLMTestResultTypeInvalidResponse AgentCustomLLMTestResultType = "invalid_response"
+)
+
+// One change of the live version.
+type AgentDeployment struct {
+	DeploymentID string `json:"deployment_id"`
+	// `publish`: a published draft became a new version and went live. `rollback`:
+	// the live version moved to an existing version.
+	Action AgentDeploymentAction `json:"action"`
+	// The version that went live.
+	VersionNumber int `json:"version_number"`
+	// The version that was live before; null on the first publish.
+	PreviousVersionNumber Opt[int] `json:"previous_version_number"`
+	// Where the change was made. `unknown` marks changes from before deployments
+	// were recorded.
+	Source AgentDeploymentSource `json:"source"`
+	// The `reason` given on a rollback; null otherwise.
+	Reason    Opt[string] `json:"reason"`
+	CreatedAt string      `json:"created_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentDeployment) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentDeployment) MarshalJSON() ([]byte, error) {
+	type plain AgentDeployment
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentDeployment) UnmarshalJSON(data []byte) error {
+	type plain AgentDeployment
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentDeploymentAction is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentDeploymentAction string
+
+const (
+	AgentDeploymentActionPublish  AgentDeploymentAction = "publish"
+	AgentDeploymentActionRollback AgentDeploymentAction = "rollback"
+)
+
+// AgentDeploymentSource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentDeploymentSource string
+
+const (
+	AgentDeploymentSourceConsole AgentDeploymentSource = "console"
+	AgentDeploymentSourceAPI     AgentDeploymentSource = "api"
+	AgentDeploymentSourceUnknown AgentDeploymentSource = "unknown"
+)
+
 // Echo guard per call channel: true on, false off, null uses the default.
 type AgentEchoGuard struct {
 	// Voice calls in a browser or app (web widget, SDK, test calls). Null uses the
@@ -1322,6 +1507,53 @@ func (t *AgentIntegration) UnmarshalJSON(data []byte) error {
 	type plain AgentIntegration
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// AgentIntegrationAttachment is an object of the Agent API.
+type AgentIntegrationAttachment struct {
+	ConnectionID       string                                `json:"connection_id"`
+	ProviderKey        string                                `json:"provider_key"`
+	ConnectionName     string                                `json:"connection_name"`
+	AccountEmail       string                                `json:"account_email"`
+	Status             Opt[AgentIntegrationAttachmentStatus] `json:"status"`
+	EnabledTools       []string                              `json:"enabled_tools"`
+	ConfirmBeforeWrite bool                                  `json:"confirm_before_write"`
+	// What the caller hears as one of this attachment's tools starts, one setting
+	// for all of them. `auto` (the default for a new attachment): the platform
+	// decides for each call whether a line is worth saying, and the model writes
+	// the line when one is said. `off`: nothing (what an attachment made before
+	// this field reads as).
+	PreToolSpeech AgentIntegrationPreToolSpeech `json:"pre_tool_speech"`
+	Settings      map[string]any                `json:"settings"`
+	AgentID       string                        `json:"agent_id"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentIntegrationAttachment) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentIntegrationAttachment) MarshalJSON() ([]byte, error) {
+	type plain AgentIntegrationAttachment
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentIntegrationAttachment) UnmarshalJSON(data []byte) error {
+	type plain AgentIntegrationAttachment
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentIntegrationAttachmentStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentIntegrationAttachmentStatus string
+
+const (
+	AgentIntegrationAttachmentStatusActive            AgentIntegrationAttachmentStatus = "active"
+	AgentIntegrationAttachmentStatusRefreshFailed     AgentIntegrationAttachmentStatus = "refresh_failed"
+	AgentIntegrationAttachmentStatusRevoked           AgentIntegrationAttachmentStatus = "revoked"
+	AgentIntegrationAttachmentStatusCredentialInvalid AgentIntegrationAttachmentStatus = "credential_invalid"
+)
 
 // An integration attachment's setting, the same shape as a tool's so both can
 // grow the same options. No `static`: there is no line to say.
@@ -1540,7 +1772,7 @@ func (t *AgentKeypadMenuPatch) UnmarshalJSON(data []byte) error {
 // AgentKnowledgeBaseConfig is an object of the Agent API.
 type AgentKnowledgeBaseConfig struct {
 	Enabled            Opt[bool]     `json:"enabled"`
-	KnowledgeSourceIDS Opt[[]string] `json:"knowledge_source_ids"`
+	KnowledgeSourceIDs Opt[[]string] `json:"knowledge_source_ids"`
 	// Read-only: one entry per attached knowledge source, in knowledge_source_ids
 	// order, with the name, file name, pinned revision_number, chunk count and
 	// size stored in this config. Not accepted on write: to send a GET
@@ -1580,7 +1812,7 @@ type AgentKnowledgeBasePatch struct {
 	// /v1/agent/knowledge-sources/{source_id}`. The read-only knowledge_sources
 	// field returned by GET is not accepted here: remove it before sending a GET
 	// knowledge_base back.
-	KnowledgeSourceIDS Opt[[]string] `json:"knowledge_source_ids"`
+	KnowledgeSourceIDs Opt[[]string] `json:"knowledge_source_ids"`
 
 	raw json.RawMessage
 }
@@ -2861,6 +3093,34 @@ func (t *AgentReengageStepPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// AgentRollbackResult is an object of the Agent API.
+type AgentRollbackResult struct {
+	// The version that is live now (`is_live: true`).
+	Version AgentVersionSummary `json:"version"`
+	// The version that was live before the call.
+	PreviousVersionNumber int `json:"previous_version_number"`
+	// Whether the live version moved. False when the target was already live;
+	// nothing is written then.
+	Changed bool `json:"changed"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentRollbackResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentRollbackResult) MarshalJSON() ([]byte, error) {
+	type plain AgentRollbackResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentRollbackResult) UnmarshalJSON(data []byte) error {
+	type plain AgentRollbackResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // AgentSession is an object of the Agent API.
 type AgentSession struct {
 	SessionID string                     `json:"session_id"`
@@ -3468,6 +3728,32 @@ func (t *AgentSessionLatencySummary) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// Read-only live monitor credentials for an active session.
+type AgentSessionListenToken struct {
+	SessionID  string      `json:"session_id"`
+	ExpiresAt  string      `json:"expires_at"`
+	Transport  Opt[string] `json:"transport"`
+	LivekitURL string      `json:"livekit_url"`
+	Token      string      `json:"token"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionListenToken) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionListenToken) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionListenToken
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionListenToken) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionListenToken
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // AgentSessionLlmCustomRef is an object of the Agent API.
 type AgentSessionLlmCustomRef struct {
 	BaseURL string `json:"base_url"`
@@ -3867,6 +4153,95 @@ const (
 	AgentSessionOverridesPayloadLanguageMs AgentSessionOverridesPayloadLanguage = "ms"
 	AgentSessionOverridesPayloadLanguageTl AgentSessionOverridesPayloadLanguage = "tl"
 	AgentSessionOverridesPayloadLanguageAf AgentSessionOverridesPayloadLanguage = "af"
+)
+
+// AgentSessionRecording is an object of the Agent API.
+type AgentSessionRecording struct {
+	SessionID    string                               `json:"session_id"`
+	Status       AgentSessionRecordingStatus          `json:"status"`
+	Tracks       []AgentSessionRecordingTrack         `json:"tracks"`
+	Transfers    Opt[[]AgentSessionTransferRecording] `json:"transfers"`
+	Error        Opt[string]                          `json:"error"`
+	ErrorCode    Opt[string]                          `json:"error_code"`
+	ErrorMessage Opt[string]                          `json:"error_message"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionRecording) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionRecording) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionRecording
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionRecording) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionRecording
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionRecordingStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionRecordingStatus string
+
+const (
+	AgentSessionRecordingStatusProcessing AgentSessionRecordingStatus = "processing"
+	AgentSessionRecordingStatusComplete   AgentSessionRecordingStatus = "complete"
+	AgentSessionRecordingStatusFailed     AgentSessionRecordingStatus = "failed"
+)
+
+// AgentSessionRecordingTrack is an object of the Agent API.
+type AgentSessionRecordingTrack struct {
+	Role       AgentSessionRecordingTrackRole   `json:"role"`
+	Status     AgentSessionRecordingTrackStatus `json:"status"`
+	URL        Opt[string]                      `json:"url"`
+	ExpiresAt  Opt[string]                      `json:"expires_at"`
+	DurationMs Opt[int]                         `json:"duration_ms"`
+	StartedAt  Opt[string]                      `json:"started_at"`
+	EndedAt    Opt[string]                      `json:"ended_at"`
+	Error      Opt[string]                      `json:"error"`
+	ErrorCode  Opt[string]                      `json:"error_code"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionRecordingTrack) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionRecordingTrack) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionRecordingTrack
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionRecordingTrack) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionRecordingTrack
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionRecordingTrackRole is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionRecordingTrackRole string
+
+const (
+	AgentSessionRecordingTrackRoleAgent AgentSessionRecordingTrackRole = "agent"
+	AgentSessionRecordingTrackRoleUser  AgentSessionRecordingTrackRole = "user"
+	AgentSessionRecordingTrackRoleHuman AgentSessionRecordingTrackRole = "human"
+)
+
+// AgentSessionRecordingTrackStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionRecordingTrackStatus string
+
+const (
+	AgentSessionRecordingTrackStatusRequested AgentSessionRecordingTrackStatus = "requested"
+	AgentSessionRecordingTrackStatusActive    AgentSessionRecordingTrackStatus = "active"
+	AgentSessionRecordingTrackStatusComplete  AgentSessionRecordingTrackStatus = "complete"
+	AgentSessionRecordingTrackStatusFailed    AgentSessionRecordingTrackStatus = "failed"
 )
 
 // AgentSessionRejectionReason is a value the API knows; it may also send or accept a value
@@ -4447,6 +4822,41 @@ const (
 	AgentSessionTransferMessageRoleTransferTarget AgentSessionTransferMessageRole = "transfer_target"
 )
 
+// A warm transfer's consult call, recorded apart from the caller, who was on
+// hold meanwhile. `transfer_id` is the transfer item's `call_id`.
+type AgentSessionTransferRecording struct {
+	TransferID string                              `json:"transfer_id"`
+	Status     AgentSessionTransferRecordingStatus `json:"status"`
+	Tracks     []AgentSessionRecordingTrack        `json:"tracks"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionTransferRecording) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionTransferRecording) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionTransferRecording
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionTransferRecording) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionTransferRecording
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionTransferRecordingStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionTransferRecordingStatus string
+
+const (
+	AgentSessionTransferRecordingStatusProcessing AgentSessionTransferRecordingStatus = "processing"
+	AgentSessionTransferRecordingStatusComplete   AgentSessionTransferRecordingStatus = "complete"
+	AgentSessionTransferRecordingStatusFailed     AgentSessionTransferRecordingStatus = "failed"
+)
+
 // What the platform measured for one conversation turn. The turn's messages
 // are in `items`, matched by `turn_id`.
 type AgentSessionTurn struct {
@@ -4518,6 +4928,237 @@ const (
 	AgentSystemToolsConfigHangUpCallFarewellModeOff       AgentSystemToolsConfigHangUpCallFarewellMode = "off"
 )
 
+// AgentTemplate is an object of the Agent API.
+type AgentTemplate struct {
+	Key string `json:"key"`
+	// Starts at 1 and goes up when the template's fields, text or content change.
+	Version   int                    `json:"version"`
+	Direction AgentTemplateDirection `json:"direction"`
+	Industry  Opt[string]            `json:"industry"`
+	// A lucide icon name.
+	Icon string `json:"icon"`
+	// The conversation languages the template has content in, sorted.
+	Languages []AgentTemplateLanguages `json:"languages"`
+	// The template's text in each UI language it has. A language may leave a
+	// field's label out, then the `en` label stands in.
+	I18n map[string]AgentTemplateLocaleText `json:"i18n"`
+	// The values to give when creating an agent from the template.
+	Fields []AgentTemplateField `json:"fields"`
+	// What an agent made from the template has, by conversation language.
+	Content map[string]AgentTemplateContent `json:"content"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplate) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplate) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplate
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplate) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplate
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateCardText is an object of the Agent API.
+type AgentTemplateCardText struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateCardText) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateCardText) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateCardText
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateCardText) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateCardText
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateContent is an object of the Agent API.
+type AgentTemplateContent struct {
+	// The agent config of the template in this conversation language, in the shape
+	// of the body of `PATCH /v1/agent/agents/{agent_id}/config`. Only the settings
+	// the template sets are present.
+	Config TemplateConfig `json:"config"`
+	// Simulation tests that suit an agent made from the template.
+	Tests []AgentTemplateTest `json:"tests"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateContent) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateContent) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateContent
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateContent) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateContent
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateDirection is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTemplateDirection string
+
+const (
+	AgentTemplateDirectionInbound  AgentTemplateDirection = "inbound"
+	AgentTemplateDirectionOutbound AgentTemplateDirection = "outbound"
+)
+
+// AgentTemplateField is an object of the Agent API.
+type AgentTemplateField struct {
+	// The key of the field, as `fields` in a create names it.
+	Key      string `json:"key"`
+	Required bool   `json:"required"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateField) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateField) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateField
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateField) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateField
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateFieldText is an object of the Agent API.
+type AgentTemplateFieldText struct {
+	Label       string      `json:"label"`
+	Placeholder Opt[string] `json:"placeholder"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateFieldText) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateFieldText) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateFieldText
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateFieldText) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateFieldText
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateLanguages is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTemplateLanguages string
+
+const (
+	AgentTemplateLanguagesEn AgentTemplateLanguages = "en"
+	AgentTemplateLanguagesJa AgentTemplateLanguages = "ja"
+	AgentTemplateLanguagesZh AgentTemplateLanguages = "zh"
+	AgentTemplateLanguagesKo AgentTemplateLanguages = "ko"
+	AgentTemplateLanguagesEs AgentTemplateLanguages = "es"
+	AgentTemplateLanguagesFr AgentTemplateLanguages = "fr"
+	AgentTemplateLanguagesDe AgentTemplateLanguages = "de"
+	AgentTemplateLanguagesPt AgentTemplateLanguages = "pt"
+	AgentTemplateLanguagesIt AgentTemplateLanguages = "it"
+	AgentTemplateLanguagesNl AgentTemplateLanguages = "nl"
+	AgentTemplateLanguagesAr AgentTemplateLanguages = "ar"
+	AgentTemplateLanguagesHi AgentTemplateLanguages = "hi"
+	AgentTemplateLanguagesID AgentTemplateLanguages = "id"
+	AgentTemplateLanguagesTr AgentTemplateLanguages = "tr"
+	AgentTemplateLanguagesRu AgentTemplateLanguages = "ru"
+	AgentTemplateLanguagesBg AgentTemplateLanguages = "bg"
+	AgentTemplateLanguagesSr AgentTemplateLanguages = "sr"
+	AgentTemplateLanguagesHr AgentTemplateLanguages = "hr"
+	AgentTemplateLanguagesCs AgentTemplateLanguages = "cs"
+	AgentTemplateLanguagesSk AgentTemplateLanguages = "sk"
+	AgentTemplateLanguagesPl AgentTemplateLanguages = "pl"
+	AgentTemplateLanguagesUk AgentTemplateLanguages = "uk"
+	AgentTemplateLanguagesRo AgentTemplateLanguages = "ro"
+	AgentTemplateLanguagesHu AgentTemplateLanguages = "hu"
+	AgentTemplateLanguagesEl AgentTemplateLanguages = "el"
+	AgentTemplateLanguagesSv AgentTemplateLanguages = "sv"
+	AgentTemplateLanguagesDa AgentTemplateLanguages = "da"
+	AgentTemplateLanguagesNo AgentTemplateLanguages = "no"
+	AgentTemplateLanguagesFi AgentTemplateLanguages = "fi"
+	AgentTemplateLanguagesEt AgentTemplateLanguages = "et"
+	AgentTemplateLanguagesLv AgentTemplateLanguages = "lv"
+	AgentTemplateLanguagesLt AgentTemplateLanguages = "lt"
+	AgentTemplateLanguagesCa AgentTemplateLanguages = "ca"
+	AgentTemplateLanguagesHe AgentTemplateLanguages = "he"
+	AgentTemplateLanguagesFa AgentTemplateLanguages = "fa"
+	AgentTemplateLanguagesUr AgentTemplateLanguages = "ur"
+	AgentTemplateLanguagesKk AgentTemplateLanguages = "kk"
+	AgentTemplateLanguagesKa AgentTemplateLanguages = "ka"
+	AgentTemplateLanguagesHy AgentTemplateLanguages = "hy"
+	AgentTemplateLanguagesBn AgentTemplateLanguages = "bn"
+	AgentTemplateLanguagesTa AgentTemplateLanguages = "ta"
+	AgentTemplateLanguagesTe AgentTemplateLanguages = "te"
+	AgentTemplateLanguagesKn AgentTemplateLanguages = "kn"
+	AgentTemplateLanguagesMr AgentTemplateLanguages = "mr"
+	AgentTemplateLanguagesGu AgentTemplateLanguages = "gu"
+	AgentTemplateLanguagesPa AgentTemplateLanguages = "pa"
+	AgentTemplateLanguagesNe AgentTemplateLanguages = "ne"
+	AgentTemplateLanguagesTh AgentTemplateLanguages = "th"
+	AgentTemplateLanguagesVi AgentTemplateLanguages = "vi"
+	AgentTemplateLanguagesMs AgentTemplateLanguages = "ms"
+	AgentTemplateLanguagesTl AgentTemplateLanguages = "tl"
+	AgentTemplateLanguagesAf AgentTemplateLanguages = "af"
+)
+
+// Gallery and setup-form text in one UI locale, already localized.
+type AgentTemplateLocaleText struct {
+	Name        string                                 `json:"name"`
+	Description string                                 `json:"description"`
+	AgentName   string                                 `json:"agent_name"`
+	Tags        Opt[[]string]                          `json:"tags"`
+	SetupItems  Opt[[]string]                          `json:"setup_items"`
+	Notes       Opt[[]string]                          `json:"notes"`
+	Fields      Opt[map[string]AgentTemplateFieldText] `json:"fields"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateLocaleText) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateLocaleText) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateLocaleText
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateLocaleText) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateLocaleText
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // Where an agent came from: the template and the template revision.
 type AgentTemplateRef struct {
 	// Identifier of the template the agent was created from.
@@ -4543,10 +5184,2423 @@ func (t *AgentTemplateRef) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// AgentTemplateSummary is an object of the Agent API.
+type AgentTemplateSummary struct {
+	Key string `json:"key"`
+	// Starts at 1 and goes up when the template's fields, text or content change.
+	Version   int                           `json:"version"`
+	Direction AgentTemplateSummaryDirection `json:"direction"`
+	Industry  Opt[string]                   `json:"industry"`
+	// A lucide icon name.
+	Icon string `json:"icon"`
+	// The conversation languages the template has content in, sorted.
+	Languages []AgentTemplateSummaryLanguages `json:"languages"`
+	// Name, description and tags in each UI language the template has.
+	I18n map[string]AgentTemplateCardText `json:"i18n"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTemplateSummaryDirection is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTemplateSummaryDirection string
+
+const (
+	AgentTemplateSummaryDirectionInbound  AgentTemplateSummaryDirection = "inbound"
+	AgentTemplateSummaryDirectionOutbound AgentTemplateSummaryDirection = "outbound"
+)
+
+// AgentTemplateSummaryLanguages is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTemplateSummaryLanguages string
+
+const (
+	AgentTemplateSummaryLanguagesEn AgentTemplateSummaryLanguages = "en"
+	AgentTemplateSummaryLanguagesJa AgentTemplateSummaryLanguages = "ja"
+	AgentTemplateSummaryLanguagesZh AgentTemplateSummaryLanguages = "zh"
+	AgentTemplateSummaryLanguagesKo AgentTemplateSummaryLanguages = "ko"
+	AgentTemplateSummaryLanguagesEs AgentTemplateSummaryLanguages = "es"
+	AgentTemplateSummaryLanguagesFr AgentTemplateSummaryLanguages = "fr"
+	AgentTemplateSummaryLanguagesDe AgentTemplateSummaryLanguages = "de"
+	AgentTemplateSummaryLanguagesPt AgentTemplateSummaryLanguages = "pt"
+	AgentTemplateSummaryLanguagesIt AgentTemplateSummaryLanguages = "it"
+	AgentTemplateSummaryLanguagesNl AgentTemplateSummaryLanguages = "nl"
+	AgentTemplateSummaryLanguagesAr AgentTemplateSummaryLanguages = "ar"
+	AgentTemplateSummaryLanguagesHi AgentTemplateSummaryLanguages = "hi"
+	AgentTemplateSummaryLanguagesID AgentTemplateSummaryLanguages = "id"
+	AgentTemplateSummaryLanguagesTr AgentTemplateSummaryLanguages = "tr"
+	AgentTemplateSummaryLanguagesRu AgentTemplateSummaryLanguages = "ru"
+	AgentTemplateSummaryLanguagesBg AgentTemplateSummaryLanguages = "bg"
+	AgentTemplateSummaryLanguagesSr AgentTemplateSummaryLanguages = "sr"
+	AgentTemplateSummaryLanguagesHr AgentTemplateSummaryLanguages = "hr"
+	AgentTemplateSummaryLanguagesCs AgentTemplateSummaryLanguages = "cs"
+	AgentTemplateSummaryLanguagesSk AgentTemplateSummaryLanguages = "sk"
+	AgentTemplateSummaryLanguagesPl AgentTemplateSummaryLanguages = "pl"
+	AgentTemplateSummaryLanguagesUk AgentTemplateSummaryLanguages = "uk"
+	AgentTemplateSummaryLanguagesRo AgentTemplateSummaryLanguages = "ro"
+	AgentTemplateSummaryLanguagesHu AgentTemplateSummaryLanguages = "hu"
+	AgentTemplateSummaryLanguagesEl AgentTemplateSummaryLanguages = "el"
+	AgentTemplateSummaryLanguagesSv AgentTemplateSummaryLanguages = "sv"
+	AgentTemplateSummaryLanguagesDa AgentTemplateSummaryLanguages = "da"
+	AgentTemplateSummaryLanguagesNo AgentTemplateSummaryLanguages = "no"
+	AgentTemplateSummaryLanguagesFi AgentTemplateSummaryLanguages = "fi"
+	AgentTemplateSummaryLanguagesEt AgentTemplateSummaryLanguages = "et"
+	AgentTemplateSummaryLanguagesLv AgentTemplateSummaryLanguages = "lv"
+	AgentTemplateSummaryLanguagesLt AgentTemplateSummaryLanguages = "lt"
+	AgentTemplateSummaryLanguagesCa AgentTemplateSummaryLanguages = "ca"
+	AgentTemplateSummaryLanguagesHe AgentTemplateSummaryLanguages = "he"
+	AgentTemplateSummaryLanguagesFa AgentTemplateSummaryLanguages = "fa"
+	AgentTemplateSummaryLanguagesUr AgentTemplateSummaryLanguages = "ur"
+	AgentTemplateSummaryLanguagesKk AgentTemplateSummaryLanguages = "kk"
+	AgentTemplateSummaryLanguagesKa AgentTemplateSummaryLanguages = "ka"
+	AgentTemplateSummaryLanguagesHy AgentTemplateSummaryLanguages = "hy"
+	AgentTemplateSummaryLanguagesBn AgentTemplateSummaryLanguages = "bn"
+	AgentTemplateSummaryLanguagesTa AgentTemplateSummaryLanguages = "ta"
+	AgentTemplateSummaryLanguagesTe AgentTemplateSummaryLanguages = "te"
+	AgentTemplateSummaryLanguagesKn AgentTemplateSummaryLanguages = "kn"
+	AgentTemplateSummaryLanguagesMr AgentTemplateSummaryLanguages = "mr"
+	AgentTemplateSummaryLanguagesGu AgentTemplateSummaryLanguages = "gu"
+	AgentTemplateSummaryLanguagesPa AgentTemplateSummaryLanguages = "pa"
+	AgentTemplateSummaryLanguagesNe AgentTemplateSummaryLanguages = "ne"
+	AgentTemplateSummaryLanguagesTh AgentTemplateSummaryLanguages = "th"
+	AgentTemplateSummaryLanguagesVi AgentTemplateSummaryLanguages = "vi"
+	AgentTemplateSummaryLanguagesMs AgentTemplateSummaryLanguages = "ms"
+	AgentTemplateSummaryLanguagesTl AgentTemplateSummaryLanguages = "tl"
+	AgentTemplateSummaryLanguagesAf AgentTemplateSummaryLanguages = "af"
+)
+
+// A simulation test created with the agent. Limits are the agent tests'
+// (testing/schemas.py); success conditions are the simulation's own `{name,
+// description}` conditions.
+type AgentTemplateTest struct {
+	Name              string                      `json:"name"`
+	Scenario          string                      `json:"scenario"`
+	SuccessConditions []AgentTestSuccessCondition `json:"success_conditions"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTemplateTest) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTemplateTest) MarshalJSON() ([]byte, error) {
+	type plain AgentTemplateTest
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTemplateTest) UnmarshalJSON(data []byte) error {
+	type plain AgentTemplateTest
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTest is an object of the Agent API.
+type AgentTest struct {
+	TestID      string            `json:"test_id"`
+	WorkspaceID string            `json:"workspace_id"`
+	Name        string            `json:"name"`
+	TestType    AgentTestTestType `json:"test_type"`
+	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// folder.
+	FolderID        Opt[string]                    `json:"folder_id"`
+	CreatedAt       string                         `json:"created_at"`
+	UpdatedAt       string                         `json:"updated_at"`
+	Conversation    Opt[[]AgentTestMessage]        `json:"conversation"`
+	Expectation     Opt[string]                    `json:"expectation"`
+	SuccessExamples Opt[[]string]                  `json:"success_examples"`
+	FailureExamples Opt[[]string]                  `json:"failure_examples"`
+	ReferencedTool  Opt[AgentTestReferencedTool]   `json:"referenced_tool"`
+	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
+	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
+	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
+	// The channel a Single Turn or Tool test plays. null is web_voice. A
+	// Simulation test has its own in simulation.channel.
+	Channel          Opt[AgentTestChannel] `json:"channel"`
+	DynamicVariables Opt[map[string]any]   `json:"dynamic_variables"`
+	// The judge of a `next_reply` or `simulation` test. Null follows the
+	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
+	// has no judge, it is null there.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+	// Agents this test is attached to.
+	AgentIDs Opt[[]string] `json:"agent_ids"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTest) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTest) MarshalJSON() ([]byte, error) {
+	type plain AgentTest
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTest) UnmarshalJSON(data []byte) error {
+	type plain AgentTest
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestAssertionResult is an object of the Agent API.
+type AgentTestAssertionResult struct {
+	Kind     AgentTestAssertionResultKind          `json:"kind"`
+	Target   string                                `json:"target"`
+	ToolID   Opt[string]                           `json:"tool_id"`
+	ToolType Opt[AgentTestAssertionResultToolType] `json:"tool_type"`
+	Passed   bool                                  `json:"passed"`
+	Detail   Opt[string]                           `json:"detail"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestAssertionResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestAssertionResult) MarshalJSON() ([]byte, error) {
+	type plain AgentTestAssertionResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestAssertionResult) UnmarshalJSON(data []byte) error {
+	type plain AgentTestAssertionResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestAssertionResultKind is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestAssertionResultKind string
+
+const (
+	AgentTestAssertionResultKindToolCall      AgentTestAssertionResultKind = "tool_call"
+	AgentTestAssertionResultKindForbiddenTool AgentTestAssertionResultKind = "forbidden_tool"
+	AgentTestAssertionResultKindEndedBy       AgentTestAssertionResultKind = "ended_by"
+)
+
+// AgentTestAssertionResultToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestAssertionResultToolType string
+
+const (
+	AgentTestAssertionResultToolTypeWebhook     AgentTestAssertionResultToolType = "webhook"
+	AgentTestAssertionResultToolTypeClient      AgentTestAssertionResultToolType = "client"
+	AgentTestAssertionResultToolTypeIntegration AgentTestAssertionResultToolType = "integration"
+	AgentTestAssertionResultToolTypeSystem      AgentTestAssertionResultToolType = "system"
+)
+
+// AgentTestBatch is an object of the Agent API.
+type AgentTestBatch struct {
+	BatchID string `json:"batch_id"`
+	AgentID string `json:"agent_id"`
+	// The name of the batch, null when it has none.
+	Name Opt[string] `json:"name"`
+	// running until every run has finished.
+	Status    AgentTestBatchStatus `json:"status"`
+	Completed bool                 `json:"completed"`
+	// Every run of the batch, one per test and repeat. It is `queued` + `running`
+	// + `passed` + `failed` + `errors` + `cancelled`.
+	RunCount int `json:"run_count"`
+	// Runs that have not started.
+	Queued int `json:"queued"`
+	// Runs in progress.
+	Running int `json:"running"`
+	Passed  int `json:"passed"`
+	Failed  int `json:"failed"`
+	// Runs in status `error`, which finished without a verdict.
+	Errors int `json:"errors"`
+	// Runs in status `cancelled`. They are not counted in `errors`.
+	Cancelled int `json:"cancelled"`
+	// passed / (passed + failed), null until a run passed or failed. Runs without
+	// a verdict (`error`, `cancelled`) never judged the agent and are left out.
+	PassRate Opt[float64] `json:"pass_rate"`
+	// When the batch was first cancelled, null if it never was.
+	CancelledAt Opt[string] `json:"cancelled_at"`
+	// Where the batch was started: the console or the API.
+	TriggerSource AgentTestBatchTriggerSource `json:"trigger_source"`
+	// When the first run was created.
+	CreatedAt string `json:"created_at"`
+	// When the last run finished, null until the batch completed.
+	FinishedAt Opt[string] `json:"finished_at"`
+	// The runs of the batch. The list is empty where the runs are left out, with
+	// `include_runs=false` and in the answers to a cancel and to an update.
+	Runs []AgentTestBatchRun `json:"runs"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestBatch) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestBatch) MarshalJSON() ([]byte, error) {
+	type plain AgentTestBatch
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestBatch) UnmarshalJSON(data []byte) error {
+	type plain AgentTestBatch
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// A run as a batch lists it: the run detail without its turn results.
+type AgentTestBatchRun struct {
+	RunID    string                    `json:"run_id"`
+	TestID   string                    `json:"test_id"`
+	AgentID  string                    `json:"agent_id"`
+	BatchID  Opt[string]               `json:"batch_id"`
+	TestType AgentTestBatchRunTestType `json:"test_type"`
+	// Which repeat of the test in its batch this run is.
+	RepeatIndex Opt[int]                `json:"repeat_index"`
+	Status      AgentTestBatchRunStatus `json:"status"`
+	// The judge could not decide, or a tool call had no mock answer.
+	NeedsReview Opt[bool]   `json:"needs_review"`
+	Error       Opt[string] `json:"error"`
+	// The model that judged the run and the reasoning level it judged at. Null on
+	// a `tool` test, which has no judge, on a run that ended before its judge was
+	// asked, and on `next_reply` runs from before the field existed. Simulation
+	// runs from before the judge could be chosen have a null level.
+	Judge      Opt[AgentTestJudge]    `json:"judge"`
+	Usage      Opt[AgentTestRunUsage] `json:"usage"`
+	CreatedAt  string                 `json:"created_at"`
+	StartedAt  Opt[string]            `json:"started_at"`
+	FinishedAt Opt[string]            `json:"finished_at"`
+	// The reply a scripted test judged.
+	AgentReply     Opt[string] `json:"agent_reply"`
+	JudgeReasoning Opt[string] `json:"judge_reasoning"`
+	// The agent draft's config hash the run tested.
+	ConfigHash       Opt[string]                    `json:"config_hash"`
+	LatencyMs        Opt[int]                       `json:"latency_ms"`
+	SimulationResult Opt[AgentTestSimulationResult] `json:"simulation_result"`
+	// The channel the run played.
+	Channel   Opt[AgentTestBatchRunChannel] `json:"channel"`
+	TurnsUsed Opt[int]                      `json:"turns_used"`
+	EndedBy   Opt[AgentTestBatchRunEndedBy] `json:"ended_by"`
+	MockGaps  Opt[[]AgentTestMockGap]       `json:"mock_gaps"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestBatchRun) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestBatchRun) MarshalJSON() ([]byte, error) {
+	type plain AgentTestBatchRun
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestBatchRun) UnmarshalJSON(data []byte) error {
+	type plain AgentTestBatchRun
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestBatchRunChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchRunChannel string
+
+const (
+	AgentTestBatchRunChannelWebVoice      AgentTestBatchRunChannel = "web_voice"
+	AgentTestBatchRunChannelPhoneInbound  AgentTestBatchRunChannel = "phone_inbound"
+	AgentTestBatchRunChannelPhoneOutbound AgentTestBatchRunChannel = "phone_outbound"
+)
+
+// AgentTestBatchRunEndedBy is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchRunEndedBy string
+
+const (
+	AgentTestBatchRunEndedByAgent    AgentTestBatchRunEndedBy = "agent"
+	AgentTestBatchRunEndedByUser     AgentTestBatchRunEndedBy = "user"
+	AgentTestBatchRunEndedByTransfer AgentTestBatchRunEndedBy = "transfer"
+	AgentTestBatchRunEndedByMaxTurns AgentTestBatchRunEndedBy = "max_turns"
+	AgentTestBatchRunEndedByTimeout  AgentTestBatchRunEndedBy = "timeout"
+	AgentTestBatchRunEndedByError    AgentTestBatchRunEndedBy = "error"
+)
+
+// AgentTestBatchRunStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchRunStatus string
+
+const (
+	AgentTestBatchRunStatusQueued    AgentTestBatchRunStatus = "queued"
+	AgentTestBatchRunStatusRunning   AgentTestBatchRunStatus = "running"
+	AgentTestBatchRunStatusPassed    AgentTestBatchRunStatus = "passed"
+	AgentTestBatchRunStatusFailed    AgentTestBatchRunStatus = "failed"
+	AgentTestBatchRunStatusError     AgentTestBatchRunStatus = "error"
+	AgentTestBatchRunStatusCancelled AgentTestBatchRunStatus = "cancelled"
+)
+
+// AgentTestBatchRunTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchRunTestType string
+
+const (
+	AgentTestBatchRunTestTypeNextReply  AgentTestBatchRunTestType = "next_reply"
+	AgentTestBatchRunTestTypeTool       AgentTestBatchRunTestType = "tool"
+	AgentTestBatchRunTestTypeSimulation AgentTestBatchRunTestType = "simulation"
+)
+
+// AgentTestBatchStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchStatus string
+
+const (
+	AgentTestBatchStatusRunning   AgentTestBatchStatus = "running"
+	AgentTestBatchStatusCompleted AgentTestBatchStatus = "completed"
+)
+
+// AgentTestBatchSummary is an object of the Agent API.
+type AgentTestBatchSummary struct {
+	BatchID string `json:"batch_id"`
+	AgentID string `json:"agent_id"`
+	// The name of the batch, null when it has none.
+	Name Opt[string] `json:"name"`
+	// running until every run has finished.
+	Status    AgentTestBatchSummaryStatus `json:"status"`
+	Completed bool                        `json:"completed"`
+	// Every run of the batch, one per test and repeat. It is `queued` + `running`
+	// + `passed` + `failed` + `errors` + `cancelled`.
+	RunCount int `json:"run_count"`
+	// Runs that have not started.
+	Queued int `json:"queued"`
+	// Runs in progress.
+	Running int `json:"running"`
+	Passed  int `json:"passed"`
+	Failed  int `json:"failed"`
+	// Runs in status `error`, which finished without a verdict.
+	Errors int `json:"errors"`
+	// Runs in status `cancelled`. They are not counted in `errors`.
+	Cancelled int `json:"cancelled"`
+	// passed / (passed + failed), null until a run passed or failed. Runs without
+	// a verdict (`error`, `cancelled`) never judged the agent and are left out.
+	PassRate Opt[float64] `json:"pass_rate"`
+	// When the batch was first cancelled, null if it never was.
+	CancelledAt Opt[string] `json:"cancelled_at"`
+	// Where the batch was started: the console or the API.
+	TriggerSource AgentTestBatchSummaryTriggerSource `json:"trigger_source"`
+	// When the first run was created.
+	CreatedAt string `json:"created_at"`
+	// When the last run finished, null until the batch completed.
+	FinishedAt Opt[string] `json:"finished_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestBatchSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestBatchSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentTestBatchSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestBatchSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentTestBatchSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestBatchSummaryStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchSummaryStatus string
+
+const (
+	AgentTestBatchSummaryStatusRunning   AgentTestBatchSummaryStatus = "running"
+	AgentTestBatchSummaryStatusCompleted AgentTestBatchSummaryStatus = "completed"
+)
+
+// AgentTestBatchSummaryTriggerSource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchSummaryTriggerSource string
+
+const (
+	AgentTestBatchSummaryTriggerSourceConsole AgentTestBatchSummaryTriggerSource = "console"
+	AgentTestBatchSummaryTriggerSourceAPI     AgentTestBatchSummaryTriggerSource = "api"
+)
+
+// AgentTestBatchTriggerSource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestBatchTriggerSource string
+
+const (
+	AgentTestBatchTriggerSourceConsole AgentTestBatchTriggerSource = "console"
+	AgentTestBatchTriggerSourceAPI     AgentTestBatchTriggerSource = "api"
+)
+
+// AgentTestBatchUpdatePayload is an object of the Agent API.
+type AgentTestBatchUpdatePayload struct {
+	// The new name. 1 to 120 characters after leading and trailing whitespace is
+	// removed, and a blank name is rejected. null removes the name.
+	Name Opt[string] `json:"name"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestBatchUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestBatchUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentTestBatchUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestBatchUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentTestBatchUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestChannel string
+
+const (
+	AgentTestChannelWebVoice      AgentTestChannel = "web_voice"
+	AgentTestChannelPhoneInbound  AgentTestChannel = "phone_inbound"
+	AgentTestChannelPhoneOutbound AgentTestChannel = "phone_outbound"
+)
+
+// AgentTestConditionResult is an object of the Agent API.
+type AgentTestConditionResult struct {
+	Name      string                         `json:"name"`
+	Result    AgentTestConditionResultResult `json:"result"`
+	Rationale Opt[string]                    `json:"rationale"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestConditionResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestConditionResult) MarshalJSON() ([]byte, error) {
+	type plain AgentTestConditionResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestConditionResult) UnmarshalJSON(data []byte) error {
+	type plain AgentTestConditionResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestConditionResultResult is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestConditionResultResult string
+
+const (
+	AgentTestConditionResultResultSuccess AgentTestConditionResultResult = "success"
+	AgentTestConditionResultResultFailure AgentTestConditionResultResult = "failure"
+	AgentTestConditionResultResultUnknown AgentTestConditionResultResult = "unknown"
+)
+
+// AgentTestCreatePayload is an object of the Agent API.
+type AgentTestCreatePayload struct {
+	Name     string                              `json:"name"`
+	TestType Opt[AgentTestCreatePayloadTestType] `json:"test_type"`
+	// The test folder to put the test in (`/v1/agent/test-folders`). null, an
+	// empty value and `root` all mean outside any folder. An id that is not a
+	// folder of the workspace the test is created in is ignored, and the test is
+	// created outside any folder.
+	FolderID        Opt[string]                    `json:"folder_id"`
+	Conversation    Opt[[]AgentTestMessagePayload] `json:"conversation"`
+	Expectation     Opt[string]                    `json:"expectation"`
+	SuccessExamples Opt[[]string]                  `json:"success_examples"`
+	FailureExamples Opt[[]string]                  `json:"failure_examples"`
+	ReferencedTool  Opt[AgentTestReferencedTool]   `json:"referenced_tool"`
+	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
+	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
+	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
+	// The channel a `next_reply` or `tool` test plays, `web_voice` when left out.
+	// The agent speaks and has the tools as on that channel: client tools on
+	// `web_voice` only, `_transfer_call` on the two phone channels, `_press_keys`
+	// and `_skip_turn` on `phone_outbound`. A `tool` test cannot reference a tool
+	// its channel lacks. A `simulation` test has its own in `simulation.channel`.
+	Channel          Opt[AgentTestCreatePayloadChannel] `json:"channel"`
+	DynamicVariables Opt[map[string]any]                `json:"dynamic_variables"`
+	// The judge of a `next_reply` or `simulation` test. Null follows the
+	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
+	// has no judge, it is null there.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+	// Agents to attach the test to. They must all be in one workspace, and the
+	// test is created there. Without agents the test goes into the API key owner's
+	// default workspace.
+	AgentIDs Opt[[]string] `json:"agent_ids"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestCreatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestCreatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentTestCreatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestCreatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentTestCreatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestCreatePayloadChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestCreatePayloadChannel string
+
+const (
+	AgentTestCreatePayloadChannelWebVoice      AgentTestCreatePayloadChannel = "web_voice"
+	AgentTestCreatePayloadChannelPhoneInbound  AgentTestCreatePayloadChannel = "phone_inbound"
+	AgentTestCreatePayloadChannelPhoneOutbound AgentTestCreatePayloadChannel = "phone_outbound"
+)
+
+// AgentTestCreatePayloadTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestCreatePayloadTestType string
+
+const (
+	AgentTestCreatePayloadTestTypeNextReply  AgentTestCreatePayloadTestType = "next_reply"
+	AgentTestCreatePayloadTestTypeTool       AgentTestCreatePayloadTestType = "tool"
+	AgentTestCreatePayloadTestTypeSimulation AgentTestCreatePayloadTestType = "simulation"
+)
+
+// The model that judges a `next_reply` or `simulation` test, and how much it
+// reasons before its verdict.
+type AgentTestJudge struct {
+	// One of the models `GET /v1/agent/llm-models` lists with `test_judge`.
+	Model string `json:"model"`
+	// One of the levels `test_judge.reasoning_levels` lists for the model. Null
+	// reasons at the model's default level.
+	ReasoningLevel Opt[AgentTestJudgeReasoningLevel] `json:"reasoning_level"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestJudge) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestJudge) MarshalJSON() ([]byte, error) {
+	type plain AgentTestJudge
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestJudge) UnmarshalJSON(data []byte) error {
+	type plain AgentTestJudge
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestJudgeReasoningLevel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestJudgeReasoningLevel string
+
+const (
+	AgentTestJudgeReasoningLevelOff      AgentTestJudgeReasoningLevel = "off"
+	AgentTestJudgeReasoningLevelLow      AgentTestJudgeReasoningLevel = "low"
+	AgentTestJudgeReasoningLevelMedium   AgentTestJudgeReasoningLevel = "medium"
+	AgentTestJudgeReasoningLevelHigh     AgentTestJudgeReasoningLevel = "high"
+	AgentTestJudgeReasoningLevelVeryHigh AgentTestJudgeReasoningLevel = "very_high"
+)
+
+// AgentTestMessage is an object of the Agent API.
+type AgentTestMessage struct {
+	Role AgentTestMessageRole `json:"role"`
+	Text string               `json:"text"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestMessage) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestMessage) MarshalJSON() ([]byte, error) {
+	type plain AgentTestMessage
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestMessage) UnmarshalJSON(data []byte) error {
+	type plain AgentTestMessage
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestMessagePayload is an object of the Agent API.
+type AgentTestMessagePayload struct {
+	Role AgentTestMessagePayloadRole `json:"role"`
+	Text string                      `json:"text"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestMessagePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestMessagePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentTestMessagePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestMessagePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentTestMessagePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestMessagePayloadRole is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestMessagePayloadRole string
+
+const (
+	AgentTestMessagePayloadRoleAgent AgentTestMessagePayloadRole = "agent"
+	AgentTestMessagePayloadRoleUser  AgentTestMessagePayloadRole = "user"
+)
+
+// AgentTestMessageRole is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestMessageRole string
+
+const (
+	AgentTestMessageRoleAgent AgentTestMessageRole = "agent"
+	AgentTestMessageRoleUser  AgentTestMessageRole = "user"
+)
+
+// Calls of one tool the test prepared no answer for. A run with a gap never
+// passes cleanly: it fails with needs_review.
+type AgentTestMockGap struct {
+	ToolName string                        `json:"tool_name"`
+	ToolID   Opt[string]                   `json:"tool_id"`
+	ToolType Opt[AgentTestMockGapToolType] `json:"tool_type"`
+	Source   AgentTestMockGapSource        `json:"source"`
+	Calls    Opt[int]                      `json:"calls"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestMockGap) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestMockGap) MarshalJSON() ([]byte, error) {
+	type plain AgentTestMockGap
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestMockGap) UnmarshalJSON(data []byte) error {
+	type plain AgentTestMockGap
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestMockGapSource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestMockGapSource string
+
+const (
+	AgentTestMockGapSourceMissing   AgentTestMockGapSource = "missing"
+	AgentTestMockGapSourceUnmatched AgentTestMockGapSource = "unmatched"
+)
+
+// AgentTestMockGapToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestMockGapToolType string
+
+const (
+	AgentTestMockGapToolTypeWebhook     AgentTestMockGapToolType = "webhook"
+	AgentTestMockGapToolTypeClient      AgentTestMockGapToolType = "client"
+	AgentTestMockGapToolTypeIntegration AgentTestMockGapToolType = "integration"
+	AgentTestMockGapToolTypeSystem      AgentTestMockGapToolType = "system"
+)
+
+// How one tool argument is compared: exact string equality, a regular
+// expression searched in the value, or mere presence. Regexes are JavaScript
+// without flags, mock conditions run in the runtime as written and assertions
+// are translated to Python for scoring.
+type AgentTestParamMatcher struct {
+	Type  Opt[AgentTestParamMatcherType] `json:"type"`
+	Value Opt[string]                    `json:"value"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestParamMatcher) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestParamMatcher) MarshalJSON() ([]byte, error) {
+	type plain AgentTestParamMatcher
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestParamMatcher) UnmarshalJSON(data []byte) error {
+	type plain AgentTestParamMatcher
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestParamMatcherType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestParamMatcherType string
+
+const (
+	AgentTestParamMatcherTypeExact AgentTestParamMatcherType = "exact"
+	AgentTestParamMatcherTypeRegex AgentTestParamMatcherType = "regex"
+	AgentTestParamMatcherTypeAny   AgentTestParamMatcherType = "any"
+)
+
+// Tool the runner should (or should not) observe on the next turn. A webhook
+// or client tool is referenced by its library id, an integration tool by
+// "<provider_key>:<tool_name>" (for example "google_calendar:create_event"), a
+// system tool by its tool name (for example "_end_call"). `name` may be left
+// out for a system tool.
+type AgentTestReferencedTool struct {
+	ID          string                           `json:"id"`
+	Name        string                           `json:"name"`
+	Type        Opt[AgentTestReferencedToolType] `json:"type"`
+	Description Opt[string]                      `json:"description"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestReferencedTool) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestReferencedTool) MarshalJSON() ([]byte, error) {
+	type plain AgentTestReferencedTool
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestReferencedTool) UnmarshalJSON(data []byte) error {
+	type plain AgentTestReferencedTool
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestReferencedToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestReferencedToolType string
+
+const (
+	AgentTestReferencedToolTypeWebhook     AgentTestReferencedToolType = "webhook"
+	AgentTestReferencedToolTypeClient      AgentTestReferencedToolType = "client"
+	AgentTestReferencedToolTypeIntegration AgentTestReferencedToolType = "integration"
+	AgentTestReferencedToolTypeSystem      AgentTestReferencedToolType = "system"
+)
+
+// AgentTestRun is an object of the Agent API.
+type AgentTestRun struct {
+	RunID    string               `json:"run_id"`
+	TestID   string               `json:"test_id"`
+	AgentID  string               `json:"agent_id"`
+	BatchID  Opt[string]          `json:"batch_id"`
+	TestType AgentTestRunTestType `json:"test_type"`
+	// Which repeat of the test in its batch this run is.
+	RepeatIndex Opt[int]           `json:"repeat_index"`
+	Status      AgentTestRunStatus `json:"status"`
+	// The judge could not decide, or a tool call had no mock answer.
+	NeedsReview Opt[bool]   `json:"needs_review"`
+	Error       Opt[string] `json:"error"`
+	// The model that judged the run and the reasoning level it judged at. Null on
+	// a `tool` test, which has no judge, on a run that ended before its judge was
+	// asked, and on `next_reply` runs from before the field existed. Simulation
+	// runs from before the judge could be chosen have a null level.
+	Judge      Opt[AgentTestJudge]    `json:"judge"`
+	Usage      Opt[AgentTestRunUsage] `json:"usage"`
+	CreatedAt  string                 `json:"created_at"`
+	StartedAt  Opt[string]            `json:"started_at"`
+	FinishedAt Opt[string]            `json:"finished_at"`
+	// The reply a scripted test judged.
+	AgentReply     Opt[string] `json:"agent_reply"`
+	JudgeReasoning Opt[string] `json:"judge_reasoning"`
+	// The agent draft's config hash the run tested.
+	ConfigHash       Opt[string]                    `json:"config_hash"`
+	LatencyMs        Opt[int]                       `json:"latency_ms"`
+	SimulationResult Opt[AgentTestSimulationResult] `json:"simulation_result"`
+	// The channel the run played.
+	Channel   Opt[AgentTestRunChannel] `json:"channel"`
+	TurnsUsed Opt[int]                 `json:"turns_used"`
+	EndedBy   Opt[AgentTestRunEndedBy] `json:"ended_by"`
+	MockGaps  Opt[[]AgentTestMockGap]  `json:"mock_gaps"`
+	// The models a `simulation` run played with. Null on a `next_reply` or `tool`
+	// run: the judge is in `judge`, and the agent's own model is the one in its
+	// configuration.
+	Models Opt[AgentTestRunModels] `json:"models"`
+	// What the agent said and the tools it ran in the tested turn of a
+	// `next_reply` run, in the entries of `simulation_result`. A `tool` or
+	// `simulation` run, and a run that has not executed (queued, failed to
+	// prepare, cancelled before it started), have null.
+	NextReplyResult Opt[AgentTestSingleStepResult] `json:"next_reply_result"`
+	// What the agent said and the tools it ran in the tested turn of a `tool` run,
+	// in the entries of `simulation_result`. A `next_reply` or `simulation` run,
+	// and a run that has not executed, have null. A tool call's `mocked` is null:
+	// a single-step run does not report mocks.
+	ToolResult Opt[AgentTestSingleStepResult] `json:"tool_result"`
+	// The test as it was when the run started, as `GET /v1/agent/tests/{test_id}`
+	// reads a test, without `agent_ids`. Dynamic variables stay the `{{name}}`
+	// placeholders the test holds. Compare the snapshots of two runs to see what
+	// changed in the test between them. It stays after the test is deleted. null
+	// on a run from before snapshots were kept.
+	TestSnapshot Opt[AgentTestSnapshot] `json:"test_snapshot"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRun) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRun) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRun
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRun) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRun
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunChannel string
+
+const (
+	AgentTestRunChannelWebVoice      AgentTestRunChannel = "web_voice"
+	AgentTestRunChannelPhoneInbound  AgentTestRunChannel = "phone_inbound"
+	AgentTestRunChannelPhoneOutbound AgentTestRunChannel = "phone_outbound"
+)
+
+// AgentTestRunEndedBy is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunEndedBy string
+
+const (
+	AgentTestRunEndedByAgent    AgentTestRunEndedBy = "agent"
+	AgentTestRunEndedByUser     AgentTestRunEndedBy = "user"
+	AgentTestRunEndedByTransfer AgentTestRunEndedBy = "transfer"
+	AgentTestRunEndedByMaxTurns AgentTestRunEndedBy = "max_turns"
+	AgentTestRunEndedByTimeout  AgentTestRunEndedBy = "timeout"
+	AgentTestRunEndedByError    AgentTestRunEndedBy = "error"
+)
+
+// AgentTestRunLLMCharge is an object of the Agent API.
+type AgentTestRunLLMCharge struct {
+	// Whose tokens: the agent, the simulated user, or the judge.
+	Participant AgentTestRunLLMChargeParticipant `json:"participant"`
+	Model       string                           `json:"model"`
+	// What these tokens charged, in USD.
+	AmountUsd    string                       `json:"amount_usd"`
+	Input        Opt[AgentTestRunTokenCharge] `json:"input"`
+	CacheRead    Opt[AgentTestRunTokenCharge] `json:"cache_read"`
+	CacheWrite5m Opt[AgentTestRunTokenCharge] `json:"cache_write_5m"`
+	CacheWrite1h Opt[AgentTestRunTokenCharge] `json:"cache_write_1h"`
+	Output       Opt[AgentTestRunTokenCharge] `json:"output"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunLLMCharge) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunLLMCharge) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunLLMCharge
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunLLMCharge) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunLLMCharge
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunLLMChargeParticipant is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunLLMChargeParticipant string
+
+const (
+	AgentTestRunLLMChargeParticipantAgent         AgentTestRunLLMChargeParticipant = "agent"
+	AgentTestRunLLMChargeParticipantSimulatedUser AgentTestRunLLMChargeParticipant = "simulated_user"
+	AgentTestRunLLMChargeParticipantJudge         AgentTestRunLLMChargeParticipant = "judge"
+)
+
+// AgentTestRunModels is an object of the Agent API.
+type AgentTestRunModels struct {
+	// The model the agent draft was configured with when the run started, as
+	// `llm.model` names it; on a custom LLM the model name of its endpoint. A run
+	// recorded before the configured model was kept gives the model name it
+	// stored: as stored on a custom LLM, a model id where it maps to one,
+	// otherwise null.
+	Agent Opt[string] `json:"agent"`
+	// The model id that played the simulated user. Null when the run did not get
+	// as far as naming it.
+	SimulatedUser Opt[string] `json:"simulated_user"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunModels) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunModels) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunModels
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunModels) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunModels
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunPlatformFee is an object of the Agent API.
+type AgentTestRunPlatformFee struct {
+	// USD per agent reply.
+	RateUsd string `json:"rate_usd"`
+	// `agent_replies` times `rate_usd`.
+	AmountUsd string `json:"amount_usd"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunPlatformFee) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunPlatformFee) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunPlatformFee
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunPlatformFee) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunPlatformFee
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunStatus string
+
+const (
+	AgentTestRunStatusQueued    AgentTestRunStatus = "queued"
+	AgentTestRunStatusRunning   AgentTestRunStatus = "running"
+	AgentTestRunStatusPassed    AgentTestRunStatus = "passed"
+	AgentTestRunStatusFailed    AgentTestRunStatus = "failed"
+	AgentTestRunStatusError     AgentTestRunStatus = "error"
+	AgentTestRunStatusCancelled AgentTestRunStatus = "cancelled"
+)
+
+// AgentTestRunSummary is an object of the Agent API.
+type AgentTestRunSummary struct {
+	RunID    string                      `json:"run_id"`
+	TestID   string                      `json:"test_id"`
+	AgentID  string                      `json:"agent_id"`
+	BatchID  Opt[string]                 `json:"batch_id"`
+	TestType AgentTestRunSummaryTestType `json:"test_type"`
+	// Which repeat of the test in its batch this run is.
+	RepeatIndex Opt[int]                  `json:"repeat_index"`
+	Status      AgentTestRunSummaryStatus `json:"status"`
+	// The judge could not decide, or a tool call had no mock answer.
+	NeedsReview Opt[bool]   `json:"needs_review"`
+	Error       Opt[string] `json:"error"`
+	// The model that judged the run and the reasoning level it judged at. Null on
+	// a `tool` test, which has no judge, on a run that ended before its judge was
+	// asked, and on `next_reply` runs from before the field existed. Simulation
+	// runs from before the judge could be chosen have a null level.
+	Judge      Opt[AgentTestJudge]    `json:"judge"`
+	Usage      Opt[AgentTestRunUsage] `json:"usage"`
+	CreatedAt  string                 `json:"created_at"`
+	StartedAt  Opt[string]            `json:"started_at"`
+	FinishedAt Opt[string]            `json:"finished_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunSummaryStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunSummaryStatus string
+
+const (
+	AgentTestRunSummaryStatusQueued    AgentTestRunSummaryStatus = "queued"
+	AgentTestRunSummaryStatusRunning   AgentTestRunSummaryStatus = "running"
+	AgentTestRunSummaryStatusPassed    AgentTestRunSummaryStatus = "passed"
+	AgentTestRunSummaryStatusFailed    AgentTestRunSummaryStatus = "failed"
+	AgentTestRunSummaryStatusError     AgentTestRunSummaryStatus = "error"
+	AgentTestRunSummaryStatusCancelled AgentTestRunSummaryStatus = "cancelled"
+)
+
+// AgentTestRunSummaryTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunSummaryTestType string
+
+const (
+	AgentTestRunSummaryTestTypeNextReply  AgentTestRunSummaryTestType = "next_reply"
+	AgentTestRunSummaryTestTypeTool       AgentTestRunSummaryTestType = "tool"
+	AgentTestRunSummaryTestTypeSimulation AgentTestRunSummaryTestType = "simulation"
+)
+
+// AgentTestRunTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestRunTestType string
+
+const (
+	AgentTestRunTestTypeNextReply  AgentTestRunTestType = "next_reply"
+	AgentTestRunTestTypeTool       AgentTestRunTestType = "tool"
+	AgentTestRunTestTypeSimulation AgentTestRunTestType = "simulation"
+)
+
+// AgentTestRunTokenCharge is an object of the Agent API.
+type AgentTestRunTokenCharge struct {
+	Tokens    int    `json:"tokens"`
+	AmountUsd string `json:"amount_usd"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunTokenCharge) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunTokenCharge) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunTokenCharge
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunTokenCharge) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunTokenCharge
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestRunUsage is an object of the Agent API.
+type AgentTestRunUsage struct {
+	AgentReplies Opt[int] `json:"agent_replies"`
+	// What the run was charged in USD. `0` on a finished run that is not charged.
+	// Null until the run's charge is settled.
+	CostUsd Opt[string] `json:"cost_usd"`
+	// The fee per agent reply. Null unless charged.
+	PlatformFee Opt[AgentTestRunPlatformFee] `json:"platform_fee"`
+	// LLM tokens, one entry per participant and model, by token category. With
+	// `platform_fee` they add up to `cost_usd`. Empty unless charged.
+	LLM Opt[[]AgentTestRunLLMCharge] `json:"llm"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestRunUsage) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestRunUsage) MarshalJSON() ([]byte, error) {
+	type plain AgentTestRunUsage
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestRunUsage) UnmarshalJSON(data []byte) error {
+	type plain AgentTestRunUsage
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// The Tests settings of a workspace, shared by every test in it.
+type AgentTestSettings struct {
+	// The workspace these settings belong to.
+	WorkspaceID string `json:"workspace_id"`
+	// The judge of a Single Turn or Simulation test that names no `judge` of its
+	// own, with the reasoning level it judges at. Always the judge such a test is
+	// judged by.
+	Judge AgentTestJudge `json:"judge"`
+	// True while the workspace has not set `judge` and reads the platform default.
+	JudgeIsDefault bool `json:"judge_is_default"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSettings) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSettings) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSettings
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSettings) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSettings
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Only the fields sent change.
+type AgentTestSettingsPatch struct {
+	// Null goes back to the platform default. Left out, unchanged.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSettingsPatch) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSettingsPatch) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSettingsPatch
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSettingsPatch) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSettingsPatch
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Deterministic checks run before the judge, no LLM involved.
+type AgentTestSimulationAssertions struct {
+	ToolCalls      Opt[[]AgentTestToolCallAssertion]         `json:"tool_calls"`
+	ForbiddenTools Opt[[]AgentTestReferencedTool]            `json:"forbidden_tools"`
+	EndedBy        Opt[AgentTestSimulationAssertionsEndedBy] `json:"ended_by"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSimulationAssertions) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSimulationAssertions) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSimulationAssertions
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSimulationAssertions) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSimulationAssertions
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestSimulationAssertionsEndedBy is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestSimulationAssertionsEndedBy string
+
+const (
+	AgentTestSimulationAssertionsEndedByAgent    AgentTestSimulationAssertionsEndedBy = "agent"
+	AgentTestSimulationAssertionsEndedByUser     AgentTestSimulationAssertionsEndedBy = "user"
+	AgentTestSimulationAssertionsEndedByTransfer AgentTestSimulationAssertionsEndedBy = "transfer"
+	AgentTestSimulationAssertionsEndedByAny      AgentTestSimulationAssertionsEndedBy = "any"
+)
+
+// AgentTestSimulationConfig is an object of the Agent API.
+type AgentTestSimulationConfig struct {
+	Scenario           string                                `json:"scenario"`
+	MaxTurns           Opt[int]                              `json:"max_turns"`
+	SuccessConditions  []AgentTestSuccessCondition           `json:"success_conditions"`
+	Assertions         Opt[AgentTestSimulationAssertions]    `json:"assertions"`
+	ToolMocks          Opt[AgentTestToolMocks]               `json:"tool_mocks"`
+	SimulatedUserModel Opt[string]                           `json:"simulated_user_model"`
+	RepeatCount        Opt[int]                              `json:"repeat_count"`
+	Channel            Opt[AgentTestSimulationConfigChannel] `json:"channel"`
+	Context            Opt[AgentTestSimulationContext]       `json:"context"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSimulationConfig) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSimulationConfig) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSimulationConfig
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSimulationConfig) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSimulationConfig
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestSimulationConfigChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestSimulationConfigChannel string
+
+const (
+	AgentTestSimulationConfigChannelWebVoice      AgentTestSimulationConfigChannel = "web_voice"
+	AgentTestSimulationConfigChannelPhoneInbound  AgentTestSimulationConfigChannel = "phone_inbound"
+	AgentTestSimulationConfigChannelPhoneOutbound AgentTestSimulationConfigChannel = "phone_outbound"
+)
+
+// The run's platform context switches, the agent config's `context` section
+// for a test. Off so a date pinned in the prompt holds.
+type AgentTestSimulationContext struct {
+	CurrentTime Opt[bool] `json:"current_time"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSimulationContext) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSimulationContext) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSimulationContext
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSimulationContext) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSimulationContext
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// The simulation run's result: what was said, what the agent called, the
+// deterministic assertions and the judge's per-condition verdicts.
+type AgentTestSimulationResult struct {
+	Transcript        Opt[[]AgentTestTranscriptMessage]   `json:"transcript"`
+	ToolCalls         Opt[[]AgentTestToolCallRecord]      `json:"tool_calls"`
+	Assertions        Opt[[]AgentTestAssertionResult]     `json:"assertions"`
+	Conditions        Opt[[]AgentTestConditionResult]     `json:"conditions"`
+	Summary           Opt[string]                         `json:"summary"`
+	Passed            Opt[bool]                           `json:"passed"`
+	LLMEndpointErrors Opt[[]AgentSessionLlmEndpointError] `json:"llm_endpoint_errors"`
+	LLMFallbacks      Opt[[]AgentSessionLlmFallback]      `json:"llm_fallbacks"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSimulationResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSimulationResult) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSimulationResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSimulationResult) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSimulationResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// A Single Turn or Tool run's tested turn: what the agent said and the tools
+// it ran, in the entries a simulation result has.
+type AgentTestSingleStepResult struct {
+	Transcript Opt[[]AgentTestTranscriptMessage] `json:"transcript"`
+	ToolCalls  Opt[[]AgentTestToolCallRecord]    `json:"tool_calls"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSingleStepResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSingleStepResult) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSingleStepResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSingleStepResult) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSingleStepResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// A test as the public API reads it, less the agents it is attached to. A run
+// keeps one from when it started.
+type AgentTestSnapshot struct {
+	TestID      string                    `json:"test_id"`
+	WorkspaceID string                    `json:"workspace_id"`
+	Name        string                    `json:"name"`
+	TestType    AgentTestSnapshotTestType `json:"test_type"`
+	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// folder.
+	FolderID        Opt[string]                    `json:"folder_id"`
+	CreatedAt       string                         `json:"created_at"`
+	UpdatedAt       string                         `json:"updated_at"`
+	Conversation    Opt[[]AgentTestMessage]        `json:"conversation"`
+	Expectation     Opt[string]                    `json:"expectation"`
+	SuccessExamples Opt[[]string]                  `json:"success_examples"`
+	FailureExamples Opt[[]string]                  `json:"failure_examples"`
+	ReferencedTool  Opt[AgentTestReferencedTool]   `json:"referenced_tool"`
+	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
+	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
+	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
+	// The channel a Single Turn or Tool test plays. null is web_voice. A
+	// Simulation test has its own in simulation.channel.
+	Channel          Opt[AgentTestSnapshotChannel] `json:"channel"`
+	DynamicVariables Opt[map[string]any]           `json:"dynamic_variables"`
+	// The judge of a `next_reply` or `simulation` test. Null follows the
+	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
+	// has no judge, it is null there.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSnapshot) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSnapshot) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSnapshot
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSnapshot) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSnapshot
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestSnapshotChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestSnapshotChannel string
+
+const (
+	AgentTestSnapshotChannelWebVoice      AgentTestSnapshotChannel = "web_voice"
+	AgentTestSnapshotChannelPhoneInbound  AgentTestSnapshotChannel = "phone_inbound"
+	AgentTestSnapshotChannelPhoneOutbound AgentTestSnapshotChannel = "phone_outbound"
+)
+
+// AgentTestSnapshotTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestSnapshotTestType string
+
+const (
+	AgentTestSnapshotTestTypeNextReply  AgentTestSnapshotTestType = "next_reply"
+	AgentTestSnapshotTestTypeTool       AgentTestSnapshotTestType = "tool"
+	AgentTestSnapshotTestTypeSimulation AgentTestSnapshotTestType = "simulation"
+)
+
+// One natural-language criterion the judge scores on the whole conversation.
+type AgentTestSuccessCondition struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSuccessCondition) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSuccessCondition) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSuccessCondition
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSuccessCondition) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSuccessCondition
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestSummary is an object of the Agent API.
+type AgentTestSummary struct {
+	TestID      string                   `json:"test_id"`
+	WorkspaceID string                   `json:"workspace_id"`
+	Name        string                   `json:"name"`
+	TestType    AgentTestSummaryTestType `json:"test_type"`
+	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// folder.
+	FolderID Opt[string] `json:"folder_id"`
+	// Agents this test is attached to.
+	AgentIDs  Opt[[]string] `json:"agent_ids"`
+	CreatedAt string        `json:"created_at"`
+	UpdatedAt string        `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentTestSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentTestSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestSummaryTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestSummaryTestType string
+
+const (
+	AgentTestSummaryTestTypeNextReply  AgentTestSummaryTestType = "next_reply"
+	AgentTestSummaryTestTypeTool       AgentTestSummaryTestType = "tool"
+	AgentTestSummaryTestTypeSimulation AgentTestSummaryTestType = "simulation"
+)
+
+// AgentTestTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestTestType string
+
+const (
+	AgentTestTestTypeNextReply  AgentTestTestType = "next_reply"
+	AgentTestTestTypeTool       AgentTestTestType = "tool"
+	AgentTestTestTypeSimulation AgentTestTestType = "simulation"
+)
+
+// AgentTestTool is an object of the Agent API.
+type AgentTestTool struct {
+	// The id to reference in tests. Webhook and client tools use their tool id,
+	// integration tools use <provider_key>:<tool_name>, system tools use their
+	// tool name, such as _end_call.
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Type        AgentTestToolType `json:"type"`
+	Description Opt[string]       `json:"description"`
+	// The integration provider, integration tools only.
+	ProviderKey Opt[string] `json:"provider_key"`
+	// An integration tool that changes data. It cannot run for real in a test.
+	Writes Opt[bool] `json:"writes"`
+	// The tool answers from its own mock when a simulation mocks every tool and
+	// the test has no entry for it. Always true for a system tool, which never
+	// takes a mock.
+	HasOwnMock Opt[bool] `json:"has_own_mock"`
+	// False for a client tool that does not wait for an answer, which cannot be
+	// mocked.
+	ExpectsResponse Opt[bool] `json:"expects_response"`
+	// False for client tools, which need a client and never run on phone calls.
+	AvailableOnPhone Opt[bool] `json:"available_on_phone"`
+	// The channels the agent has the tool on. Client tools are on web_voice only,
+	// _transfer_call on the two phone channels, _press_keys and _skip_turn on
+	// phone_outbound.
+	Channels Opt[[]AgentTestToolChannels] `json:"channels"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestTool) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestTool) MarshalJSON() ([]byte, error) {
+	type plain AgentTestTool
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestTool) UnmarshalJSON(data []byte) error {
+	type plain AgentTestTool
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// The agent must have called this tool, optionally with matching arguments,
+// between min_calls and max_calls times (calls that match).
+type AgentTestToolCallAssertion struct {
+	Tool     AgentTestReferencedTool               `json:"tool"`
+	Params   Opt[map[string]AgentTestParamMatcher] `json:"params"`
+	MinCalls Opt[int]                              `json:"min_calls"`
+	MaxCalls Opt[int]                              `json:"max_calls"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestToolCallAssertion) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestToolCallAssertion) MarshalJSON() ([]byte, error) {
+	type plain AgentTestToolCallAssertion
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestToolCallAssertion) UnmarshalJSON(data []byte) error {
+	type plain AgentTestToolCallAssertion
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// One tool the agent invoked in a test run, as the runtime recorded it.
+type AgentTestToolCallRecord struct {
+	ID         Opt[string]                            `json:"id"`
+	ToolName   Opt[string]                            `json:"tool_name"`
+	ToolSource Opt[string]                            `json:"tool_source"`
+	Input      Opt[map[string]any]                    `json:"input"`
+	Status     Opt[string]                            `json:"status"`
+	Output     Opt[string]                            `json:"output"`
+	Error      Opt[string]                            `json:"error"`
+	Mocked     Opt[bool]                              `json:"mocked"`
+	MockSource Opt[AgentTestToolCallRecordMockSource] `json:"mock_source"`
+	NodeID     Opt[string]                            `json:"node_id"`
+	TurnID     Opt[int]                               `json:"turn_id"`
+	CreatedAt  Opt[string]                            `json:"created_at"`
+	Seq        Opt[int]                               `json:"seq"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestToolCallRecord) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestToolCallRecord) MarshalJSON() ([]byte, error) {
+	type plain AgentTestToolCallRecord
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestToolCallRecord) UnmarshalJSON(data []byte) error {
+	type plain AgentTestToolCallRecord
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestToolCallRecordMockSource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolCallRecordMockSource string
+
+const (
+	AgentTestToolCallRecordMockSourceTest      AgentTestToolCallRecordMockSource = "test"
+	AgentTestToolCallRecordMockSourceTool      AgentTestToolCallRecordMockSource = "tool"
+	AgentTestToolCallRecordMockSourceMissing   AgentTestToolCallRecordMockSource = "missing"
+	AgentTestToolCallRecordMockSourceUnmatched AgentTestToolCallRecordMockSource = "unmatched"
+	AgentTestToolCallRecordMockSourceReal      AgentTestToolCallRecordMockSource = "real"
+)
+
+// AgentTestToolChannels is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolChannels string
+
+const (
+	AgentTestToolChannelsWebVoice      AgentTestToolChannels = "web_voice"
+	AgentTestToolChannelsPhoneInbound  AgentTestToolChannels = "phone_inbound"
+	AgentTestToolChannelsPhoneOutbound AgentTestToolChannels = "phone_outbound"
+)
+
+// A canned result for one library or integration tool, optionally gated on the
+// call arguments. A system tool takes no mock.
+type AgentTestToolMock struct {
+	Tool   AgentTestReferencedTool               `json:"tool"`
+	Result Opt[any]                              `json:"result"`
+	Status Opt[int]                              `json:"status"`
+	When   Opt[map[string]AgentTestParamMatcher] `json:"when"`
+	Error  Opt[bool]                             `json:"error"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestToolMock) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestToolMock) MarshalJSON() ([]byte, error) {
+	type plain AgentTestToolMock
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestToolMock) UnmarshalJSON(data []byte) error {
+	type plain AgentTestToolMock
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// all: every tool answers from a mock, except real_tools, which run for real.
+// selected: only the listed tools do, the rest follow fallback. none: every
+// tool hits its real endpoint.
+type AgentTestToolMocks struct {
+	Strategy  Opt[AgentTestToolMocksStrategy] `json:"strategy"`
+	Fallback  Opt[AgentTestToolMocksFallback] `json:"fallback"`
+	Tools     Opt[[]AgentTestToolMock]        `json:"tools"`
+	RealTools Opt[[]AgentTestReferencedTool]  `json:"real_tools"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestToolMocks) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestToolMocks) MarshalJSON() ([]byte, error) {
+	type plain AgentTestToolMocks
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestToolMocks) UnmarshalJSON(data []byte) error {
+	type plain AgentTestToolMocks
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestToolMocksFallback is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolMocksFallback string
+
+const (
+	AgentTestToolMocksFallbackError AgentTestToolMocksFallback = "error"
+	AgentTestToolMocksFallbackReal  AgentTestToolMocksFallback = "real"
+)
+
+// AgentTestToolMocksStrategy is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolMocksStrategy string
+
+const (
+	AgentTestToolMocksStrategyAll      AgentTestToolMocksStrategy = "all"
+	AgentTestToolMocksStrategySelected AgentTestToolMocksStrategy = "selected"
+	AgentTestToolMocksStrategyNone     AgentTestToolMocksStrategy = "none"
+)
+
+// AgentTestToolParameter is an object of the Agent API.
+type AgentTestToolParameter struct {
+	Name  string                          `json:"name"`
+	Value any                             `json:"value"`
+	Type  Opt[AgentTestToolParameterType] `json:"type"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestToolParameter) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestToolParameter) MarshalJSON() ([]byte, error) {
+	type plain AgentTestToolParameter
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestToolParameter) UnmarshalJSON(data []byte) error {
+	type plain AgentTestToolParameter
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestToolParameterType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolParameterType string
+
+const (
+	AgentTestToolParameterTypeString  AgentTestToolParameterType = "string"
+	AgentTestToolParameterTypeNumber  AgentTestToolParameterType = "number"
+	AgentTestToolParameterTypeBoolean AgentTestToolParameterType = "boolean"
+)
+
+// AgentTestToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestToolType string
+
+const (
+	AgentTestToolTypeWebhook     AgentTestToolType = "webhook"
+	AgentTestToolTypeClient      AgentTestToolType = "client"
+	AgentTestToolTypeIntegration AgentTestToolType = "integration"
+	AgentTestToolTypeSystem      AgentTestToolType = "system"
+)
+
+// AgentTestTranscriptMessage is an object of the Agent API.
+type AgentTestTranscriptMessage struct {
+	Role            AgentTestTranscriptMessageRole `json:"role"`
+	Text            Opt[string]                    `json:"text"`
+	TurnID          Opt[int]                       `json:"turn_id"`
+	NodeID          Opt[string]                    `json:"node_id"`
+	CreatedAt       Opt[string]                    `json:"created_at"`
+	Seq             Opt[int]                       `json:"seq"`
+	AnsweredByModel Opt[AgentSessionLlmModelRef]   `json:"answered_by_model"`
+	ToolLine        Opt[bool]                      `json:"tool_line"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestTranscriptMessage) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestTranscriptMessage) MarshalJSON() ([]byte, error) {
+	type plain AgentTestTranscriptMessage
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestTranscriptMessage) UnmarshalJSON(data []byte) error {
+	type plain AgentTestTranscriptMessage
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestTranscriptMessageRole is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestTranscriptMessageRole string
+
+const (
+	AgentTestTranscriptMessageRoleUser  AgentTestTranscriptMessageRole = "user"
+	AgentTestTranscriptMessageRoleAgent AgentTestTranscriptMessageRole = "agent"
+)
+
+// AgentTestUpdatePayload is an object of the Agent API.
+type AgentTestUpdatePayload struct {
+	Name     Opt[string]                         `json:"name"`
+	TestType Opt[AgentTestUpdatePayloadTestType] `json:"test_type"`
+	// The test folder to put the test in (`/v1/agent/test-folders`). null, an
+	// empty value and `root` all mean outside any folder. Leave it out to keep the
+	// test where it is. A folder that does not exist is a 404.
+	FolderID        Opt[string]                    `json:"folder_id"`
+	Conversation    Opt[[]AgentTestMessagePayload] `json:"conversation"`
+	Expectation     Opt[string]                    `json:"expectation"`
+	SuccessExamples Opt[[]string]                  `json:"success_examples"`
+	FailureExamples Opt[[]string]                  `json:"failure_examples"`
+	ReferencedTool  Opt[AgentTestReferencedTool]   `json:"referenced_tool"`
+	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
+	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
+	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
+	// The channel a `next_reply` or `tool` test plays. `null` puts it back on
+	// `web_voice`.
+	Channel          Opt[AgentTestUpdatePayloadChannel] `json:"channel"`
+	DynamicVariables Opt[map[string]any]                `json:"dynamic_variables"`
+	// The judge of a `next_reply` or `simulation` test. Null follows the
+	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
+	// has no judge, it is null there. Left out, the test keeps its judge.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTestUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTestUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentTestUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTestUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentTestUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentTestUpdatePayloadChannel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestUpdatePayloadChannel string
+
+const (
+	AgentTestUpdatePayloadChannelWebVoice      AgentTestUpdatePayloadChannel = "web_voice"
+	AgentTestUpdatePayloadChannelPhoneInbound  AgentTestUpdatePayloadChannel = "phone_inbound"
+	AgentTestUpdatePayloadChannelPhoneOutbound AgentTestUpdatePayloadChannel = "phone_outbound"
+)
+
+// AgentTestUpdatePayloadTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTestUpdatePayloadTestType string
+
+const (
+	AgentTestUpdatePayloadTestTypeNextReply  AgentTestUpdatePayloadTestType = "next_reply"
+	AgentTestUpdatePayloadTestTypeTool       AgentTestUpdatePayloadTestType = "tool"
+	AgentTestUpdatePayloadTestTypeSimulation AgentTestUpdatePayloadTestType = "simulation"
+)
+
+// AgentTool is an object of the Agent API.
+type AgentTool struct {
+	ToolID      string            `json:"tool_id"`
+	WorkspaceID string            `json:"workspace_id"`
+	Name        string            `json:"name"`
+	Description Opt[string]       `json:"description"`
+	ToolType    AgentToolToolType `json:"tool_type"`
+	Method      AgentToolMethod   `json:"method"`
+	URL         string            `json:"url"`
+	// How many agents reference this tool in their draft configuration.
+	UsedBy    Opt[int] `json:"used_by"`
+	CreatedAt string   `json:"created_at"`
+	UpdatedAt string   `json:"updated_at"`
+	// Older shape of `parameters`: each entry becomes a required string parameter.
+	// Mutually exclusive with `parameters` in one request. Reads return both,
+	// `arguments` being the string parameters of the schema.
+	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
+	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
+	// (filled in when omitted), `properties`, `required`. Standard meaning
+	// throughout: `required` means the key must be present, `type: ["string",
+	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
+	// `pattern` constrain the value, `default` fills a key the model left out.
+	// Mutually exclusive with `arguments` in one request. A tool created with
+	// `parameters` starts in `parameter_mode: strict`.
+	Parameters map[string]any `json:"parameters"`
+	// Whether the agent runtime checks each call's arguments against `parameters`
+	// before running the tool. `legacy` (the default for tools created with
+	// `arguments`, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. `strict` (the default for tools created with
+	// `parameters`): a call that does not satisfy the schema is refused and the
+	// model is told to ask the caller for the missing information, and the LLM
+	// provider's constrained decoding is turned on where the model supports it
+	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
+	// `strict: true`, Gemini on the platform's native channel runs validated
+	// function calling). Changing `parameters` never changes the mode, and the
+	// mode can be changed on its own.
+	ParameterMode   Opt[AgentToolParameterMode]            `json:"parameter_mode"`
+	ContentType     string                                 `json:"content_type"`
+	BodyTemplate    Opt[string]                            `json:"body_template"`
+	Headers         Opt[[]ToolHeader]                      `json:"headers"`
+	TimeoutSeconds  int                                    `json:"timeout_seconds"`
+	ErrorHandling   AgentToolErrorHandling                 `json:"error_handling"`
+	MockResponses   Opt[[]AgentWebhookMockResponsePayload] `json:"mock_responses"`
+	ExpectsResponse Opt[bool]                              `json:"expects_response"`
+	ExecutionMode   Opt[AgentToolExecutionMode]            `json:"execution_mode"`
+	// What the caller hears as this tool starts, when the agent's own reply has
+	// not said anything yet. `auto` (the default for a new tool): the platform
+	// decides for each call whether a line is worth saying, and the model writes
+	// the line when one is said. `static`: the agent says `message` as written
+	// (required, one language). `off`: nothing (what a tool created before this
+	// field reads as). Applies to blocking webhook tools and to client tools with
+	// `expects_response: true`. It is stored but not used for other tools.
+	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
+	// Request signing state. Secrets are write-only: rotate returns the new one
+	// once.
+	Signing Opt[AgentWebhookToolSigningStatus] `json:"signing"`
+	// Problems with a saved tool that do not stop it from being saved. Empty when
+	// there are none.
+	Warnings Opt[[]AgentToolWarning] `json:"warnings"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentTool) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentTool) MarshalJSON() ([]byte, error) {
+	type plain AgentTool
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentTool) UnmarshalJSON(data []byte) error {
+	type plain AgentTool
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Console payload minus the folder concept (folders are console-only).
+type AgentToolCreatePayload struct {
+	Name        string                              `json:"name"`
+	Description Opt[string]                         `json:"description"`
+	ToolType    Opt[AgentToolCreatePayloadToolType] `json:"tool_type"`
+	// Older shape of `parameters`: each entry becomes a required string parameter.
+	// Mutually exclusive with `parameters` in one request. Reads return both,
+	// `arguments` being the string parameters of the schema.
+	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
+	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
+	// (filled in when omitted), `properties`, `required`. Standard meaning
+	// throughout: `required` means the key must be present, `type: ["string",
+	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
+	// `pattern` constrain the value, `default` fills a key the model left out.
+	// Mutually exclusive with `arguments` in one request. A tool created with
+	// `parameters` starts in `parameter_mode: strict`.
+	Parameters Opt[map[string]any] `json:"parameters"`
+	// Whether the agent runtime checks each call's arguments against `parameters`
+	// before running the tool. `legacy` (the default for tools created with
+	// `arguments`, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. `strict` (the default for tools created with
+	// `parameters`): a call that does not satisfy the schema is refused and the
+	// model is told to ask the caller for the missing information, and the LLM
+	// provider's constrained decoding is turned on where the model supports it
+	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
+	// `strict: true`, Gemini on the platform's native channel runs validated
+	// function calling). Changing `parameters` never changes the mode, and the
+	// mode can be changed on its own.
+	ParameterMode Opt[AgentToolCreatePayloadParameterMode] `json:"parameter_mode"`
+	Method        Opt[AgentToolCreatePayloadMethod]        `json:"method"`
+	URL           Opt[string]                              `json:"url"`
+	ContentType   Opt[string]                              `json:"content_type"`
+	// Request body sent for non-GET calls. `{{argument}}`, `{{system.*}}` and
+	// custom session variable placeholders are filled in at call time; a missing
+	// or null value becomes empty, except outside a JSON string, as described
+	// next. When the body's content type is JSON (the default `application/json`,
+	// any `+json` type, or a `Content-Type` header saying so), a placeholder
+	// inside a JSON string, such as `{"note": "{{note}}"}`, is JSON-escaped, so
+	// quotes, backslashes and newlines in the value keep the body valid JSON. A
+	// placeholder outside a string, such as `{"count": {{count}}}`, is inserted as
+	// is, so it can carry a number, boolean or object; when its value is missing
+	// or null it becomes `null`, as in `{"count": null}`, so an optional parameter
+	// the agent leaves out keeps the body valid JSON; a template that is only one
+	// placeholder sends no body then. Other content types are filled in as is. The
+	// body is only this template: parameters are not added on their own. With an
+	// empty template a non-GET call sends no body, and a parameter that `url` and
+	// `headers` do not reference either never reaches the endpoint.
+	BodyTemplate    Opt[string]                              `json:"body_template"`
+	Headers         Opt[[]AgentWebhookHeaderPayload]         `json:"headers"`
+	TimeoutSeconds  Opt[int]                                 `json:"timeout_seconds"`
+	ErrorHandling   Opt[AgentToolCreatePayloadErrorHandling] `json:"error_handling"`
+	MockResponses   Opt[[]AgentWebhookMockResponsePayload]   `json:"mock_responses"`
+	ExpectsResponse Opt[bool]                                `json:"expects_response"`
+	ExecutionMode   Opt[AgentToolCreatePayloadExecutionMode] `json:"execution_mode"`
+	// What the caller hears as this tool starts, when the agent's own reply has
+	// not said anything yet. `auto` (the default for a new tool): the platform
+	// decides for each call whether a line is worth saying, and the model writes
+	// the line when one is said. `static`: the agent says `message` as written
+	// (required, one language). `off`: nothing (what a tool created before this
+	// field reads as). Applies to blocking webhook tools and to client tools with
+	// `expects_response: true`. It is stored but not used for other tools.
+	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolCreatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolCreatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentToolCreatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolCreatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentToolCreatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolCreatePayloadErrorHandling is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolCreatePayloadErrorHandling string
+
+const (
+	AgentToolCreatePayloadErrorHandlingPassthrough AgentToolCreatePayloadErrorHandling = "passthrough"
+	AgentToolCreatePayloadErrorHandlingHide        AgentToolCreatePayloadErrorHandling = "hide"
+)
+
+// AgentToolCreatePayloadExecutionMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolCreatePayloadExecutionMode string
+
+const (
+	AgentToolCreatePayloadExecutionModeBlocking      AgentToolCreatePayloadExecutionMode = "blocking"
+	AgentToolCreatePayloadExecutionModeFireAndForget AgentToolCreatePayloadExecutionMode = "fire_and_forget"
+	AgentToolCreatePayloadExecutionModeBackground    AgentToolCreatePayloadExecutionMode = "background"
+)
+
+// AgentToolCreatePayloadMethod is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolCreatePayloadMethod string
+
+const (
+	AgentToolCreatePayloadMethodGET    AgentToolCreatePayloadMethod = "GET"
+	AgentToolCreatePayloadMethodPOST   AgentToolCreatePayloadMethod = "POST"
+	AgentToolCreatePayloadMethodPUT    AgentToolCreatePayloadMethod = "PUT"
+	AgentToolCreatePayloadMethodPATCH  AgentToolCreatePayloadMethod = "PATCH"
+	AgentToolCreatePayloadMethodDELETE AgentToolCreatePayloadMethod = "DELETE"
+)
+
+// AgentToolCreatePayloadParameterMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolCreatePayloadParameterMode string
+
+const (
+	AgentToolCreatePayloadParameterModeLegacy AgentToolCreatePayloadParameterMode = "legacy"
+	AgentToolCreatePayloadParameterModeStrict AgentToolCreatePayloadParameterMode = "strict"
+)
+
+// AgentToolCreatePayloadToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolCreatePayloadToolType string
+
+const (
+	AgentToolCreatePayloadToolTypeWebhook AgentToolCreatePayloadToolType = "webhook"
+	AgentToolCreatePayloadToolTypeClient  AgentToolCreatePayloadToolType = "client"
+)
+
+// AgentToolErrorHandling is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolErrorHandling string
+
+const (
+	AgentToolErrorHandlingPassthrough AgentToolErrorHandling = "passthrough"
+	AgentToolErrorHandlingHide        AgentToolErrorHandling = "hide"
+)
+
+// AgentToolExecutionMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolExecutionMode string
+
+const (
+	AgentToolExecutionModeBlocking      AgentToolExecutionMode = "blocking"
+	AgentToolExecutionModeFireAndForget AgentToolExecutionMode = "fire_and_forget"
+	AgentToolExecutionModeBackground    AgentToolExecutionMode = "background"
+)
+
+// AgentToolMethod is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolMethod string
+
+const (
+	AgentToolMethodGET    AgentToolMethod = "GET"
+	AgentToolMethodPOST   AgentToolMethod = "POST"
+	AgentToolMethodPUT    AgentToolMethod = "PUT"
+	AgentToolMethodPATCH  AgentToolMethod = "PATCH"
+	AgentToolMethodDELETE AgentToolMethod = "DELETE"
+)
+
+// AgentToolParameterMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolParameterMode string
+
+const (
+	AgentToolParameterModeLegacy AgentToolParameterMode = "legacy"
+	AgentToolParameterModeStrict AgentToolParameterMode = "strict"
+)
+
+// AgentToolPreToolSpeech is an object of the Agent API.
+type AgentToolPreToolSpeech struct {
+	Mode AgentToolPreToolSpeechMode `json:"mode"`
+	// What to say. Required, and only used, when `mode` is `static`.
+	Message Opt[string] `json:"message"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolPreToolSpeech) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolPreToolSpeech) MarshalJSON() ([]byte, error) {
+	type plain AgentToolPreToolSpeech
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolPreToolSpeech) UnmarshalJSON(data []byte) error {
+	type plain AgentToolPreToolSpeech
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolPreToolSpeechMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolPreToolSpeechMode string
+
+const (
+	AgentToolPreToolSpeechModeAuto   AgentToolPreToolSpeechMode = "auto"
+	AgentToolPreToolSpeechModeOff    AgentToolPreToolSpeechMode = "off"
+	AgentToolPreToolSpeechModeStatic AgentToolPreToolSpeechMode = "static"
+)
+
+// AgentToolSigningSecret is an object of the Agent API.
+type AgentToolSigningSecret struct {
+	// The new signing secret. Store it now: it is never returned again.
+	Secret  string                        `json:"secret"`
+	Signing AgentWebhookToolSigningStatus `json:"signing"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolSigningSecret) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolSigningSecret) MarshalJSON() ([]byte, error) {
+	type plain AgentToolSigningSecret
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolSigningSecret) UnmarshalJSON(data []byte) error {
+	type plain AgentToolSigningSecret
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolSummary is an object of the Agent API.
+type AgentToolSummary struct {
+	ToolID      string                   `json:"tool_id"`
+	WorkspaceID string                   `json:"workspace_id"`
+	Name        string                   `json:"name"`
+	Description Opt[string]              `json:"description"`
+	ToolType    AgentToolSummaryToolType `json:"tool_type"`
+	Method      AgentToolSummaryMethod   `json:"method"`
+	URL         string                   `json:"url"`
+	// How many agents reference this tool in their draft configuration.
+	UsedBy    Opt[int] `json:"used_by"`
+	CreatedAt string   `json:"created_at"`
+	UpdatedAt string   `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentToolSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentToolSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolSummaryMethod is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolSummaryMethod string
+
+const (
+	AgentToolSummaryMethodGET    AgentToolSummaryMethod = "GET"
+	AgentToolSummaryMethodPOST   AgentToolSummaryMethod = "POST"
+	AgentToolSummaryMethodPUT    AgentToolSummaryMethod = "PUT"
+	AgentToolSummaryMethodPATCH  AgentToolSummaryMethod = "PATCH"
+	AgentToolSummaryMethodDELETE AgentToolSummaryMethod = "DELETE"
+)
+
+// AgentToolSummaryToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolSummaryToolType string
+
+const (
+	AgentToolSummaryToolTypeWebhook AgentToolSummaryToolType = "webhook"
+	AgentToolSummaryToolTypeClient  AgentToolSummaryToolType = "client"
+)
+
+// Result of one real request to a webhook tool's endpoint. A failure to reach
+// your endpoint is reported in `error`, not as an HTTP error.
+type AgentToolTestResult struct {
+	// HTTP status your endpoint returned; null when it was never reached.
+	StatusCode Opt[int] `json:"status_code"`
+	// Reason phrase that came with the status, if any.
+	StatusText Opt[string] `json:"status_text"`
+	// Time from sending the request to the response, in milliseconds.
+	LatencyMs int `json:"latency_ms"`
+	// Response body as text, cut to a size limit (see `response_truncated`).
+	ResponseBody Opt[string] `json:"response_body"`
+	// Response headers from your endpoint.
+	ResponseHeaders Opt[map[string]string] `json:"response_headers"`
+	// True when `response_body` was cut because the response was larger than the
+	// limit.
+	ResponseTruncated Opt[bool] `json:"response_truncated"`
+	// Short reason when the request could not be completed; null when your
+	// endpoint answered.
+	Error Opt[string] `json:"error"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolTestResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolTestResult) MarshalJSON() ([]byte, error) {
+	type plain AgentToolTestResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolTestResult) UnmarshalJSON(data []byte) error {
+	type plain AgentToolTestResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolToolType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolToolType string
+
+const (
+	AgentToolToolTypeWebhook AgentToolToolType = "webhook"
+	AgentToolToolTypeClient  AgentToolToolType = "client"
+)
+
+// AgentToolUpdatePayload is an object of the Agent API.
+type AgentToolUpdatePayload struct {
+	Name        Opt[string] `json:"name"`
+	Description Opt[string] `json:"description"`
+	// Older shape of `parameters`: each entry becomes a required string parameter.
+	// Mutually exclusive with `parameters` in one request. Reads return both,
+	// `arguments` being the string parameters of the schema.
+	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
+	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
+	// (filled in when omitted), `properties`, `required`. Standard meaning
+	// throughout: `required` means the key must be present, `type: ["string",
+	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
+	// `pattern` constrain the value, `default` fills a key the model left out.
+	// Mutually exclusive with `arguments` in one request. A tool created with
+	// `parameters` starts in `parameter_mode: strict`.
+	Parameters Opt[map[string]any] `json:"parameters"`
+	// Whether the agent runtime checks each call's arguments against `parameters`
+	// before running the tool. `legacy` (the default for tools created with
+	// `arguments`, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. `strict` (the default for tools created with
+	// `parameters`): a call that does not satisfy the schema is refused and the
+	// model is told to ask the caller for the missing information, and the LLM
+	// provider's constrained decoding is turned on where the model supports it
+	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
+	// `strict: true`, Gemini on the platform's native channel runs validated
+	// function calling). Changing `parameters` never changes the mode, and the
+	// mode can be changed on its own.
+	ParameterMode Opt[AgentToolUpdatePayloadParameterMode] `json:"parameter_mode"`
+	Method        Opt[AgentToolUpdatePayloadMethod]        `json:"method"`
+	URL           Opt[string]                              `json:"url"`
+	ContentType   Opt[string]                              `json:"content_type"`
+	// Request body sent for non-GET calls. `{{argument}}`, `{{system.*}}` and
+	// custom session variable placeholders are filled in at call time; a missing
+	// or null value becomes empty, except outside a JSON string, as described
+	// next. When the body's content type is JSON (the default `application/json`,
+	// any `+json` type, or a `Content-Type` header saying so), a placeholder
+	// inside a JSON string, such as `{"note": "{{note}}"}`, is JSON-escaped, so
+	// quotes, backslashes and newlines in the value keep the body valid JSON. A
+	// placeholder outside a string, such as `{"count": {{count}}}`, is inserted as
+	// is, so it can carry a number, boolean or object; when its value is missing
+	// or null it becomes `null`, as in `{"count": null}`, so an optional parameter
+	// the agent leaves out keeps the body valid JSON; a template that is only one
+	// placeholder sends no body then. Other content types are filled in as is. The
+	// body is only this template: parameters are not added on their own. With an
+	// empty template a non-GET call sends no body, and a parameter that `url` and
+	// `headers` do not reference either never reaches the endpoint.
+	BodyTemplate Opt[string] `json:"body_template"`
+	// Replaces the whole header list; a header left out is deleted. Send back what
+	// Get Tool returned, changed where you want: a write-only header read back
+	// with `value: null` keeps its stored value.
+	Headers         Opt[[]ToolHeaderInput]                   `json:"headers"`
+	TimeoutSeconds  Opt[int]                                 `json:"timeout_seconds"`
+	ErrorHandling   Opt[AgentToolUpdatePayloadErrorHandling] `json:"error_handling"`
+	MockResponses   Opt[[]AgentWebhookMockResponsePayload]   `json:"mock_responses"`
+	ExpectsResponse Opt[bool]                                `json:"expects_response"`
+	ExecutionMode   Opt[AgentToolUpdatePayloadExecutionMode] `json:"execution_mode"`
+	// What the caller hears as this tool starts, when the agent's own reply has
+	// not said anything yet. `auto` (the default for a new tool): the platform
+	// decides for each call whether a line is worth saying, and the model writes
+	// the line when one is said. `static`: the agent says `message` as written
+	// (required, one language). `off`: nothing (what a tool created before this
+	// field reads as). Applies to blocking webhook tools and to client tools with
+	// `expects_response: true`. It is stored but not used for other tools.
+	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentToolUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentToolUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentToolUpdatePayloadErrorHandling is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolUpdatePayloadErrorHandling string
+
+const (
+	AgentToolUpdatePayloadErrorHandlingPassthrough AgentToolUpdatePayloadErrorHandling = "passthrough"
+	AgentToolUpdatePayloadErrorHandlingHide        AgentToolUpdatePayloadErrorHandling = "hide"
+)
+
+// AgentToolUpdatePayloadExecutionMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolUpdatePayloadExecutionMode string
+
+const (
+	AgentToolUpdatePayloadExecutionModeBlocking      AgentToolUpdatePayloadExecutionMode = "blocking"
+	AgentToolUpdatePayloadExecutionModeFireAndForget AgentToolUpdatePayloadExecutionMode = "fire_and_forget"
+	AgentToolUpdatePayloadExecutionModeBackground    AgentToolUpdatePayloadExecutionMode = "background"
+)
+
+// AgentToolUpdatePayloadMethod is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolUpdatePayloadMethod string
+
+const (
+	AgentToolUpdatePayloadMethodGET    AgentToolUpdatePayloadMethod = "GET"
+	AgentToolUpdatePayloadMethodPOST   AgentToolUpdatePayloadMethod = "POST"
+	AgentToolUpdatePayloadMethodPUT    AgentToolUpdatePayloadMethod = "PUT"
+	AgentToolUpdatePayloadMethodPATCH  AgentToolUpdatePayloadMethod = "PATCH"
+	AgentToolUpdatePayloadMethodDELETE AgentToolUpdatePayloadMethod = "DELETE"
+)
+
+// AgentToolUpdatePayloadParameterMode is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentToolUpdatePayloadParameterMode string
+
+const (
+	AgentToolUpdatePayloadParameterModeLegacy AgentToolUpdatePayloadParameterMode = "legacy"
+	AgentToolUpdatePayloadParameterModeStrict AgentToolUpdatePayloadParameterMode = "strict"
+)
+
+// AgentToolWarning is an object of the Agent API.
+type AgentToolWarning struct {
+	// `parameters_not_sent`: the tool sends a request body but has no
+	// `body_template`, and these parameters appear in neither `url` nor `headers`,
+	// so they never reach the endpoint.
+	Code string `json:"code"`
+	// Names of the parameters the endpoint will not receive.
+	Parameters []string `json:"parameters"`
+	Message    string   `json:"message"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentToolWarning) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentToolWarning) MarshalJSON() ([]byte, error) {
+	type plain AgentToolWarning
+	if t.Code == "" {
+		t.Code = "parameters_not_sent"
+	}
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentToolWarning) UnmarshalJSON(data []byte) error {
+	type plain AgentToolWarning
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // AgentToolsConfig is an object of the Agent API.
 type AgentToolsConfig struct {
 	Enabled     Opt[bool]                   `json:"enabled"`
-	ToolIDS     Opt[[]string]               `json:"tool_ids"`
+	ToolIDs     Opt[[]string]               `json:"tool_ids"`
 	SystemTools Opt[AgentSystemToolsConfig] `json:"system_tools"`
 	// Integration connections mounted on the agent. Each item is the snapshot
 	// taken when the connection was mounted: it carries no credentials and no live
@@ -4578,7 +7632,7 @@ type AgentToolsPatch struct {
 	Enabled Opt[bool] `json:"enabled"`
 	// Replaces the attached tool set wholesale. Every id must be an existing tool
 	// in the agent's workspace, else 422.
-	ToolIDS     Opt[[]string]         `json:"tool_ids"`
+	ToolIDs     Opt[[]string]         `json:"tool_ids"`
 	SystemTools Opt[SystemToolsPatch] `json:"system_tools"`
 
 	raw json.RawMessage
@@ -5241,6 +8295,92 @@ const (
 	AgentVariablesPatchOnMissingReject AgentVariablesPatchOnMissing = "reject"
 )
 
+// AgentVersion is an object of the Agent API.
+type AgentVersion struct {
+	VersionNumber      int         `json:"version_number"`
+	VersionTitle       Opt[string] `json:"version_title"`
+	VersionDescription Opt[string] `json:"version_description"`
+	ConfigHash         string      `json:"config_hash"`
+	PublishedAt        string      `json:"published_at"`
+	// Whether this is the version new sessions run. Exactly one version of an
+	// agent is live, and after a rollback it is not necessarily the highest
+	// version_number.
+	IsLive bool `json:"is_live"`
+	// The immutable configuration snapshot this version pinned at publish time.
+	Config AgentConfig `json:"config"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentVersion) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentVersion) MarshalJSON() ([]byte, error) {
+	type plain AgentVersion
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentVersion) UnmarshalJSON(data []byte) error {
+	type plain AgentVersion
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentVersionSummary is an object of the Agent API.
+type AgentVersionSummary struct {
+	VersionNumber      int         `json:"version_number"`
+	VersionTitle       Opt[string] `json:"version_title"`
+	VersionDescription Opt[string] `json:"version_description"`
+	ConfigHash         string      `json:"config_hash"`
+	PublishedAt        string      `json:"published_at"`
+	// Whether this is the version new sessions run. Exactly one version of an
+	// agent is live, and after a rollback it is not necessarily the highest
+	// version_number.
+	IsLive bool `json:"is_live"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentVersionSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentVersionSummary) MarshalJSON() ([]byte, error) {
+	type plain AgentVersionSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentVersionSummary) UnmarshalJSON(data []byte) error {
+	type plain AgentVersionSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Version label edit. Explicit null clears a label, an omitted field keeps it;
+// `{}` writes nothing.
+type AgentVersionUpdatePayload struct {
+	VersionTitle       Opt[string] `json:"version_title"`
+	VersionDescription Opt[string] `json:"version_description"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentVersionUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentVersionUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentVersionUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentVersionUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentVersionUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // The voice section as the public API reads it: without the console-only
 // sentence buffering switch, live-3 playout and live-3 self-ASR model.
 type AgentVoiceConfig struct {
@@ -5280,7 +8420,7 @@ type AgentVoiceConfig struct {
 	// speaker, as at a drive-thru order post or a door intercom. Phone and
 	// WhatsApp calls already sound like a line and ignore it.
 	Effect                     Opt[AgentVoiceConfigEffect] `json:"effect"`
-	PronunciationDictionaryIDS Opt[[]string]               `json:"pronunciation_dictionary_ids"`
+	PronunciationDictionaryIDs Opt[[]string]               `json:"pronunciation_dictionary_ids"`
 	// A looping ambience the worker mixes under the agent's voice. volume is the
 	// ambience's gain relative to the agent's voice, 0–1 (default 0.15).
 	// custom_asset_id names an uploaded clip (POST /agent/background-sounds) and
@@ -5432,7 +8572,7 @@ type AgentVoicePatch struct {
 	// speaker, as at a drive-thru order post or a door intercom. Phone and
 	// WhatsApp calls already sound like a line and ignore it.
 	Effect                     Opt[AgentVoicePatchEffect] `json:"effect"`
-	PronunciationDictionaryIDS Opt[[]string]              `json:"pronunciation_dictionary_ids"`
+	PronunciationDictionaryIDs Opt[[]string]              `json:"pronunciation_dictionary_ids"`
 	// A looping ambience the worker mixes under the agent's voice. volume is the
 	// ambience's gain relative to the agent's voice, 0–1 (default 0.15).
 	// custom_asset_id names an uploaded clip (POST /agent/background-sounds) and
@@ -5670,6 +8810,145 @@ const (
 	AgentVoicemailDetectionPatchMessageModeFixed     AgentVoicemailDetectionPatchMessageMode = "fixed"
 )
 
+// AgentWebhookArgumentPayload is an object of the Agent API.
+type AgentWebhookArgumentPayload struct {
+	Name        string      `json:"name"`
+	Description Opt[string] `json:"description"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWebhookArgumentPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWebhookArgumentPayload) MarshalJSON() ([]byte, error) {
+	type plain AgentWebhookArgumentPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWebhookArgumentPayload) UnmarshalJSON(data []byte) error {
+	type plain AgentWebhookArgumentPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentWebhookHeaderPayload is an object of the Agent API.
+type AgentWebhookHeaderPayload struct {
+	Name  string                             `json:"name"`
+	Value string                             `json:"value"`
+	Kind  Opt[AgentWebhookHeaderPayloadKind] `json:"kind"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWebhookHeaderPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWebhookHeaderPayload) MarshalJSON() ([]byte, error) {
+	type plain AgentWebhookHeaderPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWebhookHeaderPayload) UnmarshalJSON(data []byte) error {
+	type plain AgentWebhookHeaderPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentWebhookHeaderPayloadKind is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentWebhookHeaderPayloadKind string
+
+const (
+	AgentWebhookHeaderPayloadKindCustom              AgentWebhookHeaderPayloadKind = "custom"
+	AgentWebhookHeaderPayloadKindAuthorizationBearer AgentWebhookHeaderPayloadKind = "authorization_bearer"
+	AgentWebhookHeaderPayloadKindAuthorizationBasic  AgentWebhookHeaderPayloadKind = "authorization_basic"
+)
+
+// AgentWebhookMockResponsePayload is an object of the Agent API.
+type AgentWebhookMockResponsePayload struct {
+	Name        Opt[string] `json:"name"`
+	StatusCode  Opt[int]    `json:"status_code"`
+	ContentType Opt[string] `json:"content_type"`
+	Body        Opt[string] `json:"body"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWebhookMockResponsePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWebhookMockResponsePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentWebhookMockResponsePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWebhookMockResponsePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentWebhookMockResponsePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentWebhookToolSigningSecretRotatePayload is an object of the Agent API.
+type AgentWebhookToolSigningSecretRotatePayload struct {
+	// The new signing secret. Omit it to have one generated (`whsec_` plus 256
+	// random bits), which is the recommended way.
+	Secret Opt[string] `json:"secret"`
+	// How long the replaced secret keeps signing next to the new one, as a second
+	// `v1`. Default 24 hours, at most 7 days. 0 switches at once. Ignored when
+	// signing was off.
+	PreviousSecretExpiresInSeconds Opt[int] `json:"previous_secret_expires_in_seconds"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWebhookToolSigningSecretRotatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWebhookToolSigningSecretRotatePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentWebhookToolSigningSecretRotatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWebhookToolSigningSecretRotatePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentWebhookToolSigningSecretRotatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Request signing state of a webhook tool. Secret values never appear in
+// reads: the rotate call returns the new secret once.
+type AgentWebhookToolSigningStatus struct {
+	// Whether requests carry `X-Fish-Webhook-Signature` (HMAC-SHA256 over
+	// `{t}.{body}`, the post-call webhook scheme).
+	Enabled         Opt[bool]   `json:"enabled"`
+	SecretCreatedAt Opt[string] `json:"secret_created_at"`
+	// Set while the rotated-out secret still signs as a second `v1`; null once it
+	// expired or was revoked.
+	PreviousSecretExpiresAt Opt[string] `json:"previous_secret_expires_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWebhookToolSigningStatus) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWebhookToolSigningStatus) MarshalJSON() ([]byte, error) {
+	type plain AgentWebhookToolSigningStatus
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWebhookToolSigningStatus) UnmarshalJSON(data []byte) error {
+	type plain AgentWebhookToolSigningStatus
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // AgentWebhooksConfig is an object of the Agent API.
 type AgentWebhooksConfig struct {
 	ConversationInit Opt[ConversationInitWebhook] `json:"conversation_init"`
@@ -5724,6 +9003,41 @@ func (t *AgentWebhooksPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// Display config for the embeddable `<fish-agent>` widget.
+//
+// Served without authentication for public agents; HTML attributes on the
+// embed tag override every field. Grows alongside the Builder widget tab
+// (greeting, policy switches, styles) — additions only, never renames.
+type AgentWidget struct {
+	AgentName string `json:"agent_name"`
+	// Custom avatar for the widget: either a two-color gradient orb or an HTTPS
+	// image URL. Null when the widget uses its built-in default orb.
+	Avatar Opt[AgentAvatar] `json:"avatar"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentWidget) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentWidget) MarshalJSON() ([]byte, error) {
+	type plain AgentWidget
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentWidget) UnmarshalJSON(data []byte) error {
+	type plain AgentWidget
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentsCloneParams holds the parameters of agents.clone.
+type AgentsCloneParams struct {
+	// Name of the copy. Omitted, the copy is named `<source name> copy`.
+	Name Opt[string] `json:"name"`
+}
+
 // AgentsListParams holds the parameters of agents.list.
 type AgentsListParams struct {
 	// Case-insensitive match on name and description.
@@ -5762,6 +9076,12 @@ type AgentsPublishParams struct {
 	// Draft changes to apply before publishing, same shape as Update Draft Config.
 	// The write and the publish succeed or fail together.
 	Config Opt[AgentConfigPatch] `json:"config"`
+}
+
+// BackgroundSoundsCreateParams holds the parameters of
+// agents.background_sounds.create.
+type BackgroundSoundsCreateParams struct {
+	File File `form:"file"`
 }
 
 // CallAnalyzedEvent is an object of the Agent API.
@@ -5943,6 +9263,38 @@ func (t *ConversationInitWebhookPayload) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// DependentAgent is an object of the Agent API.
+type DependentAgent struct {
+	AgentID string `json:"agent_id"`
+	Name    string `json:"name"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t DependentAgent) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t DependentAgent) MarshalJSON() ([]byte, error) {
+	type plain DependentAgent
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *DependentAgent) UnmarshalJSON(data []byte) error {
+	type plain DependentAgent
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// DeploymentsListParams holds the parameters of agents.deployments.list.
+type DeploymentsListParams struct {
+	Cursor Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
 // InboundCall is an object of the Agent API.
 type InboundCall struct {
 	// E.164. An empty string when the caller's number is withheld.
@@ -5999,6 +9351,561 @@ func (t *InboundCallResponse) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// The console attach payload; on this surface null never means "keep".
+type IntegrationAttachPayload struct {
+	EnabledTools       Opt[[]string] `json:"enabled_tools"`
+	ConfirmBeforeWrite Opt[bool]     `json:"confirm_before_write"`
+	// What the caller hears as one of this attachment's tools starts, one setting
+	// for all of them. `auto` (the default for a new attachment): the platform
+	// decides for each call whether a line is worth saying, and the model writes
+	// the line when one is said. `off`: nothing (what an attachment made before
+	// this field reads as).
+	PreToolSpeech Opt[AgentIntegrationPreToolSpeech] `json:"pre_tool_speech"`
+	Settings      Opt[map[string]any]                `json:"settings"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationAttachPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationAttachPayload) MarshalJSON() ([]byte, error) {
+	type plain IntegrationAttachPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationAttachPayload) UnmarshalJSON(data []byte) error {
+	type plain IntegrationAttachPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationConnection is an object of the Agent API.
+type IntegrationConnection struct {
+	ConnectionID    string                             `json:"connection_id"`
+	WorkspaceID     string                             `json:"workspace_id"`
+	ProviderKey     string                             `json:"provider_key"`
+	Name            string                             `json:"name"`
+	AuthKind        string                             `json:"auth_kind"`
+	Status          IntegrationConnectionStatus        `json:"status"`
+	StatusDetail    Opt[string]                        `json:"status_detail"`
+	StatusUpdatedAt string                             `json:"status_updated_at"`
+	AccountEmail    Opt[string]                        `json:"account_email"`
+	AccountName     Opt[string]                        `json:"account_name"`
+	GrantedScopes   []string                           `json:"granted_scopes"`
+	Settings        map[string]any                     `json:"settings"`
+	UsedBy          []IntegrationConnectionUsedByAgent `json:"used_by"`
+	CreatedAt       string                             `json:"created_at"`
+	UpdatedAt       string                             `json:"updated_at"`
+	LastUsedAt      Opt[string]                        `json:"last_used_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationConnection) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationConnection) MarshalJSON() ([]byte, error) {
+	type plain IntegrationConnection
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationConnection) UnmarshalJSON(data []byte) error {
+	type plain IntegrationConnection
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Connect Cal.com or Calendly with a pasted token. The provider goes in the
+// body; unknown fields are rejected.
+type IntegrationConnectionCreate struct {
+	Name       Opt[string]         `json:"name"`
+	Credential string              `json:"credential"`
+	Options    Opt[map[string]any] `json:"options"`
+	// `calcom` or `calendly`. `google_calendar` connects through OAuth in the
+	// dashboard.
+	ProviderKey string `json:"provider_key"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationConnectionCreate) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationConnectionCreate) MarshalJSON() ([]byte, error) {
+	type plain IntegrationConnectionCreate
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationConnectionCreate) UnmarshalJSON(data []byte) error {
+	type plain IntegrationConnectionCreate
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationConnectionStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type IntegrationConnectionStatus string
+
+const (
+	IntegrationConnectionStatusActive            IntegrationConnectionStatus = "active"
+	IntegrationConnectionStatusRefreshFailed     IntegrationConnectionStatus = "refresh_failed"
+	IntegrationConnectionStatusRevoked           IntegrationConnectionStatus = "revoked"
+	IntegrationConnectionStatusCredentialInvalid IntegrationConnectionStatus = "credential_invalid"
+)
+
+// `name` and `settings` are both optional; send at least what you want to
+// change. Unknown fields are rejected.
+type IntegrationConnectionUpdate struct {
+	Name     Opt[string]         `json:"name"`
+	Settings Opt[map[string]any] `json:"settings"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationConnectionUpdate) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationConnectionUpdate) MarshalJSON() ([]byte, error) {
+	type plain IntegrationConnectionUpdate
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationConnectionUpdate) UnmarshalJSON(data []byte) error {
+	type plain IntegrationConnectionUpdate
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationConnectionUsedByAgent is an object of the Agent API.
+type IntegrationConnectionUsedByAgent struct {
+	AgentID   string `json:"agent_id"`
+	AgentName string `json:"agent_name"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationConnectionUsedByAgent) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationConnectionUsedByAgent) MarshalJSON() ([]byte, error) {
+	type plain IntegrationConnectionUsedByAgent
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationConnectionUsedByAgent) UnmarshalJSON(data []byte) error {
+	type plain IntegrationConnectionUsedByAgent
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Static-credential providers: what the connect form asks for.
+type IntegrationCredential struct {
+	Label          string   `json:"label"`
+	HelpURL        string   `json:"help_url"`
+	HelpText       string   `json:"help_text"`
+	Placeholder    string   `json:"placeholder"`
+	RequiredScopes []string `json:"required_scopes"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationCredential) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationCredential) MarshalJSON() ([]byte, error) {
+	type plain IntegrationCredential
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationCredential) UnmarshalJSON(data []byte) error {
+	type plain IntegrationCredential
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Swap the stored token of a static-credential connection in place: the
+// connection id and every agent attachment survive; the new token must belong
+// to the same provider account.
+type IntegrationCredentialReplacePayload struct {
+	Credential string `json:"credential"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationCredentialReplacePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationCredentialReplacePayload) MarshalJSON() ([]byte, error) {
+	type plain IntegrationCredentialReplacePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationCredentialReplacePayload) UnmarshalJSON(data []byte) error {
+	type plain IntegrationCredentialReplacePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// A provider-declared switch the dashboard renders without knowing the
+// provider: connect options are stored in connection settings, attachment
+// options in the agent attachment settings, both under `key`.
+type IntegrationOption struct {
+	Key         string                    `json:"key"`
+	Kind        IntegrationOptionKind     `json:"kind"`
+	Label       string                    `json:"label"`
+	Description string                    `json:"description"`
+	Default     Opt[any]                  `json:"default"`
+	Choices     []IntegrationOptionChoice `json:"choices"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationOption) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationOption) MarshalJSON() ([]byte, error) {
+	type plain IntegrationOption
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationOption) UnmarshalJSON(data []byte) error {
+	type plain IntegrationOption
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationOptionChoice is an object of the Agent API.
+type IntegrationOptionChoice struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationOptionChoice) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationOptionChoice) MarshalJSON() ([]byte, error) {
+	type plain IntegrationOptionChoice
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationOptionChoice) UnmarshalJSON(data []byte) error {
+	type plain IntegrationOptionChoice
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationOptionKind is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type IntegrationOptionKind string
+
+const (
+	IntegrationOptionKindBoolean IntegrationOptionKind = "boolean"
+	IntegrationOptionKindChoice  IntegrationOptionKind = "choice"
+)
+
+// IntegrationProvider is an object of the Agent API.
+type IntegrationProvider struct {
+	ProviderKey       string                     `json:"provider_key"`
+	DisplayName       string                     `json:"display_name"`
+	Description       string                     `json:"description"`
+	AuthKind          string                     `json:"auth_kind"`
+	Credential        Opt[IntegrationCredential] `json:"credential"`
+	Tools             []IntegrationProviderTool  `json:"tools"`
+	RecommendedPrompt string                     `json:"recommended_prompt"`
+	ConnectOptions    []IntegrationOption        `json:"connect_options"`
+	AttachmentOptions []IntegrationOption        `json:"attachment_options"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationProvider) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationProvider) MarshalJSON() ([]byte, error) {
+	type plain IntegrationProvider
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationProvider) UnmarshalJSON(data []byte) error {
+	type plain IntegrationProvider
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationProviderTool is an object of the Agent API.
+type IntegrationProviderTool struct {
+	Name           string                      `json:"name"`
+	DisplayName    string                      `json:"display_name"`
+	Description    string                      `json:"description"`
+	Risk           IntegrationProviderToolRisk `json:"risk"`
+	DefaultEnabled bool                        `json:"default_enabled"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t IntegrationProviderTool) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t IntegrationProviderTool) MarshalJSON() ([]byte, error) {
+	type plain IntegrationProviderTool
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *IntegrationProviderTool) UnmarshalJSON(data []byte) error {
+	type plain IntegrationProviderTool
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// IntegrationProviderToolRisk is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type IntegrationProviderToolRisk string
+
+const (
+	IntegrationProviderToolRiskRead  IntegrationProviderToolRisk = "read"
+	IntegrationProviderToolRiskWrite IntegrationProviderToolRisk = "write"
+)
+
+// IntegrationsConnectionsListParams holds the parameters of
+// agents.integrations.connections.list.
+type IntegrationsConnectionsListParams struct {
+	// Only connections of this provider, e.g. `calcom`.
+	ProviderKey Opt[string] `query:"provider_key"`
+	Cursor      Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// KnowledgeFolder is an object of the Agent API.
+type KnowledgeFolder struct {
+	FolderID    string `json:"folder_id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t KnowledgeFolder) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t KnowledgeFolder) MarshalJSON() ([]byte, error) {
+	type plain KnowledgeFolder
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *KnowledgeFolder) UnmarshalJSON(data []byte) error {
+	type plain KnowledgeFolder
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// KnowledgeFolderPayload is an object of the Agent API.
+type KnowledgeFolderPayload struct {
+	// 1-120 characters after leading and trailing whitespace is removed (a blank
+	// name is rejected). Unique within the workspace, case-sensitive.
+	Name string `json:"name"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t KnowledgeFolderPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t KnowledgeFolderPayload) MarshalJSON() ([]byte, error) {
+	type plain KnowledgeFolderPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *KnowledgeFolderPayload) UnmarshalJSON(data []byte) error {
+	type plain KnowledgeFolderPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// KnowledgeFoldersListParams holds the parameters of
+// agents.knowledge.folders.list.
+type KnowledgeFoldersListParams struct {
+	Cursor Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// KnowledgeSource is an object of the Agent API.
+type KnowledgeSource struct {
+	KnowledgeSourceID string      `json:"knowledge_source_id"`
+	WorkspaceID       string      `json:"workspace_id"`
+	Name              string      `json:"name"`
+	Description       Opt[string] `json:"description"`
+	// The knowledge folder this source is in; null at the root. Folders are
+	// managed with `/v1/agent/knowledge-folders`.
+	FolderID   Opt[string] `json:"folder_id"`
+	FileName   string      `json:"file_name"`
+	SizeBytes  int         `json:"size_bytes"`
+	ChunkCount int         `json:"chunk_count"`
+	// Increments every time the content is replaced. Drafts always use the newest
+	// revision; published versions pin the revision current at publish time.
+	RevisionNumber int    `json:"revision_number"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
+	// The full current text content.
+	Content string `json:"content"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t KnowledgeSource) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t KnowledgeSource) MarshalJSON() ([]byte, error) {
+	type plain KnowledgeSource
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *KnowledgeSource) UnmarshalJSON(data []byte) error {
+	type plain KnowledgeSource
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// KnowledgeSourceSummary is an object of the Agent API.
+type KnowledgeSourceSummary struct {
+	KnowledgeSourceID string      `json:"knowledge_source_id"`
+	WorkspaceID       string      `json:"workspace_id"`
+	Name              string      `json:"name"`
+	Description       Opt[string] `json:"description"`
+	// The knowledge folder this source is in; null at the root. Folders are
+	// managed with `/v1/agent/knowledge-folders`.
+	FolderID   Opt[string] `json:"folder_id"`
+	FileName   string      `json:"file_name"`
+	SizeBytes  int         `json:"size_bytes"`
+	ChunkCount int         `json:"chunk_count"`
+	// Increments every time the content is replaced. Drafts always use the newest
+	// revision; published versions pin the revision current at publish time.
+	RevisionNumber int    `json:"revision_number"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t KnowledgeSourceSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t KnowledgeSourceSummary) MarshalJSON() ([]byte, error) {
+	type plain KnowledgeSourceSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *KnowledgeSourceSummary) UnmarshalJSON(data []byte) error {
+	type plain KnowledgeSourceSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// KnowledgeSourcesCreateParams holds the parameters of
+// agents.knowledge.sources.create.
+type KnowledgeSourcesCreateParams struct {
+	Source      File        `form:"source"`
+	Name        Opt[string] `form:"name"`
+	Description Opt[string] `form:"description"`
+	// Put the source in this knowledge folder, which must be in the workspace the
+	// source is created in (your default workspace). Omit it, or send `root` (or
+	// an empty value), to create it outside any folder. 404 if the folder does not
+	// exist there. Not allowed together with `agent_id`: a private knowledge
+	// source cannot be in a folder (400).
+	FolderID Opt[string] `form:"folder_id"`
+	// Create the source as a private knowledge source of this agent, in the
+	// agent's own workspace: it is appended to the agent's draft
+	// `knowledge_base.knowledge_source_ids` and the draft's
+	// `knowledge_base.enabled` is turned on. It reaches the live agent only after
+	// the next publish. 404 if the agent does not exist in your team; 400 if the
+	// draft already holds the maximum of 100 knowledge sources (nothing is
+	// created). Omit it to create a shared knowledge source in your default
+	// workspace.
+	AgentID Opt[string] `form:"agent_id"`
+}
+
+// KnowledgeSourcesListParams holds the parameters of
+// agents.knowledge.sources.list.
+type KnowledgeSourcesListParams struct {
+	// Case-insensitive match on name and file name.
+	Search Opt[string] `query:"search"`
+	// Only sources in this knowledge folder. Omit it, or pass `root` (an empty
+	// value counts as omitted), to list every source across all workspaces, in a
+	// folder or not; sources outside any folder have a null `folder_id`. An
+	// unknown or deleted folder id gives an empty list. Combines with `search`.
+	FolderID Opt[string] `query:"folder_id"`
+	Cursor   Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// KnowledgeSourcesUpdateParams holds the parameters of
+// agents.knowledge.sources.update.
+type KnowledgeSourcesUpdateParams struct {
+	Source      Opt[File]   `form:"source"`
+	Name        Opt[string] `form:"name"`
+	Description Opt[string] `form:"description"`
+	// Move the source into this knowledge folder, which must be in the source's
+	// own workspace. `root` (or an empty value) takes it out of its folder; omit
+	// to leave it where it is. Moving never creates a new revision. 404 if the
+	// folder does not exist there. A private knowledge source cannot be moved into
+	// a folder (400); `root` is accepted.
+	FolderID Opt[string] `form:"folder_id"`
+}
+
+// LLMLongContextRates is an object of the Agent API.
+type LLMLongContextRates struct {
+	// A request whose prompt is larger than this many tokens bills at these rates.
+	// The prompt is its input, cache read and cache write tokens together.
+	OverPromptTokens    int           `json:"over_prompt_tokens"`
+	UsdPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t LLMLongContextRates) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t LLMLongContextRates) MarshalJSON() ([]byte, error) {
+	type plain LLMLongContextRates
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *LLMLongContextRates) UnmarshalJSON(data []byte) error {
+	type plain LLMLongContextRates
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // LLMMessageTokenCost is an object of the Agent API.
 type LLMMessageTokenCost struct {
 	Model          Opt[string]                 `json:"model"`
@@ -6048,7 +9955,7 @@ type LLMMessageUsage struct {
 	CallCount           Opt[int]                   `json:"call_count"`
 	UnbilledCallCount   Opt[int]                   `json:"unbilled_call_count"`
 	UsageComplete       Opt[bool]                  `json:"usage_complete"`
-	CallIDS             Opt[[]string]              `json:"call_ids"`
+	CallIDs             Opt[[]string]              `json:"call_ids"`
 	CostUsd             Opt[string]                `json:"cost_usd"`
 	BillableCostUsd     Opt[string]                `json:"billable_cost_usd"`
 	KnownCostUsd        Opt[string]                `json:"known_cost_usd"`
@@ -6091,6 +9998,241 @@ const (
 	LLMMessageUsageStatusPending     LLMMessageUsageStatus = "pending"
 	LLMMessageUsageStatusUnavailable LLMMessageUsageStatus = "unavailable"
 )
+
+// LLMModel is an object of the Agent API.
+type LLMModel struct {
+	// The model id, as set in `llm.model` on an agent's config.
+	ID LLMModelID `json:"id"`
+	// Whether the conversation rate covers this model's tokens. When true, a
+	// conversation on the model has no LLM charge, and its rates apply where no
+	// conversation rate is charged, such as Simulation tests.
+	IncludedInConversationRate bool `json:"included_in_conversation_rate"`
+	// What the model's tokens cost in USD per one million tokens, by token
+	// category, as decimal strings.
+	UsdPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
+	// Rates that replace `usd_per_million_tokens` on a request with a long prompt.
+	// Null when the model has no such tier.
+	LongContext Opt[LLMLongContextRates] `json:"long_context"`
+	// A reference time to the model's first token on a voice turn, in
+	// milliseconds. It is a measured median for comparing models, and the latency
+	// of a call varies with its prompt and the time of day. Null when the model
+	// has no measurement.
+	ReferenceLatencyMs Opt[int] `json:"reference_latency_ms"`
+	// The longest `prompt.system_prompt` an agent on this model can save, in
+	// o200k_base tokens. A longer one is rejected with 422.
+	MaxSystemPromptTokens int `json:"max_system_prompt_tokens"`
+	// How the model judges `next_reply` and `simulation` tests, as the `judge` of
+	// a test or of a workspace's Tests settings. Null when it cannot judge them.
+	TestJudge Opt[LLMTestJudge] `json:"test_judge"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t LLMModel) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t LLMModel) MarshalJSON() ([]byte, error) {
+	type plain LLMModel
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *LLMModel) UnmarshalJSON(data []byte) error {
+	type plain LLMModel
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LLMModelID is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type LLMModelID string
+
+const (
+	LLMModelIDGoogleGemini35FlashLite         LLMModelID = "google/gemini-3.5-flash-lite"
+	LLMModelIDGoogleGemini36Flash             LLMModelID = "google/gemini-3.6-flash"
+	LLMModelIDGoogleGemini38Flash             LLMModelID = "google/gemini-3.8-flash"
+	LLMModelIDGoogleGemini36FlashPriority     LLMModelID = "google/gemini-3.6-flash-priority"
+	LLMModelIDGoogleGemini38FlashPriority     LLMModelID = "google/gemini-3.8-flash-priority"
+	LLMModelIDGoogleGemini35FlashLitePriority LLMModelID = "google/gemini-3.5-flash-lite-priority"
+	LLMModelIDGoogleGemini4Hydrogen           LLMModelID = "google/gemini-4-hydrogen"
+	LLMModelIDGoogleGemini4Neon               LLMModelID = "google/gemini-4-neon"
+	LLMModelIDGoogleGemini4HydrogenPriority   LLMModelID = "google/gemini-4-hydrogen-priority"
+	LLMModelIDGoogleGemini4NeonPriority       LLMModelID = "google/gemini-4-neon-priority"
+	LLMModelIDGoogleGemini25Flash             LLMModelID = "google/gemini-2.5-flash"
+	LLMModelIDGoogleGemma426bA4bIt            LLMModelID = "google/gemma-4-26b-a4b-it"
+	LLMModelIDAnthropicClaudeHaiku45          LLMModelID = "anthropic/claude-haiku-4.5"
+	LLMModelIDAnthropicClaudeSonnet46         LLMModelID = "anthropic/claude-sonnet-4.6"
+	LLMModelIDAnthropicClaudeSonnet55         LLMModelID = "anthropic/claude-sonnet-5.5"
+	LLMModelIDAnthropicClaudeOpus55           LLMModelID = "anthropic/claude-opus-5.5"
+	LLMModelIDAnthropicClaudeFable51          LLMModelID = "anthropic/claude-fable-5.1"
+	LLMModelIDAnthropicClaudeFable52          LLMModelID = "anthropic/claude-fable-5.2"
+	LLMModelIDOpenaiGpt56Luna                 LLMModelID = "openai/gpt-5.6-luna"
+	LLMModelIDOpenaiGpt6Luna                  LLMModelID = "openai/gpt-6-luna"
+	LLMModelIDOpenaiGpt5                      LLMModelID = "openai/gpt-5"
+	LLMModelIDOpenaiGpt61Sol                  LLMModelID = "openai/gpt-6.1-sol"
+	LLMModelIDOpenaiGpt61Terra                LLMModelID = "openai/gpt-6.1-terra"
+	LLMModelIDOpenaiGpt6Astra                 LLMModelID = "openai/gpt-6-astra"
+	LLMModelIDOpenaiGpt62Sol                  LLMModelID = "openai/gpt-6.2-sol"
+	LLMModelIDOpenaiGpt4o                     LLMModelID = "openai/gpt-4o"
+	LLMModelIDOpenaiGpt41                     LLMModelID = "openai/gpt-4.1"
+	LLMModelIDOpenaiGpt56LunaFast             LLMModelID = "openai/gpt-5.6-luna-fast"
+	LLMModelIDOpenaiGpt6LunaFast              LLMModelID = "openai/gpt-6-luna-fast"
+	LLMModelIDOpenaiGpt61TerraFast            LLMModelID = "openai/gpt-6.1-terra-fast"
+	LLMModelIDOpenaiGpt61SolFast              LLMModelID = "openai/gpt-6.1-sol-fast"
+	LLMModelIDOpenaiGpt6AstraFast             LLMModelID = "openai/gpt-6-astra-fast"
+	LLMModelIDOpenaiGpt62SolFast              LLMModelID = "openai/gpt-6.2-sol-fast"
+	LLMModelIDOpenaiGpt4oFast                 LLMModelID = "openai/gpt-4o-fast"
+	LLMModelIDOpenaiGpt41Fast                 LLMModelID = "openai/gpt-4.1-fast"
+)
+
+// LLMTestJudge is an object of the Agent API.
+type LLMTestJudge struct {
+	// The reasoning levels a judge of this model may name.
+	ReasoningLevels []LLMTestJudgeLevel `json:"reasoning_levels"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t LLMTestJudge) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t LLMTestJudge) MarshalJSON() ([]byte, error) {
+	type plain LLMTestJudge
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *LLMTestJudge) UnmarshalJSON(data []byte) error {
+	type plain LLMTestJudge
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LLMTestJudgeLevel is an object of the Agent API.
+type LLMTestJudgeLevel struct {
+	Level LLMTestJudgeLevelLevel `json:"level"`
+	// The level the model judges at when a judge names none.
+	Default bool `json:"default"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t LLMTestJudgeLevel) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t LLMTestJudgeLevel) MarshalJSON() ([]byte, error) {
+	type plain LLMTestJudgeLevel
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *LLMTestJudgeLevel) UnmarshalJSON(data []byte) error {
+	type plain LLMTestJudgeLevel
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LLMTestJudgeLevelLevel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type LLMTestJudgeLevelLevel string
+
+const (
+	LLMTestJudgeLevelLevelOff      LLMTestJudgeLevelLevel = "off"
+	LLMTestJudgeLevelLevelLow      LLMTestJudgeLevelLevel = "low"
+	LLMTestJudgeLevelLevelMedium   LLMTestJudgeLevelLevel = "medium"
+	LLMTestJudgeLevelLevelHigh     LLMTestJudgeLevelLevel = "high"
+	LLMTestJudgeLevelLevelVeryHigh LLMTestJudgeLevelLevel = "very_high"
+)
+
+// LLMTokenRates is an object of the Agent API.
+type LLMTokenRates struct {
+	// Input tokens neither read from nor written to the prompt cache.
+	Input string `json:"input"`
+	// Input tokens read from the prompt cache.
+	CacheRead string `json:"cache_read"`
+	// Input tokens written to the prompt cache. Null when the model has no cache
+	// write charge.
+	CacheWrite5m Opt[string] `json:"cache_write_5m"`
+	// Output tokens, reasoning tokens included.
+	Output string `json:"output"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t LLMTokenRates) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t LLMTokenRates) MarshalJSON() ([]byte, error) {
+	type plain LLMTokenRates
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *LLMTokenRates) UnmarshalJSON(data []byte) error {
+	type plain LLMTokenRates
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// PhoneCall is an object of the Agent API.
+type PhoneCall struct {
+	SessionID string      `json:"session_id"`
+	Status    Opt[string] `json:"status"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneCall) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneCall) MarshalJSON() ([]byte, error) {
+	type plain PhoneCall
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneCall) UnmarshalJSON(data []byte) error {
+	type plain PhoneCall
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// POST phone-calls body, shared by the public and console routes.
+//
+// to_number is deliberately not format-validated here: the contract orders the
+// E.164 check after the agent/published checks, so it runs in the service with
+// a machine-readable reason.
+type PhoneCallCreatePayload struct {
+	AgentID string `json:"agent_id"`
+	// The team-owned number to dial from (twilio provider only).
+	PhoneNumberID string `json:"phone_number_id"`
+	// Destination in E.164, e.g. +14155550123.
+	ToNumber         string                            `json:"to_number"`
+	DynamicVariables Opt[map[string]any]               `json:"dynamic_variables"`
+	Overrides        Opt[AgentSessionOverridesPayload] `json:"overrides"`
+	Metadata         Opt[map[string]any]               `json:"metadata"`
+	LLMExtraBody     Opt[map[string]any]               `json:"llm_extra_body"`
+	// Custom SIP headers for this call's INVITE, imported SIP numbers only. Same
+	// rules as the number's termination_headers, and merged over them.
+	SIPHeaders Opt[map[string]string] `json:"sip_headers"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneCallCreatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneCallCreatePayload) MarshalJSON() ([]byte, error) {
+	type plain PhoneCallCreatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneCallCreatePayload) UnmarshalJSON(data []byte) error {
+	type plain PhoneCallCreatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
 
 // PhoneCallDialFinishedEvent is an object of the Agent API.
 type PhoneCallDialFinishedEvent struct {
@@ -6149,6 +10291,427 @@ const (
 	PhoneCallDialFinishedEventDialStatusNoAnswer PhoneCallDialFinishedEventDialStatus = "no_answer"
 	PhoneCallDialFinishedEventDialStatusFailed   PhoneCallDialFinishedEventDialStatus = "failed"
 )
+
+// PhoneNumber is an object of the Agent API.
+type PhoneNumber struct {
+	PhoneNumberID string `json:"phone_number_id"`
+	WorkspaceID   string `json:"workspace_id"`
+	// E.164, e.g. +14155550123.
+	PhoneNumber string              `json:"phone_number"`
+	Provider    PhoneNumberProvider `json:"provider"`
+	Label       Opt[string]         `json:"label"`
+	// Inbound calls route to this agent; unbound numbers ring busy.
+	AgentID Opt[string] `json:"agent_id"`
+	// Managed `twilio` numbers: the caller ID a transfer target sees, on cold and
+	// warm transfers alike. `agent_number` shows this number, `original_caller`
+	// shows the caller's own number (a warm transfer falls back to this number
+	// when the caller withholds theirs). `null` for imported `sip` numbers, whose
+	// carrier decides.
+	TransferCallerID Opt[PhoneNumberTransferCallerID] `json:"transfer_caller_id"`
+	// Deprecated, read `transfer_caller_id`. True when it is `original_caller`.
+	//
+	// Deprecated: the API no longer uses it.
+	ColdTransferUseOriginalCaller Opt[bool] `json:"cold_transfer_use_original_caller"`
+	// Deprecated, read `caller_id_sync_status`. Whether the carrier has confirmed
+	// the original caller policy for cold transfers, `null` while unknown.
+	//
+	// Deprecated: the API no longer uses it.
+	ColdTransferUseOriginalCallerEffective Opt[bool] `json:"cold_transfer_use_original_caller_effective"`
+	// `synced` once the carrier confirmed the policy, `pending` while it is being
+	// applied, `error` when the last attempt failed (send `retry_caller_id_sync`),
+	// `carrier_managed` for imported `sip` numbers.
+	CallerIDSyncStatus Opt[PhoneNumberCallerIDSyncStatus] `json:"caller_id_sync_status"`
+	// Why the last synchronization failed; empty otherwise.
+	CallerIDSyncError Opt[string]       `json:"caller_id_sync_error"`
+	Status            PhoneNumberStatus `json:"status"`
+	// Why the number is in `error`, `null` in every other status. `out_of_credit`
+	// means the API credit balance could not pay the number's daily fee, so the
+	// number is suspended and refuses calls. Top up API credit and it resumes by
+	// itself. A number left unpaid for 30 days is released. `provisioning_failed`
+	// means buying or importing the number did not finish and it cannot take
+	// calls. Release it, then buy or import the number again.
+	// `released_by_carrier` means the carrier took the number back, so it can no
+	// longer place or take calls, and its daily fee has stopped. Release it and
+	// buy another number. More values may be added, so treat an unknown one as a
+	// generic error.
+	StatusReason Opt[PhoneNumberStatusReason] `json:"status_reason"`
+	// What failed when status is `error`; empty otherwise.
+	StatusDetail Opt[string] `json:"status_detail"`
+	// Whether the number can place calls (outbound and warm-transfer consult
+	// legs): managed `twilio` always, imported `sip` only when a termination was
+	// configured.
+	SupportsOutbound Opt[bool] `json:"supports_outbound"`
+	// Imported `sip` numbers: the customer trunk's termination host.
+	TerminationURI Opt[string] `json:"termination_uri"`
+	// Imported `sip` numbers: the inbound digest username. Passwords are never
+	// echoed.
+	InboundAuthUsername Opt[string] `json:"inbound_auth_username"`
+	// Imported `sip` numbers: allowed source IPs/CIDRs.
+	InboundAllowedAddresses Opt[[]string] `json:"inbound_allowed_addresses"`
+	// Imported `sip` numbers: termination transport.
+	TerminationTransport Opt[string] `json:"termination_transport"`
+	// Imported `sip` numbers: the termination digest username. Passwords are never
+	// echoed.
+	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
+	// Imported `sip` numbers: custom SIP headers added to every outbound INVITE
+	// through the termination.
+	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
+	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
+	// WhatsApp settings). `null` for every other provider.
+	WhatsappPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
+	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
+	// belongs to. `null` for every other provider.
+	WhatsappAccountID Opt[string] `json:"whatsapp_account_id"`
+	// `whatsapp` numbers: the four switches, all keys always present (a key never
+	// set reads as its default: calling, messaging and typing indicator on, audio
+	// reply off). Change them with `PATCH
+	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
+	WhatsappSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
+	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
+	// this address. `null` for other numbers.
+	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
+	CreatedAt         string      `json:"created_at"`
+	UpdatedAt         string      `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneNumber) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneNumber) MarshalJSON() ([]byte, error) {
+	type plain PhoneNumber
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneNumber) UnmarshalJSON(data []byte) error {
+	type plain PhoneNumber
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// PhoneNumberCallerIDSyncStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberCallerIDSyncStatus string
+
+const (
+	PhoneNumberCallerIDSyncStatusSynced         PhoneNumberCallerIDSyncStatus = "synced"
+	PhoneNumberCallerIDSyncStatusPending        PhoneNumberCallerIDSyncStatus = "pending"
+	PhoneNumberCallerIDSyncStatusError          PhoneNumberCallerIDSyncStatus = "error"
+	PhoneNumberCallerIDSyncStatusCarrierManaged PhoneNumberCallerIDSyncStatus = "carrier_managed"
+)
+
+// PhoneNumberProvider is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberProvider string
+
+const (
+	PhoneNumberProviderLivekit  PhoneNumberProvider = "livekit"
+	PhoneNumberProviderTwilio   PhoneNumberProvider = "twilio"
+	PhoneNumberProviderSIP      PhoneNumberProvider = "sip"
+	PhoneNumberProviderWhatsapp PhoneNumberProvider = "whatsapp"
+)
+
+// PhoneNumberPurchasePayload is an object of the Agent API.
+type PhoneNumberPurchasePayload struct {
+	// `twilio` buys from the managed inventory (supports call transfer); `sip`
+	// imports a number you already own at your carrier; see the `sip` request
+	// variant.
+	Provider string `json:"provider"`
+	// E.164 number from `GET /v1/agent/available-phone-numbers`, e.g.
+	// +14155550123.
+	PhoneNumber string      `json:"phone_number"`
+	Label       Opt[string] `json:"label"`
+	// Bind an agent to answer inbound calls right away.
+	AgentID Opt[string] `json:"agent_id"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneNumberPurchasePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneNumberPurchasePayload) MarshalJSON() ([]byte, error) {
+	type plain PhoneNumberPurchasePayload
+	if t.Provider == "" {
+		t.Provider = "twilio"
+	}
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneNumberPurchasePayload) UnmarshalJSON(data []byte) error {
+	type plain PhoneNumberPurchasePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// PhoneNumberStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberStatus string
+
+const (
+	PhoneNumberStatusProvisioning PhoneNumberStatus = "provisioning"
+	PhoneNumberStatusActive       PhoneNumberStatus = "active"
+	PhoneNumberStatusError        PhoneNumberStatus = "error"
+	PhoneNumberStatusReleased     PhoneNumberStatus = "released"
+)
+
+// PhoneNumberStatusReason is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberStatusReason string
+
+const (
+	PhoneNumberStatusReasonOutOfCredit        PhoneNumberStatusReason = "out_of_credit"
+	PhoneNumberStatusReasonProvisioningFailed PhoneNumberStatusReason = "provisioning_failed"
+	PhoneNumberStatusReasonReleasedByCarrier  PhoneNumberStatusReason = "released_by_carrier"
+)
+
+// PhoneNumberSummary is an object of the Agent API.
+type PhoneNumberSummary struct {
+	PhoneNumberID string `json:"phone_number_id"`
+	WorkspaceID   string `json:"workspace_id"`
+	// E.164, e.g. +14155550123.
+	PhoneNumber string                     `json:"phone_number"`
+	Provider    PhoneNumberSummaryProvider `json:"provider"`
+	Label       Opt[string]                `json:"label"`
+	// Inbound calls route to this agent; unbound numbers ring busy.
+	AgentID Opt[string] `json:"agent_id"`
+	// Managed `twilio` numbers: the caller ID a transfer target sees, on cold and
+	// warm transfers alike. `agent_number` shows this number, `original_caller`
+	// shows the caller's own number (a warm transfer falls back to this number
+	// when the caller withholds theirs). `null` for imported `sip` numbers, whose
+	// carrier decides.
+	TransferCallerID Opt[PhoneNumberSummaryTransferCallerID] `json:"transfer_caller_id"`
+	// `synced` once the carrier confirmed the policy, `pending` while it is being
+	// applied, `error` when the last attempt failed (send `retry_caller_id_sync`),
+	// `carrier_managed` for imported `sip` numbers.
+	CallerIDSyncStatus Opt[PhoneNumberSummaryCallerIDSyncStatus] `json:"caller_id_sync_status"`
+	// Why the last synchronization failed; empty otherwise.
+	CallerIDSyncError Opt[string]              `json:"caller_id_sync_error"`
+	Status            PhoneNumberSummaryStatus `json:"status"`
+	// Why the number is in `error`, `null` in every other status. `out_of_credit`
+	// means the API credit balance could not pay the number's daily fee, so the
+	// number is suspended and refuses calls. Top up API credit and it resumes by
+	// itself. A number left unpaid for 30 days is released. `provisioning_failed`
+	// means buying or importing the number did not finish and it cannot take
+	// calls. Release it, then buy or import the number again.
+	// `released_by_carrier` means the carrier took the number back, so it can no
+	// longer place or take calls, and its daily fee has stopped. Release it and
+	// buy another number. More values may be added, so treat an unknown one as a
+	// generic error.
+	StatusReason Opt[PhoneNumberSummaryStatusReason] `json:"status_reason"`
+	// What failed when status is `error`; empty otherwise.
+	StatusDetail Opt[string] `json:"status_detail"`
+	// Whether the number can place calls (outbound and warm-transfer consult
+	// legs): managed `twilio` always, imported `sip` only when a termination was
+	// configured.
+	SupportsOutbound Opt[bool] `json:"supports_outbound"`
+	// Imported `sip` numbers: the customer trunk's termination host.
+	TerminationURI Opt[string] `json:"termination_uri"`
+	// Imported `sip` numbers: the inbound digest username. Passwords are never
+	// echoed.
+	InboundAuthUsername Opt[string] `json:"inbound_auth_username"`
+	// Imported `sip` numbers: allowed source IPs/CIDRs.
+	InboundAllowedAddresses Opt[[]string] `json:"inbound_allowed_addresses"`
+	// Imported `sip` numbers: termination transport.
+	TerminationTransport Opt[string] `json:"termination_transport"`
+	// Imported `sip` numbers: the termination digest username. Passwords are never
+	// echoed.
+	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
+	// Imported `sip` numbers: custom SIP headers added to every outbound INVITE
+	// through the termination.
+	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
+	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
+	// WhatsApp settings). `null` for every other provider.
+	WhatsappPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
+	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
+	// belongs to. `null` for every other provider.
+	WhatsappAccountID Opt[string] `json:"whatsapp_account_id"`
+	// `whatsapp` numbers: the four switches, all keys always present (a key never
+	// set reads as its default: calling, messaging and typing indicator on, audio
+	// reply off). Change them with `PATCH
+	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
+	WhatsappSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
+	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
+	// this address. `null` for other numbers.
+	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
+	CreatedAt         string      `json:"created_at"`
+	UpdatedAt         string      `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneNumberSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneNumberSummary) MarshalJSON() ([]byte, error) {
+	type plain PhoneNumberSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneNumberSummary) UnmarshalJSON(data []byte) error {
+	type plain PhoneNumberSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// PhoneNumberSummaryCallerIDSyncStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberSummaryCallerIDSyncStatus string
+
+const (
+	PhoneNumberSummaryCallerIDSyncStatusSynced         PhoneNumberSummaryCallerIDSyncStatus = "synced"
+	PhoneNumberSummaryCallerIDSyncStatusPending        PhoneNumberSummaryCallerIDSyncStatus = "pending"
+	PhoneNumberSummaryCallerIDSyncStatusError          PhoneNumberSummaryCallerIDSyncStatus = "error"
+	PhoneNumberSummaryCallerIDSyncStatusCarrierManaged PhoneNumberSummaryCallerIDSyncStatus = "carrier_managed"
+)
+
+// PhoneNumberSummaryProvider is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberSummaryProvider string
+
+const (
+	PhoneNumberSummaryProviderLivekit  PhoneNumberSummaryProvider = "livekit"
+	PhoneNumberSummaryProviderTwilio   PhoneNumberSummaryProvider = "twilio"
+	PhoneNumberSummaryProviderSIP      PhoneNumberSummaryProvider = "sip"
+	PhoneNumberSummaryProviderWhatsapp PhoneNumberSummaryProvider = "whatsapp"
+)
+
+// PhoneNumberSummaryStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberSummaryStatus string
+
+const (
+	PhoneNumberSummaryStatusProvisioning PhoneNumberSummaryStatus = "provisioning"
+	PhoneNumberSummaryStatusActive       PhoneNumberSummaryStatus = "active"
+	PhoneNumberSummaryStatusError        PhoneNumberSummaryStatus = "error"
+	PhoneNumberSummaryStatusReleased     PhoneNumberSummaryStatus = "released"
+)
+
+// PhoneNumberSummaryStatusReason is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberSummaryStatusReason string
+
+const (
+	PhoneNumberSummaryStatusReasonOutOfCredit        PhoneNumberSummaryStatusReason = "out_of_credit"
+	PhoneNumberSummaryStatusReasonProvisioningFailed PhoneNumberSummaryStatusReason = "provisioning_failed"
+	PhoneNumberSummaryStatusReasonReleasedByCarrier  PhoneNumberSummaryStatusReason = "released_by_carrier"
+)
+
+// PhoneNumberSummaryTransferCallerID is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberSummaryTransferCallerID string
+
+const (
+	PhoneNumberSummaryTransferCallerIDAgentNumber    PhoneNumberSummaryTransferCallerID = "agent_number"
+	PhoneNumberSummaryTransferCallerIDOriginalCaller PhoneNumberSummaryTransferCallerID = "original_caller"
+)
+
+// PhoneNumberTransferCallerID is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberTransferCallerID string
+
+const (
+	PhoneNumberTransferCallerIDAgentNumber    PhoneNumberTransferCallerID = "agent_number"
+	PhoneNumberTransferCallerIDOriginalCaller PhoneNumberTransferCallerID = "original_caller"
+)
+
+// PhoneNumberUpdatePayload is an object of the Agent API.
+type PhoneNumberUpdatePayload struct {
+	Label Opt[string] `json:"label"`
+	// Agent that answers this number's inbound calls. Explicit null unbinds; omit
+	// the field to keep the current binding.
+	AgentID Opt[string] `json:"agent_id"`
+	// Managed `twilio` numbers only: the caller ID a transfer target sees,
+	// `agent_number` (this number) or `original_caller` (the caller's own number).
+	// Applies to cold and warm transfers. It is a number setting, not agent
+	// config: no publish is needed and agent rollbacks leave it alone. Warm
+	// transfers follow it from the next call, cold transfers once
+	// `caller_id_sync_status` is `synced`. The deprecated boolean
+	// `cold_transfer_use_original_caller` is still accepted in its place.
+	TransferCallerID Opt[PhoneNumberUpdatePayloadTransferCallerID] `json:"transfer_caller_id"`
+	// Re-apply the current caller ID policy after a failed synchronization.
+	RetryCallerIDSync Opt[bool] `json:"retry_caller_id_sync"`
+	// `whatsapp` numbers only: a partial object of switches (`calling_enabled`,
+	// `messaging_enabled`, `audio_reply_enabled`, `typing_indicator_enabled`).
+	// Keys you send change, keys you omit or send as `null` stay. Turning calling
+	// on or off is also applied at Meta. The field itself cannot be `null`; omit
+	// it to change no switch.
+	WhatsappSettings Opt[WhatsAppSettingsPayload] `json:"whatsapp_settings"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t PhoneNumberUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t PhoneNumberUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain PhoneNumberUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *PhoneNumberUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain PhoneNumberUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// PhoneNumberUpdatePayloadTransferCallerID is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumberUpdatePayloadTransferCallerID string
+
+const (
+	PhoneNumberUpdatePayloadTransferCallerIDAgentNumber    PhoneNumberUpdatePayloadTransferCallerID = "agent_number"
+	PhoneNumberUpdatePayloadTransferCallerIDOriginalCaller PhoneNumberUpdatePayloadTransferCallerID = "original_caller"
+)
+
+// PhoneNumbersAvailableListParams holds the parameters of
+// agents.phone_numbers.available.list.
+type PhoneNumbersAvailableListParams struct {
+	// ISO 3166-1 alpha-2 country code; `US` or `CA`.
+	CountryCode Opt[string] `query:"country_code"`
+	// Restrict to one area code, e.g. 415.
+	AreaCode Opt[string] `query:"area_code"`
+	// The managed inventory is US/CA local numbers only; `toll_free` currently
+	// returns 400.
+	NumberType Opt[PhoneNumbersAvailableListParamsNumberType] `query:"number_type"`
+	// Inventory to search. Only the managed `twilio` inventory (call-transfer
+	// support) is available; the parameter is kept so importing your own numbers
+	// can extend it later.
+	Provider Opt[string] `query:"provider"`
+}
+
+// PhoneNumbersAvailableListParamsNumberType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type PhoneNumbersAvailableListParamsNumberType string
+
+const (
+	PhoneNumbersAvailableListParamsNumberTypeLocal    PhoneNumbersAvailableListParamsNumberType = "local"
+	PhoneNumbersAvailableListParamsNumberTypeTollFree PhoneNumbersAvailableListParamsNumberType = "toll_free"
+)
+
+// PhoneNumbersCreateParams is the body of agents.phone_numbers.create: *PhoneNumberPurchasePayload or *SipNumberImportPayload.
+type PhoneNumbersCreateParams interface{ isPhoneNumbersCreateParams() }
+
+func (*PhoneNumberPurchasePayload) isPhoneNumbersCreateParams() {}
+func (*SipNumberImportPayload) isPhoneNumbersCreateParams()     {}
+
+// PhoneNumbersListParams holds the parameters of agents.phone_numbers.list.
+type PhoneNumbersListParams struct {
+	// Exact E.164 match, e.g. +14155550123.
+	PhoneNumber Opt[string] `query:"phone_number"`
+	// Only numbers bound to this agent.
+	AgentID Opt[string] `query:"agent_id"`
+	Cursor  Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
 
 // PostCallWebhook is an object of the Agent API.
 type PostCallWebhook struct {
@@ -6286,6 +10849,103 @@ type SessionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Full desired trunk config for PUT /v1/agent/phone-numbers/{id}/sip-config.
+// Send the complete configuration; leaving a password empty beside a set
+// username keeps the stored one. `termination_headers` replaces the whole
+// header map (send `{}` to remove all custom headers).
+type SipNumberConfigPayload struct {
+	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
+	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
+	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
+	TerminationURI          Opt[string]                                     `json:"termination_uri"`
+	TerminationTransport    Opt[SipNumberConfigPayloadTerminationTransport] `json:"termination_transport"`
+	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
+	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
+	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t SipNumberConfigPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t SipNumberConfigPayload) MarshalJSON() ([]byte, error) {
+	type plain SipNumberConfigPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *SipNumberConfigPayload) UnmarshalJSON(data []byte) error {
+	type plain SipNumberConfigPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// SipNumberConfigPayloadTerminationTransport is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type SipNumberConfigPayloadTerminationTransport string
+
+const (
+	SipNumberConfigPayloadTerminationTransportAuto SipNumberConfigPayloadTerminationTransport = "auto"
+	SipNumberConfigPayloadTerminationTransportUdp  SipNumberConfigPayloadTerminationTransport = "udp"
+	SipNumberConfigPayloadTerminationTransportTcp  SipNumberConfigPayloadTerminationTransport = "tcp"
+	SipNumberConfigPayloadTerminationTransportTls  SipNumberConfigPayloadTerminationTransport = "tls"
+)
+
+// The `sip` variant of POST /v1/agent/phone-numbers: import a number that
+// stays at your carrier. Point your trunk's origination at our SIP host, give
+// inbound at least one authentication factor (digest and/or source CIDRs), and
+// optionally a termination host + credentials (plus custom `X-` headers for
+// every outbound INVITE) so the number can place calls. Nothing is rented:
+// carrier charges stay on your account, and imported numbers carry no
+// telephony charges at all: no monthly fee, no phone surcharge, no transfer
+// fees; you pay agent minutes only.
+type SipNumberImportPayload struct {
+	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
+	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
+	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
+	TerminationURI          Opt[string]                                     `json:"termination_uri"`
+	TerminationTransport    Opt[SipNumberImportPayloadTerminationTransport] `json:"termination_transport"`
+	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
+	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
+	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
+	PhoneNumber             string                                          `json:"phone_number"`
+	Label                   Opt[string]                                     `json:"label"`
+	AgentID                 Opt[string]                                     `json:"agent_id"`
+	Provider                string                                          `json:"provider"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t SipNumberImportPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t SipNumberImportPayload) MarshalJSON() ([]byte, error) {
+	type plain SipNumberImportPayload
+	if t.Provider == "" {
+		t.Provider = "sip"
+	}
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *SipNumberImportPayload) UnmarshalJSON(data []byte) error {
+	type plain SipNumberImportPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// SipNumberImportPayloadTerminationTransport is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type SipNumberImportPayloadTerminationTransport string
+
+const (
+	SipNumberImportPayloadTerminationTransportAuto SipNumberImportPayloadTerminationTransport = "auto"
+	SipNumberImportPayloadTerminationTransportUdp  SipNumberImportPayloadTerminationTransport = "udp"
+	SipNumberImportPayloadTerminationTransportTcp  SipNumberImportPayloadTerminationTransport = "tcp"
+	SipNumberImportPayloadTerminationTransportTls  SipNumberImportPayloadTerminationTransport = "tls"
+)
+
 // SystemToolsPatch is an object of the Agent API.
 type SystemToolsPatch struct {
 	HangUpCall                Opt[bool]                                   `json:"hang_up_call"`
@@ -6324,6 +10984,345 @@ const (
 	SystemToolsPatchHangUpCallFarewellModeFixed     SystemToolsPatchHangUpCallFarewellMode = "fixed"
 	SystemToolsPatchHangUpCallFarewellModeOff       SystemToolsPatchHangUpCallFarewellMode = "off"
 )
+
+// A template's config in the shape of the body of `PATCH
+// /v1/agent/agents/{agent_id}/config`. Only the settings the template sets are
+// present.
+type TemplateConfig struct {
+	Prompt        Opt[AgentPromptPatch]        `json:"prompt"`
+	Voice         Opt[AgentVoicePatch]         `json:"voice"`
+	ASR           Opt[AgentAsrPatch]           `json:"asr"`
+	Conversation  Opt[AgentConversationPatch]  `json:"conversation"`
+	Tools         Opt[AgentToolsPatch]         `json:"tools"`
+	Webhooks      Opt[AgentWebhooksPatch]      `json:"webhooks"`
+	KnowledgeBase Opt[AgentKnowledgeBasePatch] `json:"knowledge_base"`
+	Analysis      Opt[AgentAnalysisPatch]      `json:"analysis"`
+	Guardrails    Opt[AgentGuardrailsPatch]    `json:"guardrails"`
+	Context       Opt[AgentContextPatch]       `json:"context"`
+	LLM           Opt[AgentLLMPatch]           `json:"llm"`
+	// Default values for the {{placeholders}} in the configured text, used when
+	// the session supplies none (the map replaces as a whole), and on_missing for
+	// a placeholder with neither: keep leaves it as written (default), empty
+	// renders it as empty text, reject refuses the session.
+	Variables Opt[AgentVariablesPatch] `json:"variables"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t TemplateConfig) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t TemplateConfig) MarshalJSON() ([]byte, error) {
+	type plain TemplateConfig
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *TemplateConfig) UnmarshalJSON(data []byte) error {
+	type plain TemplateConfig
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// TestFolder is an object of the Agent API.
+type TestFolder struct {
+	FolderID    string `json:"folder_id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t TestFolder) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t TestFolder) MarshalJSON() ([]byte, error) {
+	type plain TestFolder
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *TestFolder) UnmarshalJSON(data []byte) error {
+	type plain TestFolder
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// TestFolderPayload is an object of the Agent API.
+type TestFolderPayload struct {
+	// 1-120 characters after leading and trailing whitespace is removed (a blank
+	// name is rejected). Unique within the workspace, case-sensitive.
+	Name string `json:"name"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t TestFolderPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t TestFolderPayload) MarshalJSON() ([]byte, error) {
+	type plain TestFolderPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *TestFolderPayload) UnmarshalJSON(data []byte) error {
+	type plain TestFolderPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// TestsBatchesCreateParams holds the parameters of
+// agents.tests.batches.create.
+type TestsBatchesCreateParams struct {
+	// Set to `true` to run every test attached to the agent. `false` is not
+	// accepted. Cannot be combined with `test_ids` or `folder_id`.
+	All Opt[bool] `json:"all"`
+	// Run only these tests, which must be attached to the agent. Cannot be
+	// combined with `all` or `folder_id`.
+	TestIDs Opt[[]string] `json:"test_ids"`
+	// Run only the tests of this test folder that are attached to the agent.
+	// Cannot be combined with `all` or `test_ids`.
+	FolderID Opt[string] `json:"folder_id"`
+	// Run every selected test this many times in this batch, in place of each
+	// test's own repeat count.
+	RepeatCount Opt[int] `json:"repeat_count"`
+	// A name for the batch, shown in the run history. 1 to 120 characters after
+	// leading and trailing whitespace is removed. Left out or null, the batch has
+	// no name. It does not select tests and goes with any of `all`, `test_ids` and
+	// `folder_id`.
+	Name Opt[string] `json:"name"`
+}
+
+// TestsBatchesGetParams holds the parameters of agents.tests.batches.get.
+type TestsBatchesGetParams struct {
+	// false leaves the runs out. `runs` is then an empty list and the answer is
+	// the counts alone, which is all a poll needs.
+	IncludeRuns Opt[bool] `query:"include_runs"`
+}
+
+// TestsBatchesListParams holds the parameters of agents.tests.batches.list.
+type TestsBatchesListParams struct {
+	Cursor   Opt[string] `query:"cursor"`
+	PageSize Opt[int]    `query:"page_size"`
+}
+
+// TestsFoldersListParams holds the parameters of agents.tests.folders.list.
+type TestsFoldersListParams struct {
+	Cursor Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// TestsListParams holds the parameters of agents.tests.list.
+type TestsListParams struct {
+	// Case-insensitive match on name.
+	Search Opt[string] `query:"search"`
+	// Only tests attached to this agent.
+	AgentID Opt[string] `query:"agent_id"`
+	// Only tests in this test folder. `root` or an empty value does not filter. An
+	// id that is not a folder lists nothing.
+	FolderID Opt[string]                  `query:"folder_id"`
+	TestType Opt[TestsListParamsTestType] `query:"test_type"`
+	Cursor   Opt[string]                  `query:"cursor"`
+	// 1-based page number, mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// TestsListParamsTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type TestsListParamsTestType string
+
+const (
+	TestsListParamsTestTypeNextReply  TestsListParamsTestType = "next_reply"
+	TestsListParamsTestTypeTool       TestsListParamsTestType = "tool"
+	TestsListParamsTestTypeSimulation TestsListParamsTestType = "simulation"
+)
+
+// TestsRunsListParams holds the parameters of agents.tests.runs.list.
+type TestsRunsListParams struct {
+	AgentID  Opt[string]                      `query:"agent_id"`
+	TestID   Opt[string]                      `query:"test_id"`
+	BatchID  Opt[string]                      `query:"batch_id"`
+	Status   Opt[TestsRunsListParamsStatus]   `query:"status"`
+	TestType Opt[TestsRunsListParamsTestType] `query:"test_type"`
+	Cursor   Opt[string]                      `query:"cursor"`
+	// 1-based page number, mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// TestsRunsListParamsStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type TestsRunsListParamsStatus string
+
+const (
+	TestsRunsListParamsStatusQueued    TestsRunsListParamsStatus = "queued"
+	TestsRunsListParamsStatusRunning   TestsRunsListParamsStatus = "running"
+	TestsRunsListParamsStatusPassed    TestsRunsListParamsStatus = "passed"
+	TestsRunsListParamsStatusFailed    TestsRunsListParamsStatus = "failed"
+	TestsRunsListParamsStatusError     TestsRunsListParamsStatus = "error"
+	TestsRunsListParamsStatusCancelled TestsRunsListParamsStatus = "cancelled"
+)
+
+// TestsRunsListParamsTestType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type TestsRunsListParamsTestType string
+
+const (
+	TestsRunsListParamsTestTypeNextReply  TestsRunsListParamsTestType = "next_reply"
+	TestsRunsListParamsTestTypeTool       TestsRunsListParamsTestType = "tool"
+	TestsRunsListParamsTestTypeSimulation TestsRunsListParamsTestType = "simulation"
+)
+
+// TestsSettingsGetParams holds the parameters of agents.tests.settings.get.
+type TestsSettingsGetParams struct {
+	// The workspace whose settings to use. Required when your team has more than
+	// one workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+}
+
+// TestsSettingsUpdateParams holds the parameters of
+// agents.tests.settings.update.
+type TestsSettingsUpdateParams struct {
+	// The workspace whose settings to use. Required when your team has more than
+	// one workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+	// Null goes back to the platform default. Left out, unchanged.
+	Judge Opt[AgentTestJudge] `json:"judge"`
+}
+
+// ToolHeader is an object of the Agent API.
+type ToolHeader struct {
+	Name string         `json:"name"`
+	Kind ToolHeaderKind `json:"kind"`
+	// Header value; null for write-only headers: the credential kinds
+	// (authorization_bearer / authorization_basic) and custom headers whose name
+	// looks like a credential (containing auth, token, secret, password, cookie,
+	// signature, credential, bearer, jwt, api-key or a standalone key).
+	Value Opt[string] `json:"value"`
+	// Whether a write-only header has a stored value; the value itself is never
+	// returned.
+	HasSecret Opt[bool] `json:"has_secret"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t ToolHeader) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t ToolHeader) MarshalJSON() ([]byte, error) {
+	type plain ToolHeader
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *ToolHeader) UnmarshalJSON(data []byte) error {
+	type plain ToolHeader
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// A header on the PATCH request: same as the create payload except that
+// `value` may be null.
+type ToolHeaderInput struct {
+	Name string `json:"name"`
+	// Header value, always present. A string sets the value (up to 4000
+	// characters, may contain `{{variables}}`); an empty string clears it; null
+	// keeps the value already stored for the header with the same name
+	// (case-insensitive) and kind, so a header read back from Get Tool with
+	// `value: null` can be sent back unchanged. null is accepted only for
+	// write-only headers: the credential kinds (authorization_bearer /
+	// authorization_basic) and custom headers whose name looks like a credential
+	// (containing auth, token, secret, password, cookie, signature, credential,
+	// bearer, jwt, api-key or a standalone key). Returns 422 when null is sent for
+	// any other header, when the same name appears twice alongside a null, or when
+	// no stored header has that name and kind.
+	Value Opt[string]              `json:"value"`
+	Kind  Opt[ToolHeaderInputKind] `json:"kind"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t ToolHeaderInput) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t ToolHeaderInput) MarshalJSON() ([]byte, error) {
+	type plain ToolHeaderInput
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *ToolHeaderInput) UnmarshalJSON(data []byte) error {
+	type plain ToolHeaderInput
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// ToolHeaderInputKind is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type ToolHeaderInputKind string
+
+const (
+	ToolHeaderInputKindCustom              ToolHeaderInputKind = "custom"
+	ToolHeaderInputKindAuthorizationBearer ToolHeaderInputKind = "authorization_bearer"
+	ToolHeaderInputKindAuthorizationBasic  ToolHeaderInputKind = "authorization_basic"
+)
+
+// ToolHeaderKind is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type ToolHeaderKind string
+
+const (
+	ToolHeaderKindCustom              ToolHeaderKind = "custom"
+	ToolHeaderKindAuthorizationBearer ToolHeaderKind = "authorization_bearer"
+	ToolHeaderKindAuthorizationBasic  ToolHeaderKind = "authorization_basic"
+)
+
+// ToolsListParams holds the parameters of agents.tools.list.
+type ToolsListParams struct {
+	// Case-insensitive match on name.
+	Search Opt[string] `query:"search"`
+	// Only tools attached to this agent's draft config.
+	AgentID Opt[string] `query:"agent_id"`
+	Cursor  Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// ToolsTestParams holds the parameters of agents.tools.test.
+type ToolsTestParams struct {
+	// Values for the tool's arguments, as the agent would supply them during a
+	// call. Omit for none.
+	Arguments Opt[map[string]any] `json:"arguments"`
+}
+
+// VersionsListParams holds the parameters of agents.versions.list.
+type VersionsListParams struct {
+	Cursor Opt[string] `query:"cursor"`
+	// 1-based page number; mutually exclusive with cursor.
+	Page         Opt[int]  `query:"page"`
+	IncludeTotal Opt[bool] `query:"include_total"`
+	PageSize     Opt[int]  `query:"page_size"`
+}
+
+// VersionsRollbackParams holds the parameters of agents.versions.rollback.
+type VersionsRollbackParams struct {
+	// Switch only while this is the live version number. Otherwise 409 with reason
+	// `live_changed` and nothing is written.
+	ExpectedLiveVersion Opt[int] `json:"expected_live_version"`
+	// Why the live version is moving. Kept on the deployment record.
+	Reason Opt[string] `json:"reason"`
+}
 
 // WebhookAnalysis is an object of the Agent API.
 type WebhookAnalysis struct {
@@ -6563,3 +11562,165 @@ const (
 	WebhookSessionStatusFailed    WebhookSessionStatus = "failed"
 	WebhookSessionStatusUnknown   WebhookSessionStatus = "unknown"
 )
+
+// WhatsAppAccount is an object of the Agent API.
+type WhatsAppAccount struct {
+	AccountID   string `json:"account_id"`
+	WorkspaceID string `json:"workspace_id"`
+	// Id of the WhatsApp Business Account at Meta.
+	WabaID string `json:"waba_id"`
+	// Id of the Meta app the account was connected with.
+	MetaAppID string `json:"meta_app_id"`
+	// The business's verified name at Meta; empty if Meta has none.
+	DisplayName string `json:"display_name"`
+	// `error` means the credentials stopped working (for example the access token
+	// was revoked); `status_detail` says why. Connecting another number of the
+	// same WABA with fresh credentials brings it back to `active`.
+	Status WhatsAppAccountStatus `json:"status"`
+	// Why the account is in `error`; empty otherwise.
+	StatusDetail string `json:"status_detail"`
+	// The callback URL to enter in your Meta app's WhatsApp webhook settings.
+	// Empty (`""`) when this deployment has no public origin configured.
+	WebhookCallbackURL string `json:"webhook_callback_url"`
+	// The verify token to enter next to the callback URL in your Meta app's
+	// webhook settings. Not a secret of the platform: it is the handshake value
+	// Meta sends back.
+	WebhookVerifyToken string `json:"webhook_verify_token"`
+	// When Meta's webhook handshake last succeeded. `null` until you have entered
+	// the callback URL and verify token in Meta and Meta has verified them; calls
+	// cannot reach your agent before that.
+	WebhookVerifiedAt Opt[string] `json:"webhook_verified_at"`
+	// The account's connected numbers, newest first.
+	PhoneNumbers []PhoneNumberSummary `json:"phone_numbers"`
+	CreatedAt    string               `json:"created_at"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t WhatsAppAccount) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t WhatsAppAccount) MarshalJSON() ([]byte, error) {
+	type plain WhatsAppAccount
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *WhatsAppAccount) UnmarshalJSON(data []byte) error {
+	type plain WhatsAppAccount
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// WhatsAppAccountConnectPayload is an object of the Agent API.
+type WhatsAppAccountConnectPayload struct {
+	// Id of your Meta app (the one whose webhook you will configure).
+	AppID string `json:"app_id"`
+	// Secret of your Meta app. Write-only: stored encrypted, used to verify Meta's
+	// webhook signatures, never returned.
+	AppSecret string `json:"app_secret"`
+	// Id of the WhatsApp Business Account (WABA) the number belongs to.
+	WabaID string `json:"waba_id"`
+	// Meta's id of the phone number to connect.
+	PhoneNumberID string `json:"phone_number_id"`
+	// System User access token issued for your Meta app, with the
+	// `whatsapp_business_management` and `whatsapp_business_messaging`
+	// permissions. Write-only: stored encrypted, never returned.
+	AccessToken string `json:"access_token"`
+	// Label of the number. Defaults to the verified business name.
+	Label Opt[string] `json:"label"`
+	// Agent to bind to the number. It must live in your default workspace, where
+	// the account is created.
+	AgentID Opt[string] `json:"agent_id"`
+	// Six-digit two-step verification PIN. Send it only when the number still
+	// needs to be registered for the Cloud API.
+	Pin Opt[string] `json:"pin"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t WhatsAppAccountConnectPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t WhatsAppAccountConnectPayload) MarshalJSON() ([]byte, error) {
+	type plain WhatsAppAccountConnectPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *WhatsAppAccountConnectPayload) UnmarshalJSON(data []byte) error {
+	type plain WhatsAppAccountConnectPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// WhatsAppAccountStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type WhatsAppAccountStatus string
+
+const (
+	WhatsAppAccountStatusActive WhatsAppAccountStatus = "active"
+	WhatsAppAccountStatusError  WhatsAppAccountStatus = "error"
+)
+
+// The four switches of a WhatsApp number, always all present.
+type WhatsAppSettings struct {
+	// Whether the number takes WhatsApp calls. Changing it also turns calling on
+	// or off at Meta, and Meta may refuse (Business Verification, messaging
+	// limit).
+	CallingEnabled bool `json:"calling_enabled"`
+	// Whether the agent replies to WhatsApp messages sent to this number.
+	MessagingEnabled bool `json:"messaging_enabled"`
+	// Reply to messages with a voice note instead of text. Off by default.
+	AudioReplyEnabled bool `json:"audio_reply_enabled"`
+	// Show the typing indicator while the agent prepares a reply.
+	TypingIndicatorEnabled bool `json:"typing_indicator_enabled"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t WhatsAppSettings) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t WhatsAppSettings) MarshalJSON() ([]byte, error) {
+	type plain WhatsAppSettings
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *WhatsAppSettings) UnmarshalJSON(data []byte) error {
+	type plain WhatsAppSettings
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Partial update of a WhatsApp number's switches: a key you send changes, a
+// key you omit (or send as `null`) keeps its value.
+type WhatsAppSettingsPayload struct {
+	// Turn calling on or off. Also applied at Meta, so it can fail with 502 or
+	// 503, and returns 409 while the WhatsApp account is not `active`.
+	CallingEnabled Opt[bool] `json:"calling_enabled"`
+	// Turn text-message replies on or off.
+	MessagingEnabled Opt[bool] `json:"messaging_enabled"`
+	// Reply with voice notes (`true`) or text (`false`).
+	AudioReplyEnabled Opt[bool] `json:"audio_reply_enabled"`
+	// Show or hide the typing indicator.
+	TypingIndicatorEnabled Opt[bool] `json:"typing_indicator_enabled"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t WhatsAppSettingsPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t WhatsAppSettingsPayload) MarshalJSON() ([]byte, error) {
+	type plain WhatsAppSettingsPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *WhatsAppSettingsPayload) UnmarshalJSON(data []byte) error {
+	type plain WhatsAppSettingsPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}

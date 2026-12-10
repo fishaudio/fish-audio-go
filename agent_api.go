@@ -57,7 +57,8 @@ type operation struct {
 	// params is a pointer to the request struct, or nil. Its fields tagged
 	// query are the query, json the body, form the multipart form.
 	params any
-	// body is "json", "multipart", or "" for an operation without a body.
+	// body is "json", "multipart", "raw" (Client.Request's JSON), or "" for
+	// an operation without a body.
 	body  string
 	retry retryClass
 	// timeout is the operation's own minimum time limit, for a slow one.
@@ -68,6 +69,11 @@ type operation struct {
 	// query replaces values of the query built from params; the pager uses
 	// it for the cursor of the next page.
 	query url.Values
+
+	// Client.Request's own query, form and JSON body, given whole.
+	rawQuery url.Values
+	form     map[string]any
+	raw      []byte
 }
 
 // endpoint is the method and path for messages, such as
@@ -512,6 +518,9 @@ func buildQuery(op *operation, o callOptions) (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
+	for k, v := range op.rawQuery {
+		query[k] = v
+	}
 	for k, v := range o.query {
 		query.Set(k, v)
 	}
@@ -566,6 +575,11 @@ func buildBody(op *operation, o callOptions) ([]byte, string, error) {
 			return nil, "", err
 		}
 		data, err := writeObject(fields, o.body)
+		return data, "application/json", err
+	case "multipart":
+		return buildForm(op, o.body)
+	case "raw":
+		data, err := rawBody(op.raw, o.body)
 		return data, "application/json", err
 	case "":
 		if len(o.body) > 0 {

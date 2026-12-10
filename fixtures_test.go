@@ -17,13 +17,14 @@ import (
 // SDK, and what the API answers.
 type fixture struct {
 	Name       string                     `json:"name"`
-	PathParams []string                   `json:"path_params"`
+	PathParams []json.RawMessage          `json:"path_params"`
 	Arguments  map[string]json.RawMessage `json:"arguments"`
 	Request    struct {
 		Method string            `json:"method"`
 		Path   string            `json:"path"`
 		Query  map[string]string `json:"query"`
 		JSON   json.RawMessage   `json:"json"`
+		Form   map[string]string `json:"form"`
 	} `json:"request"`
 	Response struct {
 		Status int             `json:"status"`
@@ -59,6 +60,13 @@ func TestAgents_Fixtures(t *testing.T) {
 					if !reflect.DeepEqual(query, f.Request.Query) {
 						t.Errorf("query %v, want %v", query, f.Request.Query)
 					}
+				}
+				if f.Request.Form != nil {
+					checkForm(t, r, f.Request.Form)
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(f.Response.Status)
+					_, _ = w.Write(f.Response.Body)
+					return
 				}
 				body, _ := io.ReadAll(r.Body)
 				if f.Request.JSON != nil {
@@ -119,15 +127,67 @@ func callFixture(t *testing.T, client *Client, f fixture) []reflect.Value {
 		t.Fatalf("no method for %s", f.Name)
 	}
 	args := []reflect.Value{reflect.ValueOf(context.Background())}
-	for _, id := range f.PathParams {
-		args = append(args, reflect.ValueOf(id))
+	for _, raw := range f.PathParams {
+		id := reflect.New(m.Type().In(len(args)))
+		if err := json.Unmarshal(raw, id.Interface()); err != nil {
+			t.Fatalf("path parameter %s: %v", raw, err)
+		}
+		args = append(args, id.Elem())
 	}
 	if m.Type().NumIn() > len(args)+1 {
-		params := reflect.New(m.Type().In(len(args)).Elem())
-		fillParams(t, params.Elem(), f.Arguments)
-		args = append(args, params)
+		in := m.Type().In(len(args))
+		if in.Kind() == reflect.Interface {
+			args = append(args, variant(t, in, f.Arguments))
+		} else {
+			params := reflect.New(in.Elem())
+			fillParams(t, params.Elem(), f.Arguments)
+			args = append(args, params)
+		}
 	}
 	return m.Call(args)
+}
+
+// variants are the members of each body with variants; the fixtures use the
+// first.
+var variants = map[reflect.Type][]reflect.Type{
+	reflect.TypeOf((*PhoneNumbersCreateParams)(nil)).Elem(): {
+		reflect.TypeOf(PhoneNumberPurchasePayload{}), reflect.TypeOf(SipNumberImportPayload{}),
+	},
+}
+
+func variant(t *testing.T, in reflect.Type, args map[string]json.RawMessage) reflect.Value {
+	t.Helper()
+	members, ok := variants[in]
+	if !ok {
+		t.Fatalf("no variants listed for %s", in)
+	}
+	params := reflect.New(members[0])
+	fillParams(t, params.Elem(), args)
+	return params
+}
+
+// checkForm checks a multipart/form-data request against the fixture's
+// fields; a file's fixture value is its content.
+func checkForm(t *testing.T, r *http.Request, want map[string]string) {
+	t.Helper()
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		t.Fatalf("form: %v", err)
+	}
+	got := map[string]string{}
+	for k, v := range r.MultipartForm.Value {
+		got[k] = strings.Join(v, ",")
+	}
+	for k, files := range r.MultipartForm.File {
+		f, _ := files[0].Open()
+		data, _ := io.ReadAll(f)
+		got[k] = string(data)
+		if files[0].Filename == "" {
+			t.Errorf("file %s has no name", k)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("form %v, want %v", got, want)
+	}
 }
 
 // fillParams sets each field of v whose json, query or form name is in args.
@@ -139,8 +199,25 @@ func fillParams(t *testing.T, v reflect.Value, args map[string]json.RawMessage) 
 		for _, key := range []string{"json", "query", "form"} {
 			name := field.Tag.Get(key)
 			if arg, ok := args[name]; ok && name != "" {
+				if key == "form" && isFileField(field.Type) {
+					var text string
+					_ = json.Unmarshal(arg, &text)
+					file := reflect.ValueOf(File{Name: name + ".txt", Content: strings.NewReader(text)})
+					if field.Type == fileType {
+						v.Field(i).Set(file)
+					} else {
+						v.Field(i).Set(reflect.ValueOf(Value(file.Interface().(File))))
+					}
+					used++
+					continue
+				}
 				if err := json.Unmarshal(arg, v.Field(i).Addr().Interface()); err != nil {
 					t.Fatalf("%s: %v", name, err)
+				}
+				// An Opt takes a value of another type as absent: here that is
+				// a generated field of the wrong type.
+				if o, ok := v.Field(i).Interface().(optional); ok && o.absent() && string(arg) != "null" {
+					t.Fatalf("%s: %s does not fit %s", name, arg, field.Type)
 				}
 				used++
 			}
@@ -149,6 +226,10 @@ func fillParams(t *testing.T, v reflect.Value, args map[string]json.RawMessage) 
 	if used != len(args) {
 		t.Fatalf("%d of %d arguments have a field", used, len(args))
 	}
+}
+
+func isFileField(t reflect.Type) bool {
+	return t == fileType || t == reflect.TypeOf(Opt[File]{})
 }
 
 func goFieldName(snake string) string {

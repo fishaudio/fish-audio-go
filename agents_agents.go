@@ -8,14 +8,40 @@ import (
 
 // AgentsService is the Agent API: client.Agents.
 type AgentsService struct {
-	client   *Client
-	Sessions *AgentsSessionsService
+	client           *Client
+	Config           *AgentsConfigService
+	Versions         *AgentsVersionsService
+	Deployments      *AgentsDeploymentsService
+	Tools            *AgentsToolsService
+	Knowledge        *AgentsKnowledgeService
+	Tests            *AgentsTestsService
+	PhoneNumbers     *AgentsPhoneNumbersService
+	WhatsappAccounts *AgentsWhatsappAccountsService
+	Integrations     *AgentsIntegrationsService
+	Sessions         *AgentsSessionsService
+	Calls            *AgentsCallsService
+	BackgroundSounds *AgentsBackgroundSoundsService
+	LLMModels        *AgentsLLMModelsService
+	Templates        *AgentsTemplatesService
 }
 
 func newAgentsService(c *Client) *AgentsService {
 	return &AgentsService{
-		client:   c,
-		Sessions: newAgentsSessionsService(c),
+		client:           c,
+		Config:           newAgentsConfigService(c),
+		Versions:         newAgentsVersionsService(c),
+		Deployments:      newAgentsDeploymentsService(c),
+		Tools:            newAgentsToolsService(c),
+		Knowledge:        newAgentsKnowledgeService(c),
+		Tests:            newAgentsTestsService(c),
+		PhoneNumbers:     newAgentsPhoneNumbersService(c),
+		WhatsappAccounts: newAgentsWhatsappAccountsService(c),
+		Integrations:     newAgentsIntegrationsService(c),
+		Sessions:         newAgentsSessionsService(c),
+		Calls:            newAgentsCallsService(c),
+		BackgroundSounds: newAgentsBackgroundSoundsService(c),
+		LLMModels:        newAgentsLLMModelsService(c),
+		Templates:        newAgentsTemplatesService(c),
 	}
 }
 
@@ -139,6 +165,102 @@ func (s *AgentsService) Delete(ctx context.Context, agentID string, opts ...Requ
 		retry:      retryNever,
 		noContent:  true,
 	}, opts, nil)
+}
+
+// GetWidget sends GET /v1/agent/agents/{agent_id}/widget.
+//
+// Unauthenticated display configuration for the embeddable `<fish-agent>`
+// widget. Only agents published as public are reachable. When the agent
+// restricts origins, the request `Origin` must match its allowed origins, the
+// same gate as anonymous session creation. Attributes set on the embed tag
+// override every field returned here.
+func (s *AgentsService) GetWidget(ctx context.Context, agentID string, opts ...RequestOptions) (*AgentWidget, error) {
+	var out AgentWidget
+	if err := s.client.send(ctx, &operation{
+		method:     "GET",
+		path:       "/v1/agent/agents/{agent_id}/widget",
+		pathParams: []string{agentID},
+		retry:      retryRead,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Clone sends POST /v1/agent/agents/{agent_id}/clone.
+//
+// Copy an agent into a new draft agent in the same workspace. The body is
+// optional: `name` (1 to 120 characters, like Create Agent) names the copy;
+// other fields are rejected with 422. Without a name the copy is named `<name>
+// copy`, with the source name cut to 115 characters so the name stays within
+// 120 and still ends in ` copy`; if that would be identical to the source's
+// own name, the copy is named `<name> copy 2` (cut the same way). The copy
+// keeps the source's description. It takes the source's draft configuration
+// (including secrets, tools, integration connections and the data retention
+// setting) and any workspace knowledge sources. It starts unpublished: publish
+// it before creating sessions with it. Public access, allowed origins and
+// session overrides start at their defaults.
+//
+// Not copied: the version history, agent-private knowledge sources, phone
+// numbers and tests. An archived source agent is a 404. Rename the copy with
+// `PATCH /v1/agent/agents/{agent_id}`.
+func (s *AgentsService) Clone(ctx context.Context, agentID string, params *AgentsCloneParams, opts ...RequestOptions) (*Agent, error) {
+	var out Agent
+	if err := s.client.send(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/agents/{agent_id}/clone",
+		pathParams: []string{agentID},
+		params:     params,
+		body:       "json",
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// TestCustomLLM sends POST /v1/agent/agents/{agent_id}/llm/custom/test.
+//
+// Check that the agent's saved custom LLM works. Fish sends one streamed
+// chat-completions turn to the endpoint saved in the draft's `llm.custom`,
+// using its `base_url`, `model`, API key and headers, with the draft's system
+// prompt, a fixed user message and the draft's tools, and reports what came
+// back. There is no request body.
+//
+// The test reads the draft, so a change saved with `PATCH
+// /v1/agent/agents/{agent_id}/config` can be tested right away. Calls use the
+// published version: publish once the test passes. To test a different
+// endpoint, save it to `llm.custom` first. An agent with no custom LLM, or one
+// saved without an API key, returns 422. Any request body field also returns
+// 422.
+//
+// Problems with your endpoint (unreachable or blocked host, timeout, a non-2xx
+// status, a reply that is not a server-sent-event stream) are not HTTP errors:
+// the call returns 200 and `error` says what went wrong. To branch on the
+// outcome, read `type` and `reason`: they use the same values as
+// `llm_endpoint_errors` in the session detail, so an error found here is the
+// one you would see on a call. `error` stays as a readable explanation.
+//
+// The test itself has fixed limits. It sends one turn and does not retry. Fish
+// waits up to 10 seconds for the response headers and up to 10 seconds for the
+// first content, and gives up after 20 seconds in total. It reads at most 256
+// KB of the response and does not follow redirects. The API key and your
+// custom headers are never written to logs or echoed back; where your
+// endpoint's reply quotes them, they are masked in `error`.
+//
+// Each team can make 30 of these calls per minute; the 31st within the same
+// minute returns 429 and the count starts again the next minute.
+func (s *AgentsService) TestCustomLLM(ctx context.Context, agentID string, opts ...RequestOptions) (*AgentCustomLLMTestResult, error) {
+	var out AgentCustomLLMTestResult
+	if err := s.client.send(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/agents/{agent_id}/llm/custom/test",
+		pathParams: []string{agentID},
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // Publish sends POST /v1/agent/agents/{agent_id}/publish.
