@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1](https://github.com/fishaudio/fish-audio-go/compare/v1.7.0...v1.7.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* hide the API key when the client is printed, return APIError for a 200 that is not a JSON object ([#74](https://github.com/fishaudio/fish-audio-go/issues/74)) ([2142356](https://github.com/fishaudio/fish-audio-go/commit/2142356f2b34eaed8981a8fd18728354d7258f4e))
+* **tts:** long audio is no longer cut at the default timeout ([#73](https://github.com/fishaudio/fish-audio-go/issues/73)) ([c607a02](https://github.com/fishaudio/fish-audio-go/commit/c607a027bcb356803a97fb29fc69202bf826a99f))
+
 ## [1.7.0](https://github.com/fishaudio/fish-audio-go/compare/v1.6.0...v1.7.0) (2026-12-09)
 
 
