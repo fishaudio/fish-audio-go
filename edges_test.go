@@ -210,7 +210,7 @@ func TestEdges_Pages(t *testing.T) {
 			t.Errorf("%s is read as a page", body)
 		}
 	}
-	_, client := newRecorder(t, reply(200, " {\"agents\": \n[], \"next_cursor\":5, \"total\":\"x\", \"has_more\":true}"))
+	_, client := newRecorder(t, reply(200, " {\"agents\": \n[], \"next_cursor\":true, \"total\":\"x\", \"has_more\":true}"))
 	page, err := client.Agents.List(ctx, nil)
 	if err != nil || page.NextCursor.IsSet() || page.Total.IsSet() {
 		t.Fatalf("page %+v err %v", page, err)
@@ -335,5 +335,22 @@ func TestEdges_CallerMistakes(t *testing.T) {
 	body := rec.get()[2].body
 	if err != nil || strings.Contains(body, "old") || strings.Count(body, `name="name"`) != 1 || !strings.Contains(body, "new content") {
 		t.Errorf("err %v, form %q", err, body)
+	}
+}
+
+func TestEdges_AWholeNumberCursorIsFollowed(t *testing.T) {
+	rec, client := newRecorder(t,
+		reply(200, `{"agents":[`+agentJSON+`],"has_more":true,"next_cursor":5}`),
+		reply(200, `{"agents":[`+agentJSON+`],"has_more":true,"next_cursor":1.5}`))
+	page, err := client.Agents.List(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for it := page.Iter(); it.Next(); {
+		n++
+	}
+	if n != 2 || rec.n() != 2 || !strings.Contains(rec.get()[1].query, "cursor=5") {
+		t.Errorf("%d items from %d pages, second query %q", n, rec.n(), rec.get()[1].query)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // Page is one page of a list of the Agent API. Items holds this page's
@@ -78,6 +79,12 @@ func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error
 	// A paging field of another type counts as absent: the list ends.
 	_ = json.Unmarshal(envelope["has_more"], &page.HasMore)
 	_ = json.Unmarshal(envelope["next_cursor"], &page.NextCursor)
+	// A whole number is followed as its digits, as in Python and TypeScript.
+	if raw := string(envelope["next_cursor"]); !page.NextCursor.IsSet() {
+		if _, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			page.NextCursor = Value(raw)
+		}
+	}
 	_ = json.Unmarshal(envelope["total"], &page.Total)
 	return page, nil
 }
