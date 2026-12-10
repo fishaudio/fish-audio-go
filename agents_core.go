@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	mathrand "math/rand"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -132,7 +133,7 @@ func agentHTTPClient(hc *http.Client) *http.Client {
 func (c *Client) send(ctx context.Context, op *operation, opts []RequestOptions, result any) error {
 	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
 	if err != nil {
-		return c.redact(err)
+		return err
 	}
 	if op.noContent {
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
@@ -154,7 +155,7 @@ func (c *Client) send(ctx context.Context, op *operation, opts []RequestOptions,
 // APIError.Body is left as it came.
 func (c *Client) redact(err error) error {
 	key := c.apiKey
-	if len(strings.TrimSpace(key)) < 8 || !strings.Contains(err.Error(), key) {
+	if key == "" || !strings.Contains(err.Error(), key) {
 		return err
 	}
 	var api *APIError
@@ -195,6 +196,14 @@ func isObject(body []byte) bool {
 // exchange sends op, again when its retry class and the answer allow it,
 // and returns the status, headers and body of a success.
 func (c *Client) exchange(ctx context.Context, op *operation, o callOptions) (int, http.Header, []byte, error) {
+	status, header, body, err := c.exchangeOnce(ctx, op, o)
+	if err != nil {
+		return 0, nil, nil, c.redact(err)
+	}
+	return status, header, body, nil
+}
+
+func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions) (int, http.Header, []byte, error) {
 	path, err := fillPath(op)
 	if err != nil {
 		return 0, nil, nil, err
@@ -290,18 +299,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		return 0, nil, nil, fmt.Errorf("fishaudio: cannot build %s: %w", op.endpoint(), err)
 	}
 	a.setHeaders(req)
-	if op.retry == retryNever && req.GetBody != nil {
-		// net/http sends a request with an Idempotency-Key header again by
-		// itself when a reused connection is lost after the request was
-		// written. A write of this kind is sent once: only a request that
-		// was not written at all may be sent again.
-		getBody := req.GetBody
-		req.GetBody = func() (io.ReadCloser, error) {
-			if written {
-				return nil, errors.New("the request was sent once and is not sent again")
-			}
-			return getBody()
-		}
+	if op.retry == retryNever {
+		hideIdempotencyKey(req.Header)
 	}
 
 	resp, err := c.agentHTTP.Do(req)
@@ -326,6 +325,11 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 			Header: resp.Header,
 		}
 	}
+	if readErr != nil && attemptCtx.Err() != nil {
+		// The time ran out while the body was read: a timeout, also when
+		// the status said to try again.
+		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
@@ -348,7 +352,10 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 	if a.mayHaveReached && op.retry != retryRead {
 		check = ". The API may have processed the request: check before you send it again"
 	}
-	if attemptCtx.Err() != nil {
+	var netErr net.Error
+	if attemptCtx.Err() != nil || (errors.As(err, &netErr) && netErr.Timeout()) {
+		// The attempt's own deadline, or one of the transport's own, such
+		// as ResponseHeaderTimeout.
 		return &timeoutError{msg: fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
 			op.endpoint(), limit, check), err: err}
 	}
@@ -385,6 +392,21 @@ func (a *attempt) setHeaders(req *http.Request) {
 	}
 	if a.op.retry == retryIdempotency {
 		req.Header.Set("Idempotency-Key", a.key)
+	}
+}
+
+// hideIdempotencyKey keeps net/http from sending a write again by itself.
+// net/http resends a request that carries an Idempotency-Key or
+// X-Idempotency-Key header when a reused connection is lost after the
+// request was written; a write of retry class never is sent once. The
+// header still goes out (header names are not case-sensitive on the wire),
+// but under a key net/http does not look up.
+func hideIdempotencyKey(h http.Header) {
+	for _, name := range []string{"Idempotency-Key", "X-Idempotency-Key"} {
+		if v, ok := h[name]; ok {
+			delete(h, name)
+			h[strings.ToLower(name)] = v
+		}
 	}
 }
 
@@ -439,7 +461,7 @@ func idempotencyKey(op *operation, o callOptions) (string, error) {
 		}
 	}
 	if !given {
-		return newUUID(), nil
+		return newUUID()
 	}
 	if strings.TrimSpace(key) == "" {
 		return "", errors.New("fishaudio: the idempotency key is blank. Pass a unique one, or leave it out and the SDK makes one")
@@ -447,12 +469,14 @@ func idempotencyKey(op *operation, o callOptions) (string, error) {
 	return key, nil
 }
 
-func newUUID() string {
+func newUUID() (string, error) {
 	var b [16]byte
-	_, _ = rand.Read(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("fishaudio: cannot make an idempotency key: %w", err)
+	}
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
 // fillPath puts the escaped ids into the path. An id that would address
@@ -505,11 +529,13 @@ func buildQuery(op *operation, o callOptions) (url.Values, error) {
 // queryValues is a query field as text: one value, one per item of a list,
 // or none for an absent field.
 func queryValues(v reflect.Value) []string {
-	if o, ok := v.Interface().(optional); ok {
-		if o.absent() {
+	if _, ok := v.Interface().(optional); ok {
+		// Absent and null are both left out: a query has no null.
+		out := v.MethodByName("Get").Call(nil)
+		if !out[1].Bool() {
 			return nil
 		}
-		v = v.MethodByName("Get").Call(nil)[0]
+		v = out[0]
 	}
 	if v.Kind() == reflect.Slice {
 		var out []string
@@ -673,4 +699,18 @@ func escapeID(id string) string {
 		b.WriteByte(hex[c&15])
 	}
 	return b.String()
+}
+
+// unionTag returns the string at key data's exact key (encoding/json would
+// also match another case), which names the member of a union.
+func unionTag(data []byte, key string) (string, bool) {
+	var head map[string]json.RawMessage
+	if json.Unmarshal(data, &head) != nil {
+		return "", false
+	}
+	var tag string
+	if raw := bytes.TrimSpace(head[key]); len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &tag) != nil {
+		return "", false
+	}
+	return tag, true
 }

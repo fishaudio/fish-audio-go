@@ -1,0 +1,6 @@
+# Files generated from the API specification (fishaudio/docs scripts/sdk) are
+# checked by the fixture test, not line by line: they are not counted.
+ignore:
+  - "agents_agents.go"
+  - "agents_sessions.go"
+  - "agents_types.go"

@@ -106,7 +106,7 @@ func Unwrap(body []byte, header http.Header, secrets ...string) (Event, error) {
 			"For a webhook-tool request, use Verify and check the tool's body template and content type."}
 	}
 	var kind string
-	if json.Unmarshal(head["event"], &kind) != nil {
+	if name := head["event"]; len(name) == 0 || name[0] != '"' || json.Unmarshal(name, &kind) != nil {
 		return Event{}, &PayloadError{`The signature is right, but the body is not an event: it has no "event" name. ` +
 			"For a webhook-tool request, use Verify."}
 	}

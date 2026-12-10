@@ -25,31 +25,36 @@ type Page[T any] struct {
 
 	raw  json.RawMessage
 	list *pageList[T]
+	// seen are the cursors asked for on the way to this page.
+	seen map[string]bool
 }
 
 // RawJSON returns the page as the API sent it, with every field.
 func (p *Page[T]) RawJSON() json.RawMessage { return p.raw }
 
-// pageList is what the pages of one list share: how to ask for the next one,
-// and the cursors already asked for.
+// pageList is what the pages of one list share: how to ask for the next one.
 type pageList[T any] struct {
 	ctx    context.Context
 	client *Client
 	op     operation
 	items  string
 	opts   []RequestOptions
-	seen   map[string]bool
 }
 
 // list sends op and returns its first page; the items are in the field items
 // of the response.
 func list[T any](ctx context.Context, c *Client, op *operation, items string, opts []RequestOptions) (*Page[T], error) {
-	l := &pageList[T]{ctx: ctx, client: c, op: *op, items: items, opts: opts, seen: map[string]bool{}}
+	l := &pageList[T]{ctx: ctx, client: c, op: *op, items: items, opts: opts}
+	page, err := l.fetch(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+	page.seen = map[string]bool{}
 	// The caller's own first cursor coming back would repeat the same pages.
 	if q, err := buildQuery(op, mergeOptions(opts)); err == nil && q.Get("cursor") != "" {
-		l.seen[q.Get("cursor")] = true
+		page.seen[q.Get("cursor")] = true
 	}
-	return l.fetch(ctx, op)
+	return page, nil
 }
 
 func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error) {
@@ -97,14 +102,23 @@ func isArray(raw json.RawMessage) bool {
 // cursor comes back that was asked for before.
 func (p *Page[T]) NextPage(ctx context.Context) (*Page[T], error) {
 	cursor, _ := p.NextCursor.Get()
-	if p.list == nil || !p.HasMore || cursor == "" || p.list.seen[cursor] {
+	if p.list == nil || !p.HasMore || cursor == "" || p.seen[cursor] {
 		return nil, nil
 	}
-	p.list.seen[cursor] = true
 	op := p.list.op
 	// cursor and page exclude each other.
 	op.query = url.Values{"cursor": {cursor}, "page": {""}}
-	return p.list.fetch(ctx, &op)
+	next, err := p.list.fetch(ctx, &op)
+	if err != nil {
+		// p is unchanged: NextPage may be called again.
+		return nil, err
+	}
+	next.seen = make(map[string]bool, len(p.seen)+1)
+	for k := range p.seen {
+		next.seen[k] = true
+	}
+	next.seen[cursor] = true
+	return next, nil
 }
 
 // Iter returns an iterator over the items of p and of the pages after it.

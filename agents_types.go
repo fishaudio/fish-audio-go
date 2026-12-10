@@ -503,13 +503,11 @@ func (u AgentAvatar) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON sets the member that the "type" field names.
 func (u *AgentAvatar) UnmarshalJSON(data []byte) error {
 	*u = AgentAvatar{raw: append(json.RawMessage(nil), data...)}
-	var head struct {
-		Tag string `json:"type"`
-	}
-	if json.Unmarshal(data, &head) != nil {
+	tag, ok := unionTag(data, "type")
+	if !ok {
 		return nil
 	}
-	switch head.Tag {
+	switch tag {
 	case "orb":
 		u.OfOrb = new(AgentOrbAvatar)
 		return json.Unmarshal(data, u.OfOrb)
@@ -3366,13 +3364,11 @@ func (u AgentSessionItem) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON sets the member that the "type" field names.
 func (u *AgentSessionItem) UnmarshalJSON(data []byte) error {
 	*u = AgentSessionItem{raw: append(json.RawMessage(nil), data...)}
-	var head struct {
-		Tag string `json:"type"`
-	}
-	if json.Unmarshal(data, &head) != nil {
+	tag, ok := unionTag(data, "type")
+	if !ok {
 		return nil
 	}
-	switch head.Tag {
+	switch tag {
 	case "message":
 		u.OfMessage = new(AgentSessionMessageItem)
 		return json.Unmarshal(data, u.OfMessage)
@@ -6406,13 +6402,11 @@ func (u WebhookPayload) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON sets the member that the "event" field names.
 func (u *WebhookPayload) UnmarshalJSON(data []byte) error {
 	*u = WebhookPayload{raw: append(json.RawMessage(nil), data...)}
-	var head struct {
-		Tag string `json:"event"`
-	}
-	if json.Unmarshal(data, &head) != nil {
+	tag, ok := unionTag(data, "event")
+	if !ok {
 		return nil
 	}
-	switch head.Tag {
+	switch tag {
 	case "call.ended":
 		u.OfCallEnded = new(CallEndedEvent)
 		return json.Unmarshal(data, u.OfCallEnded)

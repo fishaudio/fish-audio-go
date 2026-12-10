@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
@@ -707,11 +708,10 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 	}
 	if wait, ok := retryAfterHeader(header.Get("Retry-After"), time.Now()); ok {
 		e.RetryAfter = Value(wait)
-	} else {
-		var seconds float64
-		if json.Unmarshal(parsed.RetryAfter, &seconds) == nil && seconds >= 0 && seconds < 1e9 {
-			e.RetryAfter = Value(time.Duration(seconds * float64(time.Second)))
-		}
+	} else if wait, ok := retryAfterHeader(string(parsed.RetryAfter), time.Now()); ok {
+		// A number of seconds (the parser wants a digit first); null or
+		// any other value asks for nothing.
+		e.RetryAfter = Value(wait)
 	}
 }
 
@@ -723,8 +723,9 @@ func retryAfterHeader(value string, now time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	if seconds, err := strconv.ParseFloat(value, 64); err == nil && value[0] >= '0' && value[0] <= '9' {
-		if seconds > 1e9 {
-			return 0, false
+		if seconds > float64(math.MaxInt64/int64(time.Second)) {
+			// Longer than a Duration holds: far longer than anyone waits.
+			return time.Duration(math.MaxInt64), true
 		}
 		return time.Duration(seconds * float64(time.Second)), true
 	}

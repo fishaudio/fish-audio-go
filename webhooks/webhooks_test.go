@@ -175,17 +175,27 @@ func sameJSON(t *testing.T, got []byte, want json.RawMessage) {
 	}
 }
 
-// The event name is the key "event" exactly, as in the other SDKs.
+// The event name is a string at the key "event" exactly, as in the other
+// SDKs, and the payload's member is chosen by the same key.
 func TestUnwrapReadsTheEventKeyExactly(t *testing.T) {
 	defer func(saved func() time.Time) { now = saved }(now)
 	now = func() time.Time { return time.Unix(1796741400, 0) }
-	body := []byte(`{"EVENT":"call.ended"}`)
-	mac := hmac.New(sha256.New, []byte("x"))
-	mac.Write([]byte("1796741400." + string(body)))
-	header := http.Header{}
-	header.Set(SignatureHeader, "t=1796741400,v1="+hex.EncodeToString(mac.Sum(nil)))
-	var e *PayloadError
-	if _, err := Unwrap(body, header, "x"); !errors.As(err, &e) {
-		t.Fatalf("got %v, want a PayloadError", err)
+	signed := func(body string) http.Header {
+		mac := hmac.New(sha256.New, []byte("x"))
+		mac.Write([]byte("1796741400." + body))
+		header := http.Header{}
+		header.Set(SignatureHeader, "t=1796741400,v1="+hex.EncodeToString(mac.Sum(nil)))
+		return header
+	}
+	for _, body := range []string{`{"EVENT":"call.ended"}`, `{"event":null}`} {
+		var e *PayloadError
+		if _, err := Unwrap([]byte(body), signed(body), "x"); !errors.As(err, &e) {
+			t.Errorf("%s: got %v, want a PayloadError", body, err)
+		}
+	}
+	body := `{"event":"future","EVENT":"call.ended"}`
+	event, err := Unwrap([]byte(body), signed(body), "x")
+	if err != nil || event.Kind != "future" || event.Payload.OfCallEnded != nil {
+		t.Errorf("kind %q call ended %v err %v", event.Kind, event.Payload.OfCallEnded != nil, err)
 	}
 }

@@ -96,15 +96,67 @@ func TestAgents_AWriteIsSentOnce(t *testing.T) {
 // net/http by itself sends a request with an Idempotency-Key header again
 // when a reused connection is lost after the request was written.
 func TestAgents_AWriteWithACallersKeyIsSentOnce(t *testing.T) {
-	rec, client := newRecorder(t, reply(200, agentJSON), hangUp, reply(201, agentJSON))
-	ctx := context.Background()
-	if _, err := client.Agents.Get(ctx, "a1"); err != nil {
-		t.Fatal(err)
+	key := RequestOptions{AdditionalHeaders: map[string]string{"Idempotency-Key": "k1"}}
+	for name, write := range map[string]func(*Client) error{
+		"with a body": func(c *Client) error {
+			_, err := c.Agents.Create(context.Background(), &AgentCreatePayload{Name: "x"}, key)
+			return err
+		},
+		"without a body": func(c *Client) error { return c.Agents.Sessions.End(context.Background(), "s1", key) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, client := newRecorder(t, reply(200, agentJSON), hangUp, reply(201, agentJSON))
+			if _, err := client.Agents.Get(context.Background(), "a1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := write(client); err == nil || rec.n() != 2 {
+				t.Fatalf("err %v after %d requests, want an error after 2", err, rec.n())
+			}
+			if got := rec.get()[1].header.Get("Idempotency-Key"); got != "k1" {
+				t.Errorf("Idempotency-Key %q, want the caller's", got)
+			}
+		})
 	}
-	_, err := client.Agents.Create(ctx, &AgentCreatePayload{Name: "x"},
-		RequestOptions{AdditionalHeaders: map[string]string{"Idempotency-Key": "k1"}})
-	if err == nil || rec.n() != 2 {
-		t.Fatalf("err %v after %d requests, want an error after 2", err, rec.n())
+}
+
+// The time runs out while the body of a 503 is read: a timeout, not sent again.
+func TestAgents_AStalledBodyIsATimeout(t *testing.T) {
+	rec, client := newRecorder(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(503)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}, reply(200, agentJSON))
+	_, err := client.Agents.Get(context.Background(), "a1", RequestOptions{Timeout: 200 * time.Millisecond})
+	if !errors.Is(err, context.DeadlineExceeded) || rec.n() != 1 {
+		t.Fatalf("err %v after %d requests, want a timeout after 1", err, rec.n())
+	}
+}
+
+func TestAgents_RetryAfterValues(t *testing.T) {
+	for _, tt := range []struct {
+		header, body string
+		set          bool
+	}{
+		{"1000000001", `{}`, true}, // longer than any wait: left to the caller
+		{"0.5", `{}`, true},        // fractions
+		{"", `{"retry_after":null}`, false},
+		{"", `{"retry_after":"30"}`, false},
+		{"", `{"retry_after":2}`, true},
+	} {
+		h := http.Header{}
+		if tt.header != "" {
+			h.Set("Retry-After", tt.header)
+		}
+		var api *APIError
+		errors.As(newAPIError(429, "", tt.body, h), &api)
+		if api.RetryAfter.IsSet() != tt.set {
+			t.Errorf("%q %s: RetryAfter %v, want set %v", tt.header, tt.body, api.RetryAfter, tt.set)
+		}
+		if tt.header == "1000000001" {
+			if _, again := retryDelay(api, &operation{retry: retryRead}, 0); again {
+				t.Error("a wait of 31 years is taken")
+			}
+		}
 	}
 }
 
@@ -232,6 +284,34 @@ func TestAgents_PagesStopOnARepeatedCursor(t *testing.T) {
 	if q := rec.get()[1].query; q != "cursor=c1" {
 		t.Errorf("second page asked with %q, want the cursor alone", q)
 	}
+	// A second walk over the same pages is not cut short by the first.
+	ids = nil
+	for it := page.Iter(); it.Next(); {
+		ids = append(ids, it.Current().SessionID)
+	}
+	if strings.Join(ids, ",") != "s1,,s2" {
+		t.Errorf("second walk %q", ids)
+	}
+}
+
+// A failed NextPage leaves the page as it was: it can be asked again.
+func TestAgents_NextPageCanBeAskedAgain(t *testing.T) {
+	_, client := newRecorder(t,
+		reply(200, `{"sessions":[],"has_more":true,"next_cursor":"c1"}`),
+		reply(200, `{"sessions":[{"session_id":"s2"}],"has_more":false}`))
+	page, err := client.Agents.Sessions.List(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := page.NextPage(canceled); err == nil {
+		t.Fatal("no error with a canceled context")
+	}
+	next, err := page.NextPage(context.Background())
+	if err != nil || next == nil || len(next.Items) != 1 {
+		t.Fatalf("next %v err %v", next, err)
+	}
 }
 
 func TestAgents_PathIDs(t *testing.T) {
@@ -275,18 +355,31 @@ func TestAgents_TheKeyIsNotInErrors(t *testing.T) {
 	}
 }
 
-// A server or proxy that echoes the Authorization header in its message.
+// A server or proxy that echoes the Authorization header in its message,
+// on a call and on a list.
 func TestAgents_AnEchoedKeyIsRedacted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		_, _ = io.WriteString(w, `{"message":"bad header: `+r.Header.Get("Authorization")+`"}`)
 	}))
 	t.Cleanup(srv.Close)
-	client := NewClient(WithAPIKey("sk-marker-0123456789"), WithBaseURL(srv.URL))
-	_, err := client.Agents.Get(context.Background(), "a1")
-	var api *APIError
-	if !errors.As(err, &api) || strings.Contains(err.Error(), "marker") || !strings.Contains(err.Error(), "[redacted]") {
-		t.Fatalf("err %v", err)
+	client := NewClient(WithAPIKey("short"), WithBaseURL(srv.URL))
+	_, getErr := client.Agents.Get(context.Background(), "a1")
+	_, listErr := client.Agents.List(context.Background(), nil)
+	for _, err := range []error{getErr, listErr} {
+		var api *APIError
+		if !errors.As(err, &api) || strings.Contains(err.Error(), "short") || !strings.Contains(err.Error(), "[redacted]") {
+			t.Fatalf("err %v", err)
+		}
+	}
+}
+
+// A query has no null: Null is left out, as absent is.
+func TestAgents_NullIsLeftOutOfTheQuery(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, `{"agents":[],"has_more":false}`))
+	_, err := client.Agents.List(context.Background(), &AgentsListParams{Page: Null[int](), IncludeArchived: Null[bool](), Search: Value("a")})
+	if err != nil || rec.get()[0].query != "search=a" {
+		t.Fatalf("err %v query %q", err, rec.get()[0].query)
 	}
 }
 
