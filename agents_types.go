@@ -52,6 +52,97 @@ func (t *Agent) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// The asr section as the public API reads it: without the console-only noise
+// cancellation and speaker label switches.
+type AgentASRConfig struct {
+	Model        Opt[AgentASRConfigModel] `json:"model"`
+	Multilingual Opt[bool]                `json:"multilingual"`
+	// Enforces voice.speaking_language whatever multilingual says: speech
+	// recognized as another language reaches the agent as [unintelligible speech].
+	// Language is detected per utterance, so a short or heavily accented phrase in
+	// the speaking language can occasionally be detected as another language and
+	// replaced too. With deepgram:nova-3, speech in another language is usually
+	// not transcribed at all. Only enable it when you explicitly need to stop the
+	// agent from understanding other languages.
+	StrictLanguage Opt[bool]     `json:"strict_language"`
+	Keyterms       Opt[[]string] `json:"keyterms"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentASRConfig) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentASRConfig) MarshalJSON() ([]byte, error) {
+	type plain AgentASRConfig
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentASRConfig) UnmarshalJSON(data []byte) error {
+	type plain AgentASRConfig
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentASRConfigModel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentASRConfigModel string
+
+const (
+	AgentASRConfigModelDeepgramNova3                 AgentASRConfigModel = "deepgram:nova-3"
+	AgentASRConfigModelElevenlabsScribeV2Realtime    AgentASRConfigModel = "elevenlabs:scribe_v2_realtime"
+	AgentASRConfigModelElevenlabsScribeV2Medical     AgentASRConfigModel = "elevenlabs:scribe_v2_medical"
+	AgentASRConfigModelFishAudioTranscribeStream1    AgentASRConfigModel = "fish_audio:transcribe-stream-1"
+	AgentASRConfigModelFishAudioTranscribeStream2    AgentASRConfigModel = "fish_audio:transcribe-stream-2"
+	AgentASRConfigModelFishAudioTranscribeStream1Dev AgentASRConfigModel = "fish_audio:transcribe-stream-1-dev"
+)
+
+// AgentASRPatch is an object of the Agent API.
+type AgentASRPatch struct {
+	Model        Opt[AgentASRPatchModel] `json:"model"`
+	Multilingual Opt[bool]               `json:"multilingual"`
+	// Enforces voice.speaking_language whatever multilingual says: speech
+	// recognized as another language reaches the agent as [unintelligible speech].
+	// Language is detected per utterance, so a short or heavily accented phrase in
+	// the speaking language can occasionally be detected as another language and
+	// replaced too. With deepgram:nova-3, speech in another language is usually
+	// not transcribed at all. Only enable it when you explicitly need to stop the
+	// agent from understanding other languages.
+	StrictLanguage Opt[bool]     `json:"strict_language"`
+	Keyterms       Opt[[]string] `json:"keyterms"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentASRPatch) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentASRPatch) MarshalJSON() ([]byte, error) {
+	type plain AgentASRPatch
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentASRPatch) UnmarshalJSON(data []byte) error {
+	type plain AgentASRPatch
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentASRPatchModel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentASRPatchModel string
+
+const (
+	AgentASRPatchModelDeepgramNova3                 AgentASRPatchModel = "deepgram:nova-3"
+	AgentASRPatchModelElevenlabsScribeV2Realtime    AgentASRPatchModel = "elevenlabs:scribe_v2_realtime"
+	AgentASRPatchModelElevenlabsScribeV2Medical     AgentASRPatchModel = "elevenlabs:scribe_v2_medical"
+	AgentASRPatchModelFishAudioTranscribeStream1    AgentASRPatchModel = "fish_audio:transcribe-stream-1"
+	AgentASRPatchModelFishAudioTranscribeStream2    AgentASRPatchModel = "fish_audio:transcribe-stream-2"
+	AgentASRPatchModelFishAudioTranscribeStream1Dev AgentASRPatchModel = "fish_audio:transcribe-stream-1-dev"
+)
+
 // AgentAnalysisConfig is an object of the Agent API.
 type AgentAnalysisConfig struct {
 	Summary    Opt[AgentAnalysisSummaryConfig] `json:"summary"`
@@ -384,97 +475,6 @@ const (
 	AgentAnalysisSummaryPatchLanguageAf AgentAnalysisSummaryPatchLanguage = "af"
 )
 
-// The asr section as the public API reads it: without the console-only noise
-// cancellation and speaker label switches.
-type AgentAsrConfig struct {
-	Model        Opt[AgentAsrConfigModel] `json:"model"`
-	Multilingual Opt[bool]                `json:"multilingual"`
-	// Enforces voice.speaking_language whatever multilingual says: speech
-	// recognized as another language reaches the agent as [unintelligible speech].
-	// Language is detected per utterance, so a short or heavily accented phrase in
-	// the speaking language can occasionally be detected as another language and
-	// replaced too. With deepgram:nova-3, speech in another language is usually
-	// not transcribed at all. Only enable it when you explicitly need to stop the
-	// agent from understanding other languages.
-	StrictLanguage Opt[bool]     `json:"strict_language"`
-	Keyterms       Opt[[]string] `json:"keyterms"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentAsrConfig) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentAsrConfig) MarshalJSON() ([]byte, error) {
-	type plain AgentAsrConfig
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentAsrConfig) UnmarshalJSON(data []byte) error {
-	type plain AgentAsrConfig
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// AgentAsrConfigModel is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentAsrConfigModel string
-
-const (
-	AgentAsrConfigModelDeepgramNova3                 AgentAsrConfigModel = "deepgram:nova-3"
-	AgentAsrConfigModelElevenlabsScribeV2Realtime    AgentAsrConfigModel = "elevenlabs:scribe_v2_realtime"
-	AgentAsrConfigModelElevenlabsScribeV2Medical     AgentAsrConfigModel = "elevenlabs:scribe_v2_medical"
-	AgentAsrConfigModelFishAudioTranscribeStream1    AgentAsrConfigModel = "fish_audio:transcribe-stream-1"
-	AgentAsrConfigModelFishAudioTranscribeStream2    AgentAsrConfigModel = "fish_audio:transcribe-stream-2"
-	AgentAsrConfigModelFishAudioTranscribeStream1Dev AgentAsrConfigModel = "fish_audio:transcribe-stream-1-dev"
-)
-
-// AgentAsrPatch is an object of the Agent API.
-type AgentAsrPatch struct {
-	Model        Opt[AgentAsrPatchModel] `json:"model"`
-	Multilingual Opt[bool]               `json:"multilingual"`
-	// Enforces voice.speaking_language whatever multilingual says: speech
-	// recognized as another language reaches the agent as [unintelligible speech].
-	// Language is detected per utterance, so a short or heavily accented phrase in
-	// the speaking language can occasionally be detected as another language and
-	// replaced too. With deepgram:nova-3, speech in another language is usually
-	// not transcribed at all. Only enable it when you explicitly need to stop the
-	// agent from understanding other languages.
-	StrictLanguage Opt[bool]     `json:"strict_language"`
-	Keyterms       Opt[[]string] `json:"keyterms"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentAsrPatch) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentAsrPatch) MarshalJSON() ([]byte, error) {
-	type plain AgentAsrPatch
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentAsrPatch) UnmarshalJSON(data []byte) error {
-	type plain AgentAsrPatch
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// AgentAsrPatchModel is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentAsrPatchModel string
-
-const (
-	AgentAsrPatchModelDeepgramNova3                 AgentAsrPatchModel = "deepgram:nova-3"
-	AgentAsrPatchModelElevenlabsScribeV2Realtime    AgentAsrPatchModel = "elevenlabs:scribe_v2_realtime"
-	AgentAsrPatchModelElevenlabsScribeV2Medical     AgentAsrPatchModel = "elevenlabs:scribe_v2_medical"
-	AgentAsrPatchModelFishAudioTranscribeStream1    AgentAsrPatchModel = "fish_audio:transcribe-stream-1"
-	AgentAsrPatchModelFishAudioTranscribeStream2    AgentAsrPatchModel = "fish_audio:transcribe-stream-2"
-	AgentAsrPatchModelFishAudioTranscribeStream1Dev AgentAsrPatchModel = "fish_audio:transcribe-stream-1-dev"
-)
-
 // AgentAvatar is one of AgentOrbAvatar, AgentImageAvatar: the field
 // of that type is set, as the "type" field of the object says. For a
 // "type" this version of the SDK does not know, none is set, and RawJSON
@@ -489,13 +489,17 @@ type AgentAvatar struct {
 // RawJSON returns the object as the API sent it.
 func (u AgentAvatar) RawJSON() json.RawMessage { return u.raw }
 
-// MarshalJSON writes the member that is set.
+// MarshalJSON writes the member that is set, or else the object as the API
+// sent it, for a member this version of the SDK does not know.
 func (u AgentAvatar) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfOrb != nil:
 		return json.Marshal(u.OfOrb)
 	case u.OfImage != nil:
 		return json.Marshal(u.OfImage)
+	}
+	if u.raw != nil {
+		return u.raw, nil
 	}
 	return nil, errors.New("fishaudio: AgentAvatar has no member set")
 }
@@ -719,7 +723,7 @@ type AgentConfig struct {
 	ConfigHash    string                    `json:"config_hash"`
 	Prompt        AgentPromptConfigView     `json:"prompt"`
 	Voice         AgentVoiceConfig          `json:"voice"`
-	ASR           AgentAsrConfig            `json:"asr"`
+	ASR           AgentASRConfig            `json:"asr"`
 	Conversation  AgentConversationConfig   `json:"conversation"`
 	Tools         AgentToolsConfig          `json:"tools"`
 	Webhooks      AgentWebhooksConfig       `json:"webhooks"`
@@ -753,7 +757,7 @@ func (t *AgentConfig) UnmarshalJSON(data []byte) error {
 type AgentConfigPatch struct {
 	Prompt        Opt[AgentPromptPatch]        `json:"prompt"`
 	Voice         Opt[AgentVoicePatch]         `json:"voice"`
-	ASR           Opt[AgentAsrPatch]           `json:"asr"`
+	ASR           Opt[AgentASRPatch]           `json:"asr"`
 	Conversation  Opt[AgentConversationPatch]  `json:"conversation"`
 	Tools         Opt[AgentToolsPatch]         `json:"tools"`
 	Webhooks      Opt[AgentWebhooksPatch]      `json:"webhooks"`
@@ -1257,7 +1261,7 @@ const (
 	AgentCustomLLMTestResultReasonDnsFailed         AgentCustomLLMTestResultReason = "dns_failed"
 	AgentCustomLLMTestResultReasonConnectionRefused AgentCustomLLMTestResultReason = "connection_refused"
 	AgentCustomLLMTestResultReasonConnectionReset   AgentCustomLLMTestResultReason = "connection_reset"
-	AgentCustomLLMTestResultReasonTlsFailed         AgentCustomLLMTestResultReason = "tls_failed"
+	AgentCustomLLMTestResultReasonTLSFailed         AgentCustomLLMTestResultReason = "tls_failed"
 	AgentCustomLLMTestResultReasonAddressNotAllowed AgentCustomLLMTestResultReason = "address_not_allowed"
 	AgentCustomLLMTestResultReasonNotEventStream    AgentCustomLLMTestResultReason = "not_event_stream"
 	AgentCustomLLMTestResultReasonStreamIncomplete  AgentCustomLLMTestResultReason = "stream_incomplete"
@@ -3194,8 +3198,8 @@ type AgentSession struct {
 	UnattributedLLMUsage Opt[[]LLMMessageUsage]              `json:"unattributed_llm_usage"`
 	Items                Opt[[]AgentSessionItem]             `json:"items"`
 	Analysis             Opt[AgentSessionAnalysisResult]     `json:"analysis"`
-	LLMEndpointErrors    Opt[[]AgentSessionLlmEndpointError] `json:"llm_endpoint_errors"`
-	LLMFallbacks         Opt[[]AgentSessionLlmFallback]      `json:"llm_fallbacks"`
+	LLMEndpointErrors    Opt[[]AgentSessionLLMEndpointError] `json:"llm_endpoint_errors"`
+	LLMFallbacks         Opt[[]AgentSessionLLMFallback]      `json:"llm_fallbacks"`
 	EngineFallbacks      Opt[[]AgentSessionEngineFallback]   `json:"engine_fallbacks"`
 	// Per-turn latency, ascending by `turn_id`. Only returned when `include=turns`
 	// is set; null otherwise. A turn's messages and tool calls are in `items` with
@@ -3219,6 +3223,43 @@ func (t *AgentSession) UnmarshalJSON(data []byte) error {
 	type plain AgentSession
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// Per-session subset of the agent config's asr section, same field names.
+type AgentSessionASROverridesPayload struct {
+	// Speech recognition model for this session, same values as the agent's
+	// `asr.model`.
+	Model Opt[AgentSessionASROverridesPayloadModel] `json:"model"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionASROverridesPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionASROverridesPayload) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionASROverridesPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionASROverridesPayload) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionASROverridesPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionASROverridesPayloadModel is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionASROverridesPayloadModel string
+
+const (
+	AgentSessionASROverridesPayloadModelDeepgramNova3                 AgentSessionASROverridesPayloadModel = "deepgram:nova-3"
+	AgentSessionASROverridesPayloadModelElevenlabsScribeV2Realtime    AgentSessionASROverridesPayloadModel = "elevenlabs:scribe_v2_realtime"
+	AgentSessionASROverridesPayloadModelElevenlabsScribeV2Medical     AgentSessionASROverridesPayloadModel = "elevenlabs:scribe_v2_medical"
+	AgentSessionASROverridesPayloadModelFishAudioTranscribeStream1    AgentSessionASROverridesPayloadModel = "fish_audio:transcribe-stream-1"
+	AgentSessionASROverridesPayloadModelFishAudioTranscribeStream2    AgentSessionASROverridesPayloadModel = "fish_audio:transcribe-stream-2"
+	AgentSessionASROverridesPayloadModelFishAudioTranscribeStream1Dev AgentSessionASROverridesPayloadModel = "fish_audio:transcribe-stream-1-dev"
+)
 
 // AgentSessionAnalysisCriterionResult is an object of the Agent API.
 type AgentSessionAnalysisCriterionResult struct {
@@ -3344,43 +3385,6 @@ const (
 	AgentSessionAnsweredByHuman     AgentSessionAnsweredBy = "human"
 	AgentSessionAnsweredByVoicemail AgentSessionAnsweredBy = "voicemail"
 	AgentSessionAnsweredByUnknown   AgentSessionAnsweredBy = "unknown"
-)
-
-// Per-session subset of the agent config's asr section, same field names.
-type AgentSessionAsrOverridesPayload struct {
-	// Speech recognition model for this session, same values as the agent's
-	// `asr.model`.
-	Model Opt[AgentSessionAsrOverridesPayloadModel] `json:"model"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionAsrOverridesPayload) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionAsrOverridesPayload) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionAsrOverridesPayload
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionAsrOverridesPayload) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionAsrOverridesPayload
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// AgentSessionAsrOverridesPayloadModel is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentSessionAsrOverridesPayloadModel string
-
-const (
-	AgentSessionAsrOverridesPayloadModelDeepgramNova3                 AgentSessionAsrOverridesPayloadModel = "deepgram:nova-3"
-	AgentSessionAsrOverridesPayloadModelElevenlabsScribeV2Realtime    AgentSessionAsrOverridesPayloadModel = "elevenlabs:scribe_v2_realtime"
-	AgentSessionAsrOverridesPayloadModelElevenlabsScribeV2Medical     AgentSessionAsrOverridesPayloadModel = "elevenlabs:scribe_v2_medical"
-	AgentSessionAsrOverridesPayloadModelFishAudioTranscribeStream1    AgentSessionAsrOverridesPayloadModel = "fish_audio:transcribe-stream-1"
-	AgentSessionAsrOverridesPayloadModelFishAudioTranscribeStream2    AgentSessionAsrOverridesPayloadModel = "fish_audio:transcribe-stream-2"
-	AgentSessionAsrOverridesPayloadModelFishAudioTranscribeStream1Dev AgentSessionAsrOverridesPayloadModel = "fish_audio:transcribe-stream-1-dev"
 )
 
 // Per-session overrides of the agent's context switches (the config's
@@ -3606,7 +3610,8 @@ type AgentSessionItem struct {
 // RawJSON returns the object as the API sent it.
 func (u AgentSessionItem) RawJSON() json.RawMessage { return u.raw }
 
-// MarshalJSON writes the member that is set.
+// MarshalJSON writes the member that is set, or else the object as the API
+// sent it, for a member this version of the SDK does not know.
 func (u AgentSessionItem) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfMessage != nil:
@@ -3617,6 +3622,9 @@ func (u AgentSessionItem) MarshalJSON() ([]byte, error) {
 		return json.Marshal(u.OfTransfer)
 	case u.OfToolResult != nil:
 		return json.Marshal(u.OfToolResult)
+	}
+	if u.raw != nil {
+		return u.raw, nil
 	}
 	return nil, errors.New("fishaudio: AgentSessionItem has no member set")
 }
@@ -3698,6 +3706,200 @@ const (
 	AgentSessionKeypadMenuOutcomeSkipped  AgentSessionKeypadMenuOutcome = "skipped"
 )
 
+// AgentSessionLLMCustomRef is an object of the Agent API.
+type AgentSessionLLMCustomRef struct {
+	BaseURL string `json:"base_url"`
+	Model   string `json:"model"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionLLMCustomRef) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionLLMCustomRef) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionLLMCustomRef
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionLLMCustomRef) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionLLMCustomRef
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// One failed reply from the customer's own LLM endpoint, after the platform's
+// single retry within the request, or one reply the model's provider refused
+// (a platform model's included).
+//
+// - http_error: the endpoint answered with a non-2xx status. - timeout: no
+// response within the request timeout. - connection_error: the request got no
+// answer. `reason` is dns_failed, connection_refused, connection_reset,
+// tls_failed, address_not_allowed (an address the platform does not call) or
+// unknown. - invalid_response: a 2xx response that was not a usable reply.
+// `reason` is not_event_stream (a streamed request answered with something
+// else), stream_incomplete (the stream ended without a finish_reason, usage or
+// output), empty_reply (no text and no tool call), refused (the model's
+// provider finished the reply as a refusal, a content filter or a policy
+// block: `response_body` is what it said) or unknown.
+type AgentSessionLLMEndpointError struct {
+	OccurredAt          Opt[string]                             `json:"occurred_at"`
+	TurnID              Opt[int]                                `json:"turn_id"`
+	Type                AgentSessionLLMEndpointErrorType        `json:"type"`
+	Reason              Opt[AgentSessionLLMEndpointErrorReason] `json:"reason"`
+	StatusCode          Opt[int]                                `json:"status_code"`
+	ResponseBody        Opt[string]                             `json:"response_body"`
+	DurationMs          Opt[int]                                `json:"duration_ms"`
+	ConsecutiveFailures int                                     `json:"consecutive_failures"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionLLMEndpointError) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionLLMEndpointError) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionLLMEndpointError
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionLLMEndpointError) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionLLMEndpointError
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionLLMEndpointErrorReason is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionLLMEndpointErrorReason string
+
+const (
+	AgentSessionLLMEndpointErrorReasonDnsFailed         AgentSessionLLMEndpointErrorReason = "dns_failed"
+	AgentSessionLLMEndpointErrorReasonConnectionRefused AgentSessionLLMEndpointErrorReason = "connection_refused"
+	AgentSessionLLMEndpointErrorReasonConnectionReset   AgentSessionLLMEndpointErrorReason = "connection_reset"
+	AgentSessionLLMEndpointErrorReasonTLSFailed         AgentSessionLLMEndpointErrorReason = "tls_failed"
+	AgentSessionLLMEndpointErrorReasonAddressNotAllowed AgentSessionLLMEndpointErrorReason = "address_not_allowed"
+	AgentSessionLLMEndpointErrorReasonNotEventStream    AgentSessionLLMEndpointErrorReason = "not_event_stream"
+	AgentSessionLLMEndpointErrorReasonStreamIncomplete  AgentSessionLLMEndpointErrorReason = "stream_incomplete"
+	AgentSessionLLMEndpointErrorReasonEmptyReply        AgentSessionLLMEndpointErrorReason = "empty_reply"
+	AgentSessionLLMEndpointErrorReasonRefused           AgentSessionLLMEndpointErrorReason = "refused"
+	AgentSessionLLMEndpointErrorReasonUnknown           AgentSessionLLMEndpointErrorReason = "unknown"
+)
+
+// AgentSessionLLMEndpointErrorType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionLLMEndpointErrorType string
+
+const (
+	AgentSessionLLMEndpointErrorTypeHTTPError       AgentSessionLLMEndpointErrorType = "http_error"
+	AgentSessionLLMEndpointErrorTypeTimeout         AgentSessionLLMEndpointErrorType = "timeout"
+	AgentSessionLLMEndpointErrorTypeConnectionError AgentSessionLLMEndpointErrorType = "connection_error"
+	AgentSessionLLMEndpointErrorTypeInvalidResponse AgentSessionLLMEndpointErrorType = "invalid_response"
+)
+
+// One move of a reply to another model.
+//
+// - error: the model failed the request. - timeout: no reply within the
+// platform's own time limit (outside manual; in manual every model has a
+// first-token limit, 5 seconds when not set). - ttft_timeout: no first token
+// within the model's `ttft_timeout_ms`. - total_timeout: the reply, nothing of
+// it spoken yet, not finished within the model's `total_timeout_ms`. - empty:
+// the model's response stream broke off with no output and no end signal (a
+// provider failure). A reply the model finished with nothing in it is the
+// agent staying silent, not a fallback. - refused: the model's provider
+// finished the reply as a refusal with no output (a content filter or a policy
+// block), and the next model was asked instead. - kick_in: running in
+// parallel, the first fallback's reply was used because the agent's own model
+// had no first token within `kick_in_ms`.
+type AgentSessionLLMFallback struct {
+	OccurredAt Opt[string]                   `json:"occurred_at"`
+	TurnID     Opt[int]                      `json:"turn_id"`
+	From       AgentSessionLLMModelRef       `json:"from"`
+	To         AgentSessionLLMModelRef       `json:"to"`
+	Reason     AgentSessionLLMFallbackReason `json:"reason"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionLLMFallback) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionLLMFallback) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionLLMFallback
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionLLMFallback) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionLLMFallback
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionLLMFallbackReason is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionLLMFallbackReason string
+
+const (
+	AgentSessionLLMFallbackReasonError        AgentSessionLLMFallbackReason = "error"
+	AgentSessionLLMFallbackReasonTimeout      AgentSessionLLMFallbackReason = "timeout"
+	AgentSessionLLMFallbackReasonTTFTTimeout  AgentSessionLLMFallbackReason = "ttft_timeout"
+	AgentSessionLLMFallbackReasonTotalTimeout AgentSessionLLMFallbackReason = "total_timeout"
+	AgentSessionLLMFallbackReasonEmpty        AgentSessionLLMFallbackReason = "empty"
+	AgentSessionLLMFallbackReasonRefused      AgentSessionLLMFallbackReason = "refused"
+	AgentSessionLLMFallbackReasonKickIn       AgentSessionLLMFallbackReason = "kick_in"
+)
+
+// A model as the agent config names it: a platform model id in `model`, or a
+// customer endpoint in `custom` (never its key).
+type AgentSessionLLMModelRef struct {
+	Model  Opt[string]                   `json:"model"`
+	Custom Opt[AgentSessionLLMCustomRef] `json:"custom"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionLLMModelRef) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionLLMModelRef) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionLLMModelRef
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionLLMModelRef) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionLLMModelRef
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// Per-session subset of the agent config's llm section, same field names.
+type AgentSessionLLMOverridesPayload struct {
+	// Replaces the agent's `llm.fallback` for this session, same shape and rules.
+	// Each `custom` entry needs its `api_key`.
+	Fallback Opt[AgentLLMFallbackPayload] `json:"fallback"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionLLMOverridesPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionLLMOverridesPayload) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionLLMOverridesPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionLLMOverridesPayload) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionLLMOverridesPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // First-response latency of one turn, in whole milliseconds; null when it
 // could not be measured.
 type AgentSessionLatencySummary struct {
@@ -3754,200 +3956,6 @@ func (t *AgentSessionListenToken) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// AgentSessionLlmCustomRef is an object of the Agent API.
-type AgentSessionLlmCustomRef struct {
-	BaseURL string `json:"base_url"`
-	Model   string `json:"model"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionLlmCustomRef) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionLlmCustomRef) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionLlmCustomRef
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionLlmCustomRef) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionLlmCustomRef
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// One failed reply from the customer's own LLM endpoint, after the platform's
-// single retry within the request, or one reply the model's provider refused
-// (a platform model's included).
-//
-// - http_error: the endpoint answered with a non-2xx status. - timeout: no
-// response within the request timeout. - connection_error: the request got no
-// answer. `reason` is dns_failed, connection_refused, connection_reset,
-// tls_failed, address_not_allowed (an address the platform does not call) or
-// unknown. - invalid_response: a 2xx response that was not a usable reply.
-// `reason` is not_event_stream (a streamed request answered with something
-// else), stream_incomplete (the stream ended without a finish_reason, usage or
-// output), empty_reply (no text and no tool call), refused (the model's
-// provider finished the reply as a refusal, a content filter or a policy
-// block: `response_body` is what it said) or unknown.
-type AgentSessionLlmEndpointError struct {
-	OccurredAt          Opt[string]                             `json:"occurred_at"`
-	TurnID              Opt[int]                                `json:"turn_id"`
-	Type                AgentSessionLlmEndpointErrorType        `json:"type"`
-	Reason              Opt[AgentSessionLlmEndpointErrorReason] `json:"reason"`
-	StatusCode          Opt[int]                                `json:"status_code"`
-	ResponseBody        Opt[string]                             `json:"response_body"`
-	DurationMs          Opt[int]                                `json:"duration_ms"`
-	ConsecutiveFailures int                                     `json:"consecutive_failures"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionLlmEndpointError) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionLlmEndpointError) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionLlmEndpointError
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionLlmEndpointError) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionLlmEndpointError
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// AgentSessionLlmEndpointErrorReason is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentSessionLlmEndpointErrorReason string
-
-const (
-	AgentSessionLlmEndpointErrorReasonDnsFailed         AgentSessionLlmEndpointErrorReason = "dns_failed"
-	AgentSessionLlmEndpointErrorReasonConnectionRefused AgentSessionLlmEndpointErrorReason = "connection_refused"
-	AgentSessionLlmEndpointErrorReasonConnectionReset   AgentSessionLlmEndpointErrorReason = "connection_reset"
-	AgentSessionLlmEndpointErrorReasonTlsFailed         AgentSessionLlmEndpointErrorReason = "tls_failed"
-	AgentSessionLlmEndpointErrorReasonAddressNotAllowed AgentSessionLlmEndpointErrorReason = "address_not_allowed"
-	AgentSessionLlmEndpointErrorReasonNotEventStream    AgentSessionLlmEndpointErrorReason = "not_event_stream"
-	AgentSessionLlmEndpointErrorReasonStreamIncomplete  AgentSessionLlmEndpointErrorReason = "stream_incomplete"
-	AgentSessionLlmEndpointErrorReasonEmptyReply        AgentSessionLlmEndpointErrorReason = "empty_reply"
-	AgentSessionLlmEndpointErrorReasonRefused           AgentSessionLlmEndpointErrorReason = "refused"
-	AgentSessionLlmEndpointErrorReasonUnknown           AgentSessionLlmEndpointErrorReason = "unknown"
-)
-
-// AgentSessionLlmEndpointErrorType is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentSessionLlmEndpointErrorType string
-
-const (
-	AgentSessionLlmEndpointErrorTypeHTTPError       AgentSessionLlmEndpointErrorType = "http_error"
-	AgentSessionLlmEndpointErrorTypeTimeout         AgentSessionLlmEndpointErrorType = "timeout"
-	AgentSessionLlmEndpointErrorTypeConnectionError AgentSessionLlmEndpointErrorType = "connection_error"
-	AgentSessionLlmEndpointErrorTypeInvalidResponse AgentSessionLlmEndpointErrorType = "invalid_response"
-)
-
-// One move of a reply to another model.
-//
-// - error: the model failed the request. - timeout: no reply within the
-// platform's own time limit (outside manual; in manual every model has a
-// first-token limit, 5 seconds when not set). - ttft_timeout: no first token
-// within the model's `ttft_timeout_ms`. - total_timeout: the reply, nothing of
-// it spoken yet, not finished within the model's `total_timeout_ms`. - empty:
-// the model's response stream broke off with no output and no end signal (a
-// provider failure). A reply the model finished with nothing in it is the
-// agent staying silent, not a fallback. - refused: the model's provider
-// finished the reply as a refusal with no output (a content filter or a policy
-// block), and the next model was asked instead. - kick_in: running in
-// parallel, the first fallback's reply was used because the agent's own model
-// had no first token within `kick_in_ms`.
-type AgentSessionLlmFallback struct {
-	OccurredAt Opt[string]                   `json:"occurred_at"`
-	TurnID     Opt[int]                      `json:"turn_id"`
-	From       AgentSessionLlmModelRef       `json:"from"`
-	To         AgentSessionLlmModelRef       `json:"to"`
-	Reason     AgentSessionLlmFallbackReason `json:"reason"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionLlmFallback) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionLlmFallback) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionLlmFallback
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionLlmFallback) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionLlmFallback
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// AgentSessionLlmFallbackReason is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type AgentSessionLlmFallbackReason string
-
-const (
-	AgentSessionLlmFallbackReasonError        AgentSessionLlmFallbackReason = "error"
-	AgentSessionLlmFallbackReasonTimeout      AgentSessionLlmFallbackReason = "timeout"
-	AgentSessionLlmFallbackReasonTTFTTimeout  AgentSessionLlmFallbackReason = "ttft_timeout"
-	AgentSessionLlmFallbackReasonTotalTimeout AgentSessionLlmFallbackReason = "total_timeout"
-	AgentSessionLlmFallbackReasonEmpty        AgentSessionLlmFallbackReason = "empty"
-	AgentSessionLlmFallbackReasonRefused      AgentSessionLlmFallbackReason = "refused"
-	AgentSessionLlmFallbackReasonKickIn       AgentSessionLlmFallbackReason = "kick_in"
-)
-
-// A model as the agent config names it: a platform model id in `model`, or a
-// customer endpoint in `custom` (never its key).
-type AgentSessionLlmModelRef struct {
-	Model  Opt[string]                   `json:"model"`
-	Custom Opt[AgentSessionLlmCustomRef] `json:"custom"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionLlmModelRef) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionLlmModelRef) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionLlmModelRef
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionLlmModelRef) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionLlmModelRef
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// Per-session subset of the agent config's llm section, same field names.
-type AgentSessionLlmOverridesPayload struct {
-	// Replaces the agent's `llm.fallback` for this session, same shape and rules.
-	// Each `custom` entry needs its `api_key`.
-	Fallback Opt[AgentLLMFallbackPayload] `json:"fallback"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t AgentSessionLlmOverridesPayload) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t AgentSessionLlmOverridesPayload) MarshalJSON() ([]byte, error) {
-	type plain AgentSessionLlmOverridesPayload
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *AgentSessionLlmOverridesPayload) UnmarshalJSON(data []byte) error {
-	type plain AgentSessionLlmOverridesPayload
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
 // One transcript message; system messages never surface here.
 type AgentSessionMessageItem struct {
 	ID                  Opt[string]                  `json:"id"`
@@ -3959,7 +3967,7 @@ type AgentSessionMessageItem struct {
 	Content             string                       `json:"content"`
 	InputMedium         Opt[string]                  `json:"input_medium"`
 	FallbackReason      Opt[string]                  `json:"fallback_reason"`
-	AnsweredByModel     Opt[AgentSessionLlmModelRef] `json:"answered_by_model"`
+	AnsweredByModel     Opt[AgentSessionLLMModelRef] `json:"answered_by_model"`
 	TurnID              Opt[int]                     `json:"turn_id"`
 	// When the message was written to the session record, which is the order of
 	// the items. It is not when the message was said. An agent message is written
@@ -4066,8 +4074,8 @@ type AgentSessionOverridesPayload struct {
 	// Fish TTS speaks the Voice Library counterpart of that voice.
 	VoiceID  Opt[string]                               `json:"voice_id"`
 	Language Opt[AgentSessionOverridesPayloadLanguage] `json:"language"`
-	ASR      Opt[AgentSessionAsrOverridesPayload]      `json:"asr"`
-	LLM      Opt[AgentSessionLlmOverridesPayload]      `json:"llm"`
+	ASR      Opt[AgentSessionASROverridesPayload]      `json:"asr"`
+	LLM      Opt[AgentSessionLLMOverridesPayload]      `json:"llm"`
 
 	raw json.RawMessage
 }
@@ -4296,7 +4304,7 @@ const (
 	AgentSessionSourceDashboard AgentSessionSource = "dashboard"
 	AgentSessionSourcePublic    AgentSessionSource = "public"
 	AgentSessionSourcePhone     AgentSessionSource = "phone"
-	AgentSessionSourceWhatsapp  AgentSessionSource = "whatsapp"
+	AgentSessionSourceWhatsApp  AgentSessionSource = "whatsapp"
 )
 
 // AgentSessionStatus is a value the API knows; it may also send or accept a value
@@ -4468,7 +4476,7 @@ const (
 	AgentSessionSummarySourceDashboard AgentSessionSummarySource = "dashboard"
 	AgentSessionSummarySourcePublic    AgentSessionSummarySource = "public"
 	AgentSessionSummarySourcePhone     AgentSessionSummarySource = "phone"
-	AgentSessionSummarySourceWhatsapp  AgentSessionSummarySource = "whatsapp"
+	AgentSessionSummarySourceWhatsApp  AgentSessionSummarySource = "whatsapp"
 )
 
 // AgentSessionSummaryStatus is a value the API knows; it may also send or accept a value
@@ -6115,7 +6123,7 @@ type AgentTestRunLLMCharge struct {
 	Participant AgentTestRunLLMChargeParticipant `json:"participant"`
 	Model       string                           `json:"model"`
 	// What these tokens charged, in USD.
-	AmountUsd    string                       `json:"amount_usd"`
+	AmountUSD    string                       `json:"amount_usd"`
 	Input        Opt[AgentTestRunTokenCharge] `json:"input"`
 	CacheRead    Opt[AgentTestRunTokenCharge] `json:"cache_read"`
 	CacheWrite5m Opt[AgentTestRunTokenCharge] `json:"cache_write_5m"`
@@ -6183,9 +6191,9 @@ func (t *AgentTestRunModels) UnmarshalJSON(data []byte) error {
 // AgentTestRunPlatformFee is an object of the Agent API.
 type AgentTestRunPlatformFee struct {
 	// USD per agent reply.
-	RateUsd string `json:"rate_usd"`
+	RateUSD string `json:"rate_usd"`
 	// `agent_replies` times `rate_usd`.
-	AmountUsd string `json:"amount_usd"`
+	AmountUSD string `json:"amount_usd"`
 
 	raw json.RawMessage
 }
@@ -6295,7 +6303,7 @@ const (
 // AgentTestRunTokenCharge is an object of the Agent API.
 type AgentTestRunTokenCharge struct {
 	Tokens    int    `json:"tokens"`
-	AmountUsd string `json:"amount_usd"`
+	AmountUSD string `json:"amount_usd"`
 
 	raw json.RawMessage
 }
@@ -6320,7 +6328,7 @@ type AgentTestRunUsage struct {
 	AgentReplies Opt[int] `json:"agent_replies"`
 	// What the run was charged in USD. `0` on a finished run that is not charged.
 	// Null until the run's charge is settled.
-	CostUsd Opt[string] `json:"cost_usd"`
+	CostUSD Opt[string] `json:"cost_usd"`
 	// The fee per agent reply. Null unless charged.
 	PlatformFee Opt[AgentTestRunPlatformFee] `json:"platform_fee"`
 	// LLM tokens, one entry per participant and model, by token category. With
@@ -6504,8 +6512,8 @@ type AgentTestSimulationResult struct {
 	Conditions        Opt[[]AgentTestConditionResult]     `json:"conditions"`
 	Summary           Opt[string]                         `json:"summary"`
 	Passed            Opt[bool]                           `json:"passed"`
-	LLMEndpointErrors Opt[[]AgentSessionLlmEndpointError] `json:"llm_endpoint_errors"`
-	LLMFallbacks      Opt[[]AgentSessionLlmFallback]      `json:"llm_fallbacks"`
+	LLMEndpointErrors Opt[[]AgentSessionLLMEndpointError] `json:"llm_endpoint_errors"`
+	LLMFallbacks      Opt[[]AgentSessionLLMFallback]      `json:"llm_fallbacks"`
 
 	raw json.RawMessage
 }
@@ -6944,7 +6952,7 @@ type AgentTestTranscriptMessage struct {
 	NodeID          Opt[string]                    `json:"node_id"`
 	CreatedAt       Opt[string]                    `json:"created_at"`
 	Seq             Opt[int]                       `json:"seq"`
-	AnsweredByModel Opt[AgentSessionLlmModelRef]   `json:"answered_by_model"`
+	AnsweredByModel Opt[AgentSessionLLMModelRef]   `json:"answered_by_model"`
 	ToolLine        Opt[bool]                      `json:"tool_line"`
 
 	raw json.RawMessage
@@ -9129,7 +9137,7 @@ type CallEndedEvent struct {
 	EndedReason Opt[CallEndedEventEndedReason] `json:"ended_reason"`
 	// Failures of your custom LLM endpoint during the session. Empty on platform
 	// models, null when they could not be read.
-	LLMEndpointErrors Opt[[]AgentSessionLlmEndpointError] `json:"llm_endpoint_errors"`
+	LLMEndpointErrors Opt[[]AgentSessionLLMEndpointError] `json:"llm_endpoint_errors"`
 
 	raw json.RawMessage
 }
@@ -9886,7 +9894,7 @@ type LLMLongContextRates struct {
 	// A request whose prompt is larger than this many tokens bills at these rates.
 	// The prompt is its input, cache read and cache write tokens together.
 	OverPromptTokens    int           `json:"over_prompt_tokens"`
-	UsdPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
+	USDPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
 
 	raw json.RawMessage
 }
@@ -9913,7 +9921,7 @@ type LLMMessageTokenCost struct {
 	Category       LLMMessageTokenCostCategory `json:"category"`
 	Tokens         Opt[int]                    `json:"tokens"`
 	RatePerMillion Opt[string]                 `json:"rate_per_million"`
-	CostUsd        Opt[string]                 `json:"cost_usd"`
+	CostUSD        Opt[string]                 `json:"cost_usd"`
 	OccurredAt     Opt[string]                 `json:"occurred_at"`
 
 	raw json.RawMessage
@@ -9956,9 +9964,9 @@ type LLMMessageUsage struct {
 	UnbilledCallCount   Opt[int]                   `json:"unbilled_call_count"`
 	UsageComplete       Opt[bool]                  `json:"usage_complete"`
 	CallIDs             Opt[[]string]              `json:"call_ids"`
-	CostUsd             Opt[string]                `json:"cost_usd"`
-	BillableCostUsd     Opt[string]                `json:"billable_cost_usd"`
-	KnownCostUsd        Opt[string]                `json:"known_cost_usd"`
+	CostUSD             Opt[string]                `json:"cost_usd"`
+	BillableCostUSD     Opt[string]                `json:"billable_cost_usd"`
+	KnownCostUSD        Opt[string]                `json:"known_cost_usd"`
 	Tokens              Opt[[]LLMMessageTokenCost] `json:"tokens"`
 
 	raw json.RawMessage
@@ -10009,7 +10017,7 @@ type LLMModel struct {
 	IncludedInConversationRate bool `json:"included_in_conversation_rate"`
 	// What the model's tokens cost in USD per one million tokens, by token
 	// category, as decimal strings.
-	UsdPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
+	USDPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
 	// Rates that replace `usd_per_million_tokens` on a request with a long prompt.
 	// Null when the model has no such tier.
 	LongContext Opt[LLMLongContextRates] `json:"long_context"`
@@ -10358,15 +10366,15 @@ type PhoneNumber struct {
 	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
 	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
 	// WhatsApp settings). `null` for every other provider.
-	WhatsappPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
+	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
 	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
 	// belongs to. `null` for every other provider.
-	WhatsappAccountID Opt[string] `json:"whatsapp_account_id"`
+	WhatsAppAccountID Opt[string] `json:"whatsapp_account_id"`
 	// `whatsapp` numbers: the four switches, all keys always present (a key never
 	// set reads as its default: calling, messaging and typing indicator on, audio
 	// reply off). Change them with `PATCH
 	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
-	WhatsappSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
+	WhatsAppSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
 	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
 	// this address. `null` for other numbers.
 	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
@@ -10410,7 +10418,7 @@ const (
 	PhoneNumberProviderLivekit  PhoneNumberProvider = "livekit"
 	PhoneNumberProviderTwilio   PhoneNumberProvider = "twilio"
 	PhoneNumberProviderSIP      PhoneNumberProvider = "sip"
-	PhoneNumberProviderWhatsapp PhoneNumberProvider = "whatsapp"
+	PhoneNumberProviderWhatsApp PhoneNumberProvider = "whatsapp"
 )
 
 // PhoneNumberPurchasePayload is an object of the Agent API.
@@ -10525,15 +10533,15 @@ type PhoneNumberSummary struct {
 	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
 	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
 	// WhatsApp settings). `null` for every other provider.
-	WhatsappPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
+	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
 	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
 	// belongs to. `null` for every other provider.
-	WhatsappAccountID Opt[string] `json:"whatsapp_account_id"`
+	WhatsAppAccountID Opt[string] `json:"whatsapp_account_id"`
 	// `whatsapp` numbers: the four switches, all keys always present (a key never
 	// set reads as its default: calling, messaging and typing indicator on, audio
 	// reply off). Change them with `PATCH
 	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
-	WhatsappSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
+	WhatsAppSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
 	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
 	// this address. `null` for other numbers.
 	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
@@ -10577,7 +10585,7 @@ const (
 	PhoneNumberSummaryProviderLivekit  PhoneNumberSummaryProvider = "livekit"
 	PhoneNumberSummaryProviderTwilio   PhoneNumberSummaryProvider = "twilio"
 	PhoneNumberSummaryProviderSIP      PhoneNumberSummaryProvider = "sip"
-	PhoneNumberSummaryProviderWhatsapp PhoneNumberSummaryProvider = "whatsapp"
+	PhoneNumberSummaryProviderWhatsApp PhoneNumberSummaryProvider = "whatsapp"
 )
 
 // PhoneNumberSummaryStatus is a value the API knows; it may also send or accept a value
@@ -10640,7 +10648,7 @@ type PhoneNumberUpdatePayload struct {
 	// Keys you send change, keys you omit or send as `null` stay. Turning calling
 	// on or off is also applied at Meta. The field itself cannot be `null`; omit
 	// it to change no switch.
-	WhatsappSettings Opt[WhatsAppSettingsPayload] `json:"whatsapp_settings"`
+	WhatsAppSettings Opt[WhatsAppSettingsPayload] `json:"whatsapp_settings"`
 
 	raw json.RawMessage
 }
@@ -10694,11 +10702,11 @@ const (
 	PhoneNumbersAvailableListParamsNumberTypeTollFree PhoneNumbersAvailableListParamsNumberType = "toll_free"
 )
 
-// PhoneNumbersCreateParams is the body of agents.phone_numbers.create: *PhoneNumberPurchasePayload or *SipNumberImportPayload.
+// PhoneNumbersCreateParams is the body of agents.phone_numbers.create: *PhoneNumberPurchasePayload or *SIPNumberImportPayload.
 type PhoneNumbersCreateParams interface{ isPhoneNumbersCreateParams() }
 
 func (*PhoneNumberPurchasePayload) isPhoneNumbersCreateParams() {}
-func (*SipNumberImportPayload) isPhoneNumbersCreateParams()     {}
+func (*SIPNumberImportPayload) isPhoneNumbersCreateParams()     {}
 
 // PhoneNumbersListParams holds the parameters of agents.phone_numbers.list.
 type PhoneNumbersListParams struct {
@@ -10800,6 +10808,103 @@ func (t *PressKeysPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// Full desired trunk config for PUT /v1/agent/phone-numbers/{id}/sip-config.
+// Send the complete configuration; leaving a password empty beside a set
+// username keeps the stored one. `termination_headers` replaces the whole
+// header map (send `{}` to remove all custom headers).
+type SIPNumberConfigPayload struct {
+	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
+	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
+	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
+	TerminationURI          Opt[string]                                     `json:"termination_uri"`
+	TerminationTransport    Opt[SIPNumberConfigPayloadTerminationTransport] `json:"termination_transport"`
+	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
+	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
+	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t SIPNumberConfigPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t SIPNumberConfigPayload) MarshalJSON() ([]byte, error) {
+	type plain SIPNumberConfigPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *SIPNumberConfigPayload) UnmarshalJSON(data []byte) error {
+	type plain SIPNumberConfigPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// SIPNumberConfigPayloadTerminationTransport is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type SIPNumberConfigPayloadTerminationTransport string
+
+const (
+	SIPNumberConfigPayloadTerminationTransportAuto SIPNumberConfigPayloadTerminationTransport = "auto"
+	SIPNumberConfigPayloadTerminationTransportUDP  SIPNumberConfigPayloadTerminationTransport = "udp"
+	SIPNumberConfigPayloadTerminationTransportTCP  SIPNumberConfigPayloadTerminationTransport = "tcp"
+	SIPNumberConfigPayloadTerminationTransportTLS  SIPNumberConfigPayloadTerminationTransport = "tls"
+)
+
+// The `sip` variant of POST /v1/agent/phone-numbers: import a number that
+// stays at your carrier. Point your trunk's origination at our SIP host, give
+// inbound at least one authentication factor (digest and/or source CIDRs), and
+// optionally a termination host + credentials (plus custom `X-` headers for
+// every outbound INVITE) so the number can place calls. Nothing is rented:
+// carrier charges stay on your account, and imported numbers carry no
+// telephony charges at all: no monthly fee, no phone surcharge, no transfer
+// fees; you pay agent minutes only.
+type SIPNumberImportPayload struct {
+	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
+	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
+	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
+	TerminationURI          Opt[string]                                     `json:"termination_uri"`
+	TerminationTransport    Opt[SIPNumberImportPayloadTerminationTransport] `json:"termination_transport"`
+	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
+	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
+	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
+	PhoneNumber             string                                          `json:"phone_number"`
+	Label                   Opt[string]                                     `json:"label"`
+	AgentID                 Opt[string]                                     `json:"agent_id"`
+	Provider                string                                          `json:"provider"`
+
+	raw json.RawMessage
+}
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t SIPNumberImportPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t SIPNumberImportPayload) MarshalJSON() ([]byte, error) {
+	type plain SIPNumberImportPayload
+	if t.Provider == "" {
+		t.Provider = "sip"
+	}
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *SIPNumberImportPayload) UnmarshalJSON(data []byte) error {
+	type plain SIPNumberImportPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// SIPNumberImportPayloadTerminationTransport is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type SIPNumberImportPayloadTerminationTransport string
+
+const (
+	SIPNumberImportPayloadTerminationTransportAuto SIPNumberImportPayloadTerminationTransport = "auto"
+	SIPNumberImportPayloadTerminationTransportUDP  SIPNumberImportPayloadTerminationTransport = "udp"
+	SIPNumberImportPayloadTerminationTransportTCP  SIPNumberImportPayloadTerminationTransport = "tcp"
+	SIPNumberImportPayloadTerminationTransportTLS  SIPNumberImportPayloadTerminationTransport = "tls"
+)
+
 // SessionsGetParams holds the parameters of agents.sessions.get.
 type SessionsGetParams struct {
 	// Comma-separated extra sections to return. Allowed values: `turns` (per-turn
@@ -10849,103 +10954,6 @@ type SessionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Full desired trunk config for PUT /v1/agent/phone-numbers/{id}/sip-config.
-// Send the complete configuration; leaving a password empty beside a set
-// username keeps the stored one. `termination_headers` replaces the whole
-// header map (send `{}` to remove all custom headers).
-type SipNumberConfigPayload struct {
-	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
-	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
-	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
-	TerminationURI          Opt[string]                                     `json:"termination_uri"`
-	TerminationTransport    Opt[SipNumberConfigPayloadTerminationTransport] `json:"termination_transport"`
-	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
-	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
-	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t SipNumberConfigPayload) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t SipNumberConfigPayload) MarshalJSON() ([]byte, error) {
-	type plain SipNumberConfigPayload
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *SipNumberConfigPayload) UnmarshalJSON(data []byte) error {
-	type plain SipNumberConfigPayload
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// SipNumberConfigPayloadTerminationTransport is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type SipNumberConfigPayloadTerminationTransport string
-
-const (
-	SipNumberConfigPayloadTerminationTransportAuto SipNumberConfigPayloadTerminationTransport = "auto"
-	SipNumberConfigPayloadTerminationTransportUdp  SipNumberConfigPayloadTerminationTransport = "udp"
-	SipNumberConfigPayloadTerminationTransportTcp  SipNumberConfigPayloadTerminationTransport = "tcp"
-	SipNumberConfigPayloadTerminationTransportTls  SipNumberConfigPayloadTerminationTransport = "tls"
-)
-
-// The `sip` variant of POST /v1/agent/phone-numbers: import a number that
-// stays at your carrier. Point your trunk's origination at our SIP host, give
-// inbound at least one authentication factor (digest and/or source CIDRs), and
-// optionally a termination host + credentials (plus custom `X-` headers for
-// every outbound INVITE) so the number can place calls. Nothing is rented:
-// carrier charges stay on your account, and imported numbers carry no
-// telephony charges at all: no monthly fee, no phone surcharge, no transfer
-// fees; you pay agent minutes only.
-type SipNumberImportPayload struct {
-	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
-	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
-	InboundAllowedAddresses Opt[[]string]                                   `json:"inbound_allowed_addresses"`
-	TerminationURI          Opt[string]                                     `json:"termination_uri"`
-	TerminationTransport    Opt[SipNumberImportPayloadTerminationTransport] `json:"termination_transport"`
-	TerminationAuthUsername Opt[string]                                     `json:"termination_auth_username"`
-	TerminationAuthPassword Opt[string]                                     `json:"termination_auth_password"`
-	TerminationHeaders      Opt[map[string]string]                          `json:"termination_headers"`
-	PhoneNumber             string                                          `json:"phone_number"`
-	Label                   Opt[string]                                     `json:"label"`
-	AgentID                 Opt[string]                                     `json:"agent_id"`
-	Provider                string                                          `json:"provider"`
-
-	raw json.RawMessage
-}
-
-// RawJSON returns the object as the API sent it, with every field.
-func (t SipNumberImportPayload) RawJSON() json.RawMessage { return t.raw }
-
-// MarshalJSON leaves an absent Opt out.
-func (t SipNumberImportPayload) MarshalJSON() ([]byte, error) {
-	type plain SipNumberImportPayload
-	if t.Provider == "" {
-		t.Provider = "sip"
-	}
-	return marshalObject(plain(t))
-}
-
-// UnmarshalJSON keeps the object in RawJSON.
-func (t *SipNumberImportPayload) UnmarshalJSON(data []byte) error {
-	type plain SipNumberImportPayload
-	return unmarshalObject(data, (*plain)(t), &t.raw)
-}
-
-// SipNumberImportPayloadTerminationTransport is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for.
-type SipNumberImportPayloadTerminationTransport string
-
-const (
-	SipNumberImportPayloadTerminationTransportAuto SipNumberImportPayloadTerminationTransport = "auto"
-	SipNumberImportPayloadTerminationTransportUdp  SipNumberImportPayloadTerminationTransport = "udp"
-	SipNumberImportPayloadTerminationTransportTcp  SipNumberImportPayloadTerminationTransport = "tcp"
-	SipNumberImportPayloadTerminationTransportTls  SipNumberImportPayloadTerminationTransport = "tls"
-)
-
 // SystemToolsPatch is an object of the Agent API.
 type SystemToolsPatch struct {
 	HangUpCall                Opt[bool]                                   `json:"hang_up_call"`
@@ -10991,7 +10999,7 @@ const (
 type TemplateConfig struct {
 	Prompt        Opt[AgentPromptPatch]        `json:"prompt"`
 	Voice         Opt[AgentVoicePatch]         `json:"voice"`
-	ASR           Opt[AgentAsrPatch]           `json:"asr"`
+	ASR           Opt[AgentASRPatch]           `json:"asr"`
 	Conversation  Opt[AgentConversationPatch]  `json:"conversation"`
 	Tools         Opt[AgentToolsPatch]         `json:"tools"`
 	Webhooks      Opt[AgentWebhooksPatch]      `json:"webhooks"`
@@ -11383,7 +11391,8 @@ type WebhookPayload struct {
 // RawJSON returns the object as the API sent it.
 func (u WebhookPayload) RawJSON() json.RawMessage { return u.raw }
 
-// MarshalJSON writes the member that is set.
+// MarshalJSON writes the member that is set, or else the object as the API
+// sent it, for a member this version of the SDK does not know.
 func (u WebhookPayload) MarshalJSON() ([]byte, error) {
 	switch {
 	case u.OfCallEnded != nil:
@@ -11394,6 +11403,9 @@ func (u WebhookPayload) MarshalJSON() ([]byte, error) {
 		return json.Marshal(u.OfPhoneCallDialFinished)
 	case u.OfCallInbound != nil:
 		return json.Marshal(u.OfCallInbound)
+	}
+	if u.raw != nil {
+		return u.raw, nil
 	}
 	return nil, errors.New("fishaudio: WebhookPayload has no member set")
 }
@@ -11548,7 +11560,7 @@ const (
 	WebhookSessionSourceDashboard WebhookSessionSource = "dashboard"
 	WebhookSessionSourcePublic    WebhookSessionSource = "public"
 	WebhookSessionSourcePhone     WebhookSessionSource = "phone"
-	WebhookSessionSourceWhatsapp  WebhookSessionSource = "whatsapp"
+	WebhookSessionSourceWhatsApp  WebhookSessionSource = "whatsapp"
 )
 
 // WebhookSessionStatus is a value the API knows; it may also send or accept a value

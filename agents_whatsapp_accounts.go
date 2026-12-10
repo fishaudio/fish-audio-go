@@ -7,20 +7,20 @@ import (
 	"fmt"
 )
 
-// AgentsWhatsappAccountsService is client.Agents.WhatsappAccounts.
-type AgentsWhatsappAccountsService struct {
+// AgentsWhatsAppAccountsService is client.Agents.WhatsAppAccounts.
+type AgentsWhatsAppAccountsService struct {
 	client *Client
 }
 
-func newAgentsWhatsappAccountsService(c *Client) *AgentsWhatsappAccountsService {
-	return &AgentsWhatsappAccountsService{
+func newAgentsWhatsAppAccountsService(c *Client) *AgentsWhatsAppAccountsService {
+	return &AgentsWhatsAppAccountsService{
 		client: c,
 	}
 }
 
 // Format prints the service without the client's API key.
-func (s AgentsWhatsappAccountsService) Format(f fmt.State, _ rune) {
-	formatService(f, "AgentsWhatsappAccountsService", s.client)
+func (s AgentsWhatsAppAccountsService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsWhatsAppAccountsService", s.client)
 }
 
 // List sends GET /v1/agent/whatsapp-accounts.
@@ -29,7 +29,7 @@ func (s AgentsWhatsappAccountsService) Format(f fmt.State, _ rune) {
 // each with its connected numbers. Disconnected accounts are not listed. The
 // list is not paginated. `webhook_callback_url` is repeated at the top level
 // and on every account.
-func (s *AgentsWhatsappAccountsService) List(ctx context.Context, opts ...RequestOptions) (*Page[WhatsAppAccount], error) {
+func (s *AgentsWhatsAppAccountsService) List(ctx context.Context, opts ...RequestOptions) (*Page[WhatsAppAccount], error) {
 	return list[WhatsAppAccount](ctx, s.client, &operation{
 		method: "GET",
 		path:   "/v1/agent/whatsapp-accounts",
@@ -66,7 +66,7 @@ func (s *AgentsWhatsappAccountsService) List(ctx context.Context, opts ...Reques
 // while it checks your credentials, so nothing is known about them: retry
 // later), or refuses a later step; 503 when this deployment cannot store
 // credentials. Nothing is stored on any of them.
-func (s *AgentsWhatsappAccountsService) Create(ctx context.Context, params *WhatsAppAccountConnectPayload, opts ...RequestOptions) (*WhatsAppAccount, error) {
+func (s *AgentsWhatsAppAccountsService) Create(ctx context.Context, params *WhatsAppAccountConnectPayload, opts ...RequestOptions) (*WhatsAppAccount, error) {
 	var out WhatsAppAccount
 	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
@@ -87,7 +87,7 @@ func (s *AgentsWhatsappAccountsService) Create(ctx context.Context, params *What
 // timestamp once Meta has verified the callback URL and verify token you
 // entered in your Meta app's webhook settings. 404 for an account that does
 // not exist, belongs to another team, or was disconnected.
-func (s *AgentsWhatsappAccountsService) Get(ctx context.Context, accountID string, opts ...RequestOptions) (*WhatsAppAccount, error) {
+func (s *AgentsWhatsAppAccountsService) Get(ctx context.Context, accountID string, opts ...RequestOptions) (*WhatsAppAccount, error) {
 	var out WhatsAppAccount
 	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
@@ -108,7 +108,7 @@ func (s *AgentsWhatsappAccountsService) Get(ctx context.Context, accountID strin
 // connect them anew. The account and its numbers disappear from this API
 // immediately. 404 for an account that does not exist, belongs to another
 // team, or was already disconnected.
-func (s *AgentsWhatsappAccountsService) Delete(ctx context.Context, accountID string, opts ...RequestOptions) error {
+func (s *AgentsWhatsAppAccountsService) Delete(ctx context.Context, accountID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/whatsapp-accounts/{account_id}",

@@ -151,7 +151,7 @@ func callFixture(t *testing.T, client *Client, f fixture) []reflect.Value {
 // first.
 var variants = map[reflect.Type][]reflect.Type{
 	reflect.TypeOf((*PhoneNumbersCreateParams)(nil)).Elem(): {
-		reflect.TypeOf(PhoneNumberPurchasePayload{}), reflect.TypeOf(SipNumberImportPayload{}),
+		reflect.TypeOf(PhoneNumberPurchasePayload{}), reflect.TypeOf(SIPNumberImportPayload{}),
 	},
 }
 
@@ -241,6 +241,8 @@ func goFieldName(snake string) string {
 		switch w {
 		case "llm", "sip", "id", "url", "api":
 			b.WriteString(strings.ToUpper(w))
+		case "whatsapp":
+			b.WriteString("WhatsApp")
 		default:
 			b.WriteString(strings.ToUpper(w[:1]) + w[1:])
 		}

@@ -17,7 +17,7 @@ type AgentsService struct {
 	Knowledge        *AgentsKnowledgeService
 	Tests            *AgentsTestsService
 	PhoneNumbers     *AgentsPhoneNumbersService
-	WhatsappAccounts *AgentsWhatsappAccountsService
+	WhatsAppAccounts *AgentsWhatsAppAccountsService
 	Integrations     *AgentsIntegrationsService
 	Sessions         *AgentsSessionsService
 	Calls            *AgentsCallsService
@@ -36,7 +36,7 @@ func newAgentsService(c *Client) *AgentsService {
 		Knowledge:        newAgentsKnowledgeService(c),
 		Tests:            newAgentsTestsService(c),
 		PhoneNumbers:     newAgentsPhoneNumbersService(c),
-		WhatsappAccounts: newAgentsWhatsappAccountsService(c),
+		WhatsAppAccounts: newAgentsWhatsAppAccountsService(c),
 		Integrations:     newAgentsIntegrationsService(c),
 		Sessions:         newAgentsSessionsService(c),
 		Calls:            newAgentsCallsService(c),

@@ -198,4 +198,10 @@ func TestUnwrapReadsTheEventKeyExactly(t *testing.T) {
 	if err != nil || event.Kind != "future" || event.Payload.OfCallEnded != nil {
 		t.Errorf("kind %q call ended %v err %v", event.Kind, event.Payload.OfCallEnded != nil, err)
 	}
+	// An event this version has no type for is written back as it came,
+	// such as to a queue or a log.
+	again, err := json.Marshal(event)
+	if err != nil || !bytes.Contains(again, []byte(`"Payload":`+body)) {
+		t.Errorf("%s %v", again, err)
+	}
 }

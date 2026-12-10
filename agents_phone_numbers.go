@@ -161,7 +161,7 @@ func (s *AgentsPhoneNumbersService) Delete(ctx context.Context, phoneNumberID st
 // desired configuration; an empty password beside a set username keeps the
 // stored one. Trunk ids are stable across updates, so calls in flight are not
 // affected. 409 for numbers that are not `sip` imports or not active.
-func (s *AgentsPhoneNumbersService) UpdateSIPConfig(ctx context.Context, phoneNumberID string, params *SipNumberConfigPayload, opts ...RequestOptions) (*PhoneNumber, error) {
+func (s *AgentsPhoneNumbersService) UpdateSIPConfig(ctx context.Context, phoneNumberID string, params *SIPNumberConfigPayload, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
 	if err := s.client.sendOp(ctx, &operation{
 		method:     "PUT",
