@@ -27,9 +27,9 @@ The SDK itself sends a failed HTTP call again at most twice by default, after a 
 | HTTP calls | Python | TypeScript | Go |
 | --- | --- | --- | --- |
 | Text to speech, speech to text, voices, account | never | on 408, 429 and 5xx, whatever the method | never |
-| `client.agents` reads and `client.request("GET")` | on 408, 429, 5xx and a lost connection | as Python | `client.Agents` reads: as Python |
+| `client.agents` reads and `client.request("GET")` | on 408, 429, 5xx and a lost connection | as Python | `client.Agents` reads and `client.Request("GET")`: as Python |
 | `agents.calls.create` | as a read, with one `Idempotency-Key`, and also on a 409 with reason `idempotency_key_conflict` | as Python | as Python (`Agents.Calls.Create`) |
-| Other writes, other `client.request()` methods | never | never | `client.Agents` writes: never |
+| Other writes, other `client.request()` methods | never | never | `client.Agents` writes and `client.Request` with a method other than GET: never |
 
 A call with no response in time is not sent again. In TypeScript, a connect timeout of `client.agents` and `client.request()` counts as a lost connection.
 
@@ -46,9 +46,9 @@ A call with no response in time is not sent again. In TypeScript, a connect time
 | --- | --- | --- | --- |
 | 400–404, 422, 429, 5xx, any other | `test_error_mapping.py`: `test_http_status_raises_its_class` | `http-errors.test.ts`: "%i is a %O with the API's reason", "keeps a text body in body, gives the status phrase, and another status as FishAudioError" | `errors_test.go`: `TestNewAPIError`; `errors_status_types_test.go`: `TestNewAPIError_OtherStatusesUnchanged` (400–599) |
 | Refused handshake | `test_error_mapping.py`: `test_refused_handshake_raises_the_same_class` | `tts-realtime-errors.test.ts`: "maps %i to its class, exactly as realtime speech-to-text does" | `errors_status_types_test.go`: `TestStatusTypes_EveryPath` (400, 402); `error_header_test.go`: `TestStreamWebSocket_RefusedHandshake` (401) |
-| 409 | `test_agents.py`: `test_a_dial_is_not_resent_after` | `agents.test.ts`: "does not dial again on another 409" | `errors_status_types_test.go`: `TestNewAPIError_OtherStatusesUnchanged`; `agents_core_test.go`: `TestAgents_ErrorFields` |
+| 409 | `test_agents.py`: `test_a_dial_is_not_resent_after` | `agents.test.ts`: "does not dial again on another 409" | `errors_status_types_test.go`: `TestNewAPIError_OtherStatusesUnchanged`; `errors_status_types_test.go`: `TestConflictError_ExistingCalls`; `agent_api_test.go`: `TestAgents_ErrorFields` |
 | 425 | not covered | `http-errors.test.ts`: "throws TooEarlyError for 425" | `errors_status_types_test.go`: `TestNewAPIError_OtherStatusesUnchanged` |
 | Connection failed | `test_error_mapping.py`: `test_refused_http_connection` | `agents-fetch-failures.test.ts`: "is left out when the connection was refused"; speech and voice calls not covered | `client_test.go`: `TestClient_DoRequest_NetworkError` (an error only) |
 | Timeout | `test_error_mapping.py`: `test_http_timeout` | `http-errors.test.ts`: "throws FishAudioTimeoutError on a timeout" | `client_timeout_test.go`: `TestWithHTTPClient_KeepsItsTimeout` |
-| Sent again | `test_agents.py`: `test_a_read_is_resent_and_waits_as_told`, `test_a_write_is_sent_once`, `test_a_dial_keeps_its_key` | `http-errors.test.ts`: "still retries 429 and 5xx twice by default" (503 only); `agents.test.ts`: "sends a read again after the wait the server asks for", "sends a write once on %s, also when the caller's options ask for retries", "dials with one idempotency key on every attempt, also while the first is in flight" | `client_timeout_test.go`: `TestWithHTTPClient_KeepsItsTimeout` (one request); `agents_core_test.go`: `TestAgents_AReadIsSentAgainAfterTheWaitAsked`, `TestAgents_AWriteIsSentOnce`, `TestAgents_AWriteWithACallersKeyIsSentOnce`, `TestAgents_ADialKeepsOneKey` |
+| Sent again | `test_agents.py`: `test_a_read_is_resent_and_waits_as_told`, `test_a_write_is_sent_once`, `test_a_dial_keeps_its_key` | `http-errors.test.ts`: "still retries 429 and 5xx twice by default" (503 only); `agents.test.ts`: "sends a read again after the wait the server asks for", "sends a write once on %s, also when the caller's options ask for retries", "dials with one idempotency key on every attempt, also while the first is in flight" | `client_timeout_test.go`: `TestWithHTTPClient_KeepsItsTimeout` (one request); `agent_api_test.go`: `TestAgents_AReadIsSentAgainAfterTheWaitAsked`, `TestAgents_AWriteIsSentOnce`, `TestAgents_AWriteWithACallersKeyIsSentOnce`, `TestAgents_ADialKeepsOneKey` |
 | Speech and voice calls sent once | not covered | n/a | not covered |
