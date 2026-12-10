@@ -43,7 +43,7 @@ func (s *AgentsBackgroundSoundsService) List(ctx context.Context, opts ...Reques
 // `voice.background_sound.custom_asset_id` names.
 func (s *AgentsBackgroundSoundsService) Create(ctx context.Context, params *BackgroundSoundsCreateParams, opts ...RequestOptions) (*AgentBackgroundSound, error) {
 	var out AgentBackgroundSound
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/background-sounds",
 		params: params,
@@ -61,7 +61,7 @@ func (s *AgentsBackgroundSoundsService) Create(ctx context.Context, params *Back
 // `voice.background_sound.custom_asset_id` falls back to silence for that
 // ambience at its next session rather than failing the call.
 func (s *AgentsBackgroundSoundsService) Delete(ctx context.Context, assetID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/background-sounds/{asset_id}",
 		pathParams: []string{assetID},
@@ -79,7 +79,7 @@ func (s *AgentsBackgroundSoundsService) Delete(ctx context.Context, assetID stri
 // a secret and keep it out of logs.
 func (s *AgentsBackgroundSoundsService) GetPreview(ctx context.Context, assetID string, opts ...RequestOptions) (*AgentBackgroundSoundPreview, error) {
 	var out AgentBackgroundSoundPreview
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/background-sounds/{asset_id}/preview",
 		pathParams: []string{assetID},

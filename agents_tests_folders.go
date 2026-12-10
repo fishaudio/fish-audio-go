@@ -50,7 +50,7 @@ func (s *AgentsTestsFoldersService) List(ctx context.Context, params *TestsFolde
 // update them. A test is in one folder at most.
 func (s *AgentsTestsFoldersService) Create(ctx context.Context, params *TestFolderPayload, opts ...RequestOptions) (*TestFolder, error) {
 	var out TestFolder
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/test-folders",
 		params: params,
@@ -68,7 +68,7 @@ func (s *AgentsTestsFoldersService) Create(ctx context.Context, params *TestFold
 // (409 otherwise). Renaming a folder to its current name succeeds.
 func (s *AgentsTestsFoldersService) Update(ctx context.Context, folderID string, params *TestFolderPayload, opts ...RequestOptions) (*TestFolder, error) {
 	var out TestFolder
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/test-folders/{folder_id}",
 		pathParams: []string{folderID},
@@ -87,7 +87,7 @@ func (s *AgentsTestsFoldersService) Update(ctx context.Context, folderID string,
 // taken out of the folder (`folder_id` becomes null) and stay attached to
 // their agents.
 func (s *AgentsTestsFoldersService) Delete(ctx context.Context, folderID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/test-folders/{folder_id}",
 		pathParams: []string{folderID},

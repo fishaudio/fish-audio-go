@@ -32,7 +32,7 @@ func (s AgentsConfigService) Format(f fmt.State, _ rune) {
 // reported as `has_secret`.
 func (s *AgentsConfigService) Get(ctx context.Context, agentID string, opts ...RequestOptions) (*AgentConfig, error) {
 	var out AgentConfig
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/agents/{agent_id}/config",
 		pathParams: []string{agentID},
@@ -130,7 +130,7 @@ func (s *AgentsConfigService) Get(ctx context.Context, agentID string, opts ...R
 // request body. Publishing never rewrites these values.
 func (s *AgentsConfigService) Update(ctx context.Context, agentID string, params *AgentConfigPatch, opts ...RequestOptions) (*AgentConfig, error) {
 	var out AgentConfig
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/agents/{agent_id}/config",
 		pathParams: []string{agentID},

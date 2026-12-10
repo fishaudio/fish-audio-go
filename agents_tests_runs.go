@@ -50,7 +50,7 @@ func (s *AgentsTestsRunsService) List(ctx context.Context, params *TestsRunsList
 // billed.
 func (s *AgentsTestsRunsService) Get(ctx context.Context, runID string, opts ...RequestOptions) (*AgentTestRun, error) {
 	var out AgentTestRun
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/test-runs/{run_id}",
 		pathParams: []string{runID},

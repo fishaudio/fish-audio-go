@@ -107,7 +107,7 @@ func (s *AgentsService) List(ctx context.Context, params *AgentsListParams, opts
 // /v1/agent/tests`.
 func (s *AgentsService) Create(ctx context.Context, params *AgentCreatePayload, opts ...RequestOptions) (*Agent, error) {
 	var out Agent
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/agents",
 		params: params,
@@ -125,7 +125,7 @@ func (s *AgentsService) Create(ctx context.Context, params *AgentCreatePayload, 
 // /v1/agent/agents/{agent_id}/config`.
 func (s *AgentsService) Get(ctx context.Context, agentID string, opts ...RequestOptions) (*Agent, error) {
 	var out Agent
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/agents/{agent_id}",
 		pathParams: []string{agentID},
@@ -144,7 +144,7 @@ func (s *AgentsService) Get(ctx context.Context, agentID string, opts ...Request
 // use `PATCH /v1/agent/agents/{agent_id}/config`.
 func (s *AgentsService) Update(ctx context.Context, agentID string, params *AgentUpdatePayload, opts ...RequestOptions) (*Agent, error) {
 	var out Agent
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/agents/{agent_id}",
 		pathParams: []string{agentID},
@@ -162,7 +162,7 @@ func (s *AgentsService) Update(ctx context.Context, agentID string, params *Agen
 // Delete an agent together with its configuration and version history.
 // Existing session records are retained.
 func (s *AgentsService) Delete(ctx context.Context, agentID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/agents/{agent_id}",
 		pathParams: []string{agentID},
@@ -180,7 +180,7 @@ func (s *AgentsService) Delete(ctx context.Context, agentID string, opts ...Requ
 // override every field returned here.
 func (s *AgentsService) GetWidget(ctx context.Context, agentID string, opts ...RequestOptions) (*AgentWidget, error) {
 	var out AgentWidget
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/agents/{agent_id}/widget",
 		pathParams: []string{agentID},
@@ -210,7 +210,7 @@ func (s *AgentsService) GetWidget(ctx context.Context, agentID string, opts ...R
 // `PATCH /v1/agent/agents/{agent_id}`.
 func (s *AgentsService) Clone(ctx context.Context, agentID string, params *AgentsCloneParams, opts ...RequestOptions) (*Agent, error) {
 	var out Agent
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/clone",
 		pathParams: []string{agentID},
@@ -256,7 +256,7 @@ func (s *AgentsService) Clone(ctx context.Context, agentID string, params *Agent
 // minute returns 429 and the count starts again the next minute.
 func (s *AgentsService) TestCustomLLM(ctx context.Context, agentID string, opts ...RequestOptions) (*AgentCustomLLMTestResult, error) {
 	var out AgentCustomLLMTestResult
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/llm/custom/test",
 		pathParams: []string{agentID},
@@ -294,7 +294,7 @@ func (s *AgentsService) TestCustomLLM(ctx context.Context, agentID string, opts 
 // `version_description` label a new version.
 func (s *AgentsService) Publish(ctx context.Context, agentID string, params *AgentsPublishParams, opts ...RequestOptions) (*AgentPublishResult, error) {
 	var out AgentPublishResult
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/publish",
 		pathParams: []string{agentID},

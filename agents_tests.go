@@ -67,7 +67,7 @@ func (s *AgentsTestsService) List(ctx context.Context, params *TestsListParams, 
 // ignored and the test is created outside any folder.
 func (s *AgentsTestsService) Create(ctx context.Context, params *AgentTestCreatePayload, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/tests",
 		params: params,
@@ -85,7 +85,7 @@ func (s *AgentsTestsService) Create(ctx context.Context, params *AgentTestCreate
 // it to `POST /v1/agent/tests` to create a copy.
 func (s *AgentsTestsService) Get(ctx context.Context, testID string, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/tests/{test_id}",
 		pathParams: []string{testID},
@@ -106,7 +106,7 @@ func (s *AgentsTestsService) Get(ctx context.Context, testID string, opts ...Req
 // /v1/agent/agents/{agent_id}/tests/{test_id}`.
 func (s *AgentsTestsService) Update(ctx context.Context, testID string, params *AgentTestUpdatePayload, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/tests/{test_id}",
 		pathParams: []string{testID},
@@ -123,7 +123,7 @@ func (s *AgentsTestsService) Update(ctx context.Context, testID string, params *
 //
 // Delete a test and detach it from every agent. Its past runs stay readable.
 func (s *AgentsTestsService) Delete(ctx context.Context, testID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/tests/{test_id}",
 		pathParams: []string{testID},
@@ -138,7 +138,7 @@ func (s *AgentsTestsService) Delete(ctx context.Context, testID string, opts ...
 // attached test does nothing. The agent and the test must be in the same
 // workspace.
 func (s *AgentsTestsService) Attach(ctx context.Context, agentID string, testID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "PUT",
 		path:       "/v1/agent/agents/{agent_id}/tests/{test_id}",
 		pathParams: []string{agentID, testID},
@@ -152,7 +152,7 @@ func (s *AgentsTestsService) Attach(ctx context.Context, agentID string, testID 
 // Detach a test from an agent. The test itself stays in your library.
 // Detaching a test that is not attached does nothing.
 func (s *AgentsTestsService) Detach(ctx context.Context, agentID string, testID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/agents/{agent_id}/tests/{test_id}",
 		pathParams: []string{agentID, testID},

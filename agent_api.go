@@ -136,7 +136,7 @@ func agentHTTPClient(hc *http.Client) *http.Client {
 
 // send sends op and decodes the JSON object it answers into result (a
 // pointer), or checks that it answered no data when result is nil.
-func (c *Client) send(ctx context.Context, op *operation, opts []RequestOptions, result any) error {
+func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOptions, result any) error {
 	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
 	if err != nil {
 		return err

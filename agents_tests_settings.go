@@ -30,7 +30,7 @@ func (s AgentsTestsSettingsService) Format(f fmt.State, _ rune) {
 // tests without a `judge` of their own.
 func (s *AgentsTestsSettingsService) Get(ctx context.Context, params *TestsSettingsGetParams, opts ...RequestOptions) (*AgentTestSettings, error) {
 	var out AgentTestSettings
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "GET",
 		path:   "/v1/agent/test-settings",
 		params: params,
@@ -48,7 +48,7 @@ func (s *AgentsTestsSettingsService) Get(ctx context.Context, params *TestsSetti
 // judge they started with.
 func (s *AgentsTestsSettingsService) Update(ctx context.Context, params *TestsSettingsUpdateParams, opts ...RequestOptions) (*AgentTestSettings, error) {
 	var out AgentTestSettings
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "PATCH",
 		path:   "/v1/agent/test-settings",
 		params: params,

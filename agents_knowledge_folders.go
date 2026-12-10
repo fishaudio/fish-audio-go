@@ -50,7 +50,7 @@ func (s *AgentsKnowledgeFoldersService) List(ctx context.Context, params *Knowle
 // create or update them.
 func (s *AgentsKnowledgeFoldersService) Create(ctx context.Context, params *KnowledgeFolderPayload, opts ...RequestOptions) (*KnowledgeFolder, error) {
 	var out KnowledgeFolder
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/knowledge-folders",
 		params: params,
@@ -68,7 +68,7 @@ func (s *AgentsKnowledgeFoldersService) Create(ctx context.Context, params *Know
 // (409 otherwise); renaming a folder to its current name succeeds.
 func (s *AgentsKnowledgeFoldersService) Update(ctx context.Context, folderID string, params *KnowledgeFolderPayload, opts ...RequestOptions) (*KnowledgeFolder, error) {
 	var out KnowledgeFolder
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/knowledge-folders/{folder_id}",
 		pathParams: []string{folderID},
@@ -86,7 +86,7 @@ func (s *AgentsKnowledgeFoldersService) Update(ctx context.Context, folderID str
 // Delete a folder, empty or not. The knowledge sources inside it are not
 // deleted: they are taken out of the folder (`folder_id` becomes null).
 func (s *AgentsKnowledgeFoldersService) Delete(ctx context.Context, folderID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/knowledge-folders/{folder_id}",
 		pathParams: []string{folderID},

@@ -21,13 +21,13 @@ func TestEdges_DialKeys(t *testing.T) {
 		"blank": {IdempotencyKey: Value("  ")},
 	} {
 		rec, client := newRecorder(t, reply(201, `{}`))
-		if err := client.send(context.Background(), dial, []RequestOptions{opts}, &map[string]any{}); err == nil || rec.n() != 0 {
+		if err := client.sendOp(context.Background(), dial, []RequestOptions{opts}, &map[string]any{}); err == nil || rec.n() != 0 {
 			t.Errorf("%s key: err %v after %d requests, want an error before any", name, err, rec.n())
 		}
 	}
 	rec, client := newRecorder(t, reply(201, `{}`))
 	opts := RequestOptions{AdditionalHeaders: map[string]string{"idempotency-key": "from-header", "User-Agent": "my-app/2"}}
-	if err := client.send(context.Background(), dial, []RequestOptions{opts}, &map[string]any{}); err != nil {
+	if err := client.sendOp(context.Background(), dial, []RequestOptions{opts}, &map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
 	h := rec.get()[0].header
@@ -97,16 +97,16 @@ func TestEdges_Bodies(t *testing.T) {
 	ctx := context.Background()
 	_, client := newRecorder(t, reply(200, `{}`))
 	get := &operation{method: "GET", path: "/v1/x"}
-	if err := client.send(ctx, get, []RequestOptions{{AdditionalBodyParams: map[string]any{"a": 1}}}, &map[string]any{}); err == nil {
+	if err := client.sendOp(ctx, get, []RequestOptions{{AdditionalBodyParams: map[string]any{"a": 1}}}, &map[string]any{}); err == nil {
 		t.Error("extra body fields on a GET are sent")
 	}
-	if err := client.send(ctx, &operation{method: "POST", path: "/v1/x", body: "xml"}, nil, &map[string]any{}); err == nil {
+	if err := client.sendOp(ctx, &operation{method: "POST", path: "/v1/x", body: "xml"}, nil, &map[string]any{}); err == nil {
 		t.Error("an unknown body kind is sent")
 	}
-	if err := client.send(ctx, &operation{method: "GET", path: "/v1/{a}"}, nil, &map[string]any{}); err != nil {
+	if err := client.sendOp(ctx, &operation{method: "GET", path: "/v1/{a}"}, nil, &map[string]any{}); err != nil {
 		t.Errorf("a path without ids: %v", err)
 	}
-	if err := client.send(ctx, &operation{method: "GET", path: "/v1/x", pathParams: []string{"a"}}, nil, &map[string]any{}); err == nil {
+	if err := client.sendOp(ctx, &operation{method: "GET", path: "/v1/x", pathParams: []string{"a"}}, nil, &map[string]any{}); err == nil {
 		t.Error("an id with no place in the path is ignored")
 	}
 	_, err := client.Agents.Create(ctx, &AgentCreatePayload{Name: "n"}, RequestOptions{AdditionalBodyParams: map[string]any{"x": make(chan int)}})
@@ -116,7 +116,7 @@ func TestEdges_Bodies(t *testing.T) {
 	jsonOp := &operation{method: "POST", path: "/v1/x", body: "json", params: &struct {
 		F func() `json:"f"`
 	}{}}
-	if err := client.send(ctx, jsonOp, nil, &map[string]any{}); err == nil {
+	if err := client.sendOp(ctx, jsonOp, nil, &map[string]any{}); err == nil {
 		t.Error("a params field that is not JSON is sent")
 	}
 	var o Opt[string]

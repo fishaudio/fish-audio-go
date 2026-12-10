@@ -71,7 +71,7 @@ func (s *AgentsSessionsService) List(ctx context.Context, params *SessionsListPa
 // top-ups, and burst admits sessions above it.
 func (s *AgentsSessionsService) Create(ctx context.Context, params *AgentSessionCreatePayload, opts ...RequestOptions) (*AgentSessionToken, error) {
 	var out AgentSessionToken
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/sessions",
 		params: params,
@@ -90,7 +90,7 @@ func (s *AgentsSessionsService) Create(ctx context.Context, params *AgentSession
 // `include=turns` for each turn's latency; it is not returned by default.
 func (s *AgentsSessionsService) Get(ctx context.Context, sessionID string, params *SessionsGetParams, opts ...RequestOptions) (*AgentSession, error) {
 	var out AgentSession
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/sessions/{session_id}",
 		pathParams: []string{sessionID},
@@ -107,7 +107,7 @@ func (s *AgentsSessionsService) Get(ctx context.Context, sessionID string, param
 // Hang up a live session: the agent disconnects and the call terminates. The
 // session record, transcript, and recording are retained and stay readable.
 func (s *AgentsSessionsService) End(ctx context.Context, sessionID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/sessions/{session_id}/end",
 		pathParams: []string{sessionID},
@@ -124,7 +124,7 @@ func (s *AgentsSessionsService) End(ctx context.Context, sessionID string, opts 
 // is not currently active.
 func (s *AgentsSessionsService) Listen(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionListenToken, error) {
 	var out AgentSessionListenToken
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/sessions/{session_id}/listen",
 		pathParams: []string{sessionID},
@@ -141,7 +141,7 @@ func (s *AgentsSessionsService) Listen(ctx context.Context, sessionID string, op
 // speaker track (agent and user are recorded separately).
 func (s *AgentsSessionsService) GetRecording(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionRecording, error) {
 	var out AgentSessionRecording
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/sessions/{session_id}/recording",
 		pathParams: []string{sessionID},
@@ -180,7 +180,7 @@ func (s *AgentsSessionsService) GetRecording(ctx context.Context, sessionID stri
 // minute returns 429 and the count starts again the next minute.
 func (s *AgentsSessionsService) RerunAnalysis(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionAnalysisResult, error) {
 	var out AgentSessionAnalysisResult
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/sessions/{session_id}/analysis/rerun",
 		pathParams: []string{sessionID},

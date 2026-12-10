@@ -74,7 +74,7 @@ func (s *AgentsTestsBatchesService) List(ctx context.Context, agentID string, pa
 // agent, is a 400.
 func (s *AgentsTestsBatchesService) Create(ctx context.Context, agentID string, params *TestsBatchesCreateParams, opts ...RequestOptions) (*AgentTestBatch, error) {
 	var out AgentTestBatch
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/tests/run",
 		pathParams: []string{agentID},
@@ -97,7 +97,7 @@ func (s *AgentsTestsBatchesService) Create(ctx context.Context, agentID string, 
 // or `status=cancelled`.
 func (s *AgentsTestsBatchesService) Get(ctx context.Context, agentID string, batchID string, params *TestsBatchesGetParams, opts ...RequestOptions) (*AgentTestBatch, error) {
 	var out AgentTestBatch
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/agents/{agent_id}/test-batches/{batch_id}",
 		pathParams: []string{agentID, batchID},
@@ -118,7 +118,7 @@ func (s *AgentsTestsBatchesService) Get(ctx context.Context, agentID string, bat
 // with its current counts and an empty `runs`.
 func (s *AgentsTestsBatchesService) Update(ctx context.Context, agentID string, batchID string, params *AgentTestBatchUpdatePayload, opts ...RequestOptions) (*AgentTestBatch, error) {
 	var out AgentTestBatch
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/agents/{agent_id}/test-batches/{batch_id}",
 		pathParams: []string{agentID, batchID},
@@ -147,7 +147,7 @@ func (s *AgentsTestsBatchesService) Update(ctx context.Context, agentID string, 
 // was cancelled before anything failed has `failed` and `errors` both 0.
 func (s *AgentsTestsBatchesService) Cancel(ctx context.Context, agentID string, batchID string, opts ...RequestOptions) (*AgentTestBatch, error) {
 	var out AgentTestBatch
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/test-batches/{batch_id}/cancel",
 		pathParams: []string{agentID, batchID},

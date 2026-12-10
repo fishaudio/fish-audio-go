@@ -58,7 +58,7 @@ func (s *AgentsToolsService) List(ctx context.Context, params *ToolsListParams, 
 // still saved.
 func (s *AgentsToolsService) Create(ctx context.Context, params *AgentToolCreatePayload, opts ...RequestOptions) (*AgentTool, error) {
 	var out AgentTool
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/tools",
 		params: params,
@@ -77,7 +77,7 @@ func (s *AgentsToolsService) Create(ctx context.Context, params *AgentToolCreate
 // looks like a credential) reports `has_secret` instead.
 func (s *AgentsToolsService) Get(ctx context.Context, toolID string, opts ...RequestOptions) (*AgentTool, error) {
 	var out AgentTool
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/tools/{tool_id}",
 		pathParams: []string{toolID},
@@ -106,7 +106,7 @@ func (s *AgentsToolsService) Get(ctx context.Context, toolID string, opts ...Req
 // already in progress keep the value they started with.
 func (s *AgentsToolsService) Update(ctx context.Context, toolID string, params *AgentToolUpdatePayload, opts ...RequestOptions) (*AgentTool, error) {
 	var out AgentTool
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/tools/{tool_id}",
 		pathParams: []string{toolID},
@@ -126,7 +126,7 @@ func (s *AgentsToolsService) Update(ctx context.Context, toolID string, params *
 // via the agent config first, so a delete can never silently change agent
 // behavior.
 func (s *AgentsToolsService) Delete(ctx context.Context, toolID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/tools/{tool_id}",
 		pathParams: []string{toolID},
@@ -159,7 +159,7 @@ func (s *AgentsToolsService) Delete(ctx context.Context, toolID string, opts ...
 // minute returns 429 and the count starts again the next minute.
 func (s *AgentsToolsService) Test(ctx context.Context, toolID string, params *ToolsTestParams, opts ...RequestOptions) (*AgentToolTestResult, error) {
 	var out AgentToolTestResult
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/tools/{tool_id}/test",
 		pathParams: []string{toolID},
@@ -178,7 +178,7 @@ func (s *AgentsToolsService) Test(ctx context.Context, toolID string, params *To
 // Stop signing this tool's requests and delete its secrets.
 func (s *AgentsToolsService) DeleteSigningSecret(ctx context.Context, toolID string, opts ...RequestOptions) (*AgentWebhookToolSigningStatus, error) {
 	var out AgentWebhookToolSigningStatus
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/tools/{tool_id}/signing-secret",
 		pathParams: []string{toolID},
@@ -207,7 +207,7 @@ func (s *AgentsToolsService) DeleteSigningSecret(ctx context.Context, toolID str
 // more than 5 minutes off your clock.
 func (s *AgentsToolsService) RotateSigningSecret(ctx context.Context, toolID string, params *AgentWebhookToolSigningSecretRotatePayload, opts ...RequestOptions) (*AgentToolSigningSecret, error) {
 	var out AgentToolSigningSecret
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/tools/{tool_id}/signing-secret/rotate",
 		pathParams: []string{toolID},
@@ -227,7 +227,7 @@ func (s *AgentsToolsService) RotateSigningSecret(ctx context.Context, toolID str
 // session on.
 func (s *AgentsToolsService) DeletePreviousSigningSecret(ctx context.Context, toolID string, opts ...RequestOptions) (*AgentWebhookToolSigningStatus, error) {
 	var out AgentWebhookToolSigningStatus
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/tools/{tool_id}/signing-secret/previous",
 		pathParams: []string{toolID},

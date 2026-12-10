@@ -407,7 +407,7 @@ func TestAgents_ADialKeepsOneKey(t *testing.T) {
 		reply(409, `{"reason":"idempotency_key_conflict"}`, "Retry-After", "0"),
 		reply(201, `{"session_id":"s1"}`))
 	var out map[string]any
-	if err := client.send(context.Background(), dial, nil, &out); err != nil {
+	if err := client.sendOp(context.Background(), dial, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	reqs := rec.get()
@@ -417,7 +417,7 @@ func TestAgents_ADialKeepsOneKey(t *testing.T) {
 	}
 
 	rec, client = newRecorder(t, reply(409, `{"reason":"agent_not_published"}`), reply(201, `{}`))
-	err := client.send(context.Background(), dial, []RequestOptions{{IdempotencyKey: Value("job-1")}}, &out)
+	err := client.sendOp(context.Background(), dial, []RequestOptions{{IdempotencyKey: Value("job-1")}}, &out)
 	if err == nil || rec.n() != 1 || rec.get()[0].header.Get("Idempotency-Key") != "job-1" {
 		t.Fatalf("err %v after %d requests", err, rec.n())
 	}

@@ -51,7 +51,7 @@ func (s *AgentsVersionsService) List(ctx context.Context, agentID string, params
 // except `config.updated_at`, which is the publish time.
 func (s *AgentsVersionsService) Get(ctx context.Context, agentID string, versionNumber int, opts ...RequestOptions) (*AgentVersion, error) {
 	var out AgentVersion
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/agents/{agent_id}/versions/{version_number}",
 		pathParams: []string{agentID, strconv.Itoa(versionNumber)},
@@ -70,7 +70,7 @@ func (s *AgentsVersionsService) Get(ctx context.Context, agentID string, version
 // its value, and `{}` changes nothing.
 func (s *AgentsVersionsService) Update(ctx context.Context, agentID string, versionNumber int, params *AgentVersionUpdatePayload, opts ...RequestOptions) (*AgentVersionSummary, error) {
 	var out AgentVersionSummary
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/agents/{agent_id}/versions/{version_number}",
 		pathParams: []string{agentID, strconv.Itoa(versionNumber)},
@@ -119,7 +119,7 @@ func (s *AgentsVersionsService) Update(ctx context.Context, agentID string, vers
 // version stays.
 func (s *AgentsVersionsService) Rollback(ctx context.Context, agentID string, versionNumber int, params *VersionsRollbackParams, opts ...RequestOptions) (*AgentRollbackResult, error) {
 	var out AgentRollbackResult
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "POST",
 		path:       "/v1/agent/agents/{agent_id}/versions/{version_number}/rollback",
 		pathParams: []string{agentID, strconv.Itoa(versionNumber)},

@@ -68,7 +68,7 @@ func (s *AgentsWhatsappAccountsService) List(ctx context.Context, opts ...Reques
 // credentials. Nothing is stored on any of them.
 func (s *AgentsWhatsappAccountsService) Create(ctx context.Context, params *WhatsAppAccountConnectPayload, opts ...RequestOptions) (*WhatsAppAccount, error) {
 	var out WhatsAppAccount
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/whatsapp-accounts",
 		params: params,
@@ -89,7 +89,7 @@ func (s *AgentsWhatsappAccountsService) Create(ctx context.Context, params *What
 // not exist, belongs to another team, or was disconnected.
 func (s *AgentsWhatsappAccountsService) Get(ctx context.Context, accountID string, opts ...RequestOptions) (*WhatsAppAccount, error) {
 	var out WhatsAppAccount
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/whatsapp-accounts/{account_id}",
 		pathParams: []string{accountID},
@@ -109,7 +109,7 @@ func (s *AgentsWhatsappAccountsService) Get(ctx context.Context, accountID strin
 // immediately. 404 for an account that does not exist, belongs to another
 // team, or was already disconnected.
 func (s *AgentsWhatsappAccountsService) Delete(ctx context.Context, accountID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/whatsapp-accounts/{account_id}",
 		pathParams: []string{accountID},

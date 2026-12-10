@@ -58,7 +58,7 @@ func (s *AgentsKnowledgeSourcesService) List(ctx context.Context, params *Knowle
 // publish the agent to put it live. It cannot be combined with a folder.
 func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *KnowledgeSourcesCreateParams, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/knowledge-sources",
 		params: params,
@@ -77,7 +77,7 @@ func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *Know
 // source is shared or private to the agent.
 func (s *AgentsKnowledgeSourcesService) Get(ctx context.Context, sourceID string, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/knowledge-sources/{source_id}",
 		pathParams: []string{sourceID},
@@ -103,7 +103,7 @@ func (s *AgentsKnowledgeSourcesService) Get(ctx context.Context, sourceID string
 // create a new revision.
 func (s *AgentsKnowledgeSourcesService) Update(ctx context.Context, sourceID string, params *KnowledgeSourcesUpdateParams, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/knowledge-sources/{source_id}",
 		pathParams: []string{sourceID},
@@ -127,7 +127,7 @@ func (s *AgentsKnowledgeSourcesService) Update(ctx context.Context, sourceID str
 // /v1/agent/knowledge-sources/{source_id}/agents` lists the agents using it
 // before you delete.
 func (s *AgentsKnowledgeSourcesService) Delete(ctx context.Context, sourceID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/knowledge-sources/{source_id}",
 		pathParams: []string{sourceID},

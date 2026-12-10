@@ -55,7 +55,7 @@ func (s *AgentsTemplatesService) List(ctx context.Context, opts ...RequestOption
 // template, or not published, is a 404.
 func (s *AgentsTemplatesService) Get(ctx context.Context, key string, opts ...RequestOptions) (*AgentTemplate, error) {
 	var out AgentTemplate
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/templates/{key}",
 		pathParams: []string{key},

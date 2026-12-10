@@ -59,7 +59,7 @@ func (s *AgentsIntegrationsConnectionsService) List(ctx context.Context, params 
 // minute returns 429 and the count starts again the next minute.
 func (s *AgentsIntegrationsConnectionsService) Create(ctx context.Context, params *IntegrationConnectionCreate, opts ...RequestOptions) (*IntegrationConnection, error) {
 	var out IntegrationConnection
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/integration-connections",
 		params: params,
@@ -78,7 +78,7 @@ func (s *AgentsIntegrationsConnectionsService) Create(ctx context.Context, param
 // are never returned.
 func (s *AgentsIntegrationsConnectionsService) Get(ctx context.Context, connectionID string, opts ...RequestOptions) (*IntegrationConnection, error) {
 	var out IntegrationConnection
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/integration-connections/{connection_id}",
 		pathParams: []string{connectionID},
@@ -103,7 +103,7 @@ func (s *AgentsIntegrationsConnectionsService) Get(ctx context.Context, connecti
 // dashboard.
 func (s *AgentsIntegrationsConnectionsService) Update(ctx context.Context, connectionID string, params *IntegrationConnectionUpdate, opts ...RequestOptions) (*IntegrationConnection, error) {
 	var out IntegrationConnection
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/integration-connections/{connection_id}",
 		pathParams: []string{connectionID},
@@ -126,7 +126,7 @@ func (s *AgentsIntegrationsConnectionsService) Update(ctx context.Context, conne
 // created with a pasted token; revoke it at the provider. Deleting is
 // permanent.
 func (s *AgentsIntegrationsConnectionsService) Delete(ctx context.Context, connectionID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/integration-connections/{connection_id}",
 		pathParams: []string{connectionID},
@@ -156,7 +156,7 @@ func (s *AgentsIntegrationsConnectionsService) Delete(ctx context.Context, conne
 // Read what an agent has attached from `tools.integrations` in its config.
 func (s *AgentsIntegrationsConnectionsService) Attach(ctx context.Context, connectionID string, agentID string, params *IntegrationAttachPayload, opts ...RequestOptions) (*AgentIntegrationAttachment, error) {
 	var out AgentIntegrationAttachment
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PUT",
 		path:       "/v1/agent/integration-connections/{connection_id}/agents/{agent_id}",
 		pathParams: []string{connectionID, agentID},
@@ -180,7 +180,7 @@ func (s *AgentsIntegrationsConnectionsService) Attach(ctx context.Context, conne
 // you publish again. The draft's `config_hash` changes, so a publish that
 // still sends the earlier `expected_config_hash` gets a 409.
 func (s *AgentsIntegrationsConnectionsService) Detach(ctx context.Context, connectionID string, agentID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/integration-connections/{connection_id}/agents/{agent_id}",
 		pathParams: []string{connectionID, agentID},
@@ -204,7 +204,7 @@ func (s *AgentsIntegrationsConnectionsService) Detach(ctx context.Context, conne
 // minute returns 429 and the count starts again the next minute.
 func (s *AgentsIntegrationsConnectionsService) UpdateCredentials(ctx context.Context, connectionID string, params *IntegrationCredentialReplacePayload, opts ...RequestOptions) (*IntegrationConnection, error) {
 	var out IntegrationConnection
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PUT",
 		path:       "/v1/agent/integration-connections/{connection_id}/credentials",
 		pathParams: []string{connectionID},

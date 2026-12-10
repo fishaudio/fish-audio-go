@@ -61,7 +61,7 @@ func (s *AgentsPhoneNumbersService) List(ctx context.Context, params *PhoneNumbe
 // never added credit holds one.
 func (s *AgentsPhoneNumbersService) Create(ctx context.Context, params PhoneNumbersCreateParams, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/phone-numbers",
 		params: params,
@@ -79,7 +79,7 @@ func (s *AgentsPhoneNumbersService) Create(ctx context.Context, params PhoneNumb
 // status.
 func (s *AgentsPhoneNumbersService) Get(ctx context.Context, phoneNumberID string, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/phone-numbers/{phone_number_id}",
 		pathParams: []string{phoneNumberID},
@@ -122,7 +122,7 @@ func (s *AgentsPhoneNumbersService) Get(ctx context.Context, phoneNumberID strin
 // and binding, so a failure at Meta leaves all of them unchanged.
 func (s *AgentsPhoneNumbersService) Update(ctx context.Context, phoneNumberID string, params *PhoneNumberUpdatePayload, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PATCH",
 		path:       "/v1/agent/phone-numbers/{phone_number_id}",
 		pathParams: []string{phoneNumberID},
@@ -143,7 +143,7 @@ func (s *AgentsPhoneNumbersService) Update(ctx context.Context, phoneNumberID st
 // number disappears from this API immediately. 409 while a SIP config update
 // of an imported number is still running, retry shortly.
 func (s *AgentsPhoneNumbersService) Delete(ctx context.Context, phoneNumberID string, opts ...RequestOptions) error {
-	return s.client.send(ctx, &operation{
+	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
 		path:       "/v1/agent/phone-numbers/{phone_number_id}",
 		pathParams: []string{phoneNumberID},
@@ -163,7 +163,7 @@ func (s *AgentsPhoneNumbersService) Delete(ctx context.Context, phoneNumberID st
 // affected. 409 for numbers that are not `sip` imports or not active.
 func (s *AgentsPhoneNumbersService) UpdateSIPConfig(ctx context.Context, phoneNumberID string, params *SipNumberConfigPayload, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method:     "PUT",
 		path:       "/v1/agent/phone-numbers/{phone_number_id}/sip-config",
 		pathParams: []string{phoneNumberID},

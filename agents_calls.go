@@ -39,7 +39,7 @@ func (s AgentsCallsService) Format(f fmt.State, _ rune) {
 // `insufficient_credit`, `concurrency_limit_exceeded`).
 func (s *AgentsCallsService) Create(ctx context.Context, params *PhoneCallCreatePayload, opts ...RequestOptions) (*PhoneCall, error) {
 	var out PhoneCall
-	if err := s.client.send(ctx, &operation{
+	if err := s.client.sendOp(ctx, &operation{
 		method: "POST",
 		path:   "/v1/agent/phone-calls",
 		params: params,
