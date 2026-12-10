@@ -39,9 +39,12 @@ func TestJSONCalls_BodyNotAnObject(t *testing.T) {
 		{"application/json", "null"},
 		{"application/json", "[]"},
 		{"application/json", `"ok"`},
+		{"application/json", "{invalid json"},
+		{"text/html", strings.Repeat("<", 10<<20)},
 	}
 	for _, body := range bodies {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Probe", "probe")
 			if body.contentType != "" {
 				w.Header().Set("Content-Type", body.contentType)
 			}
@@ -52,18 +55,22 @@ func TestJSONCalls_BodyNotAnObject(t *testing.T) {
 			err := call.call(c)
 			if !call.result {
 				if err != nil {
-					t.Errorf("%s with body %q: %v, want no error", call.name, body.body, err)
+					t.Errorf("%s with a %d-byte body: %v, want no error", call.name, len(body.body), err)
 				}
 				continue
 			}
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) {
-				t.Errorf("%s with body %q: %v (%T), want an *APIError", call.name, body.body, err, err)
+				t.Errorf("%s with a %d-byte body: %v (%T), want an *APIError", call.name, len(body.body), err, err)
 				continue
 			}
-			if apiErr.StatusCode != 200 || apiErr.Body != body.body ||
-				!strings.Contains(err.Error(), "not a JSON object") {
-				t.Errorf("%s with body %q: status %d, body %q, %q", call.name, body.body, apiErr.StatusCode, apiErr.Body, err)
+			// A large body is kept only up to the cap.
+			wantBody := body.body[:min(len(body.body), maxNotObjectBody)]
+			if apiErr.StatusCode != 200 || apiErr.Body != wantBody ||
+				apiErr.Message != "the response body is not a JSON object" ||
+				apiErr.Header.Get("X-Probe") != "probe" {
+				t.Errorf("%s with a %d-byte body: status %d, %d-byte Body, Message %q, X-Probe %q",
+					call.name, len(body.body), apiErr.StatusCode, len(apiErr.Body), apiErr.Message, apiErr.Header.Get("X-Probe"))
 			}
 		}
 		srv.Close()
