@@ -12,6 +12,8 @@ import (
 //   - Iterate chunk-by-chunk using Next() and Bytes()
 //   - Collect all chunks at once using Collect()
 //
+// A stream is read by one goroutine at a time.
+//
 // Example:
 //
 //	// Stream chunks

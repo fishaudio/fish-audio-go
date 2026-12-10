@@ -107,6 +107,16 @@ func wantAudioTimeout(t *testing.T, err error, inBody bool) {
 	if te.inBody != inBody {
 		t.Errorf("timeout inBody = %v, want %v (%v)", te.inBody, inBody, err)
 	}
+	want := "no response within " + te.limit.String()
+	if inBody {
+		want = "a read of the audio did not return within " + te.limit.String()
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %q, want it to say %q", err, want)
+	}
+	if !te.Temporary() {
+		t.Errorf("Temporary() = false, want true")
+	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("errors.Is(err, DeadlineExceeded) = false for %v", err)
 	}
@@ -530,24 +540,67 @@ type stuckCloseBody struct{ ctx context.Context }
 func (stuckCloseBody) Read([]byte) (int, error) { return 0, io.EOF }
 func (b stuckCloseBody) Close() error           { <-b.ctx.Done(); return nil }
 
-// Rule 4: a caller deadline that a custom context passes on late is still
-// reported as a deadline.
-func TestAudioTimeout_LateCustomDeadline(t *testing.T) {
-	stall := rawAudioServer(t, func(conn net.Conn) { readRequest(conn) })
-	c := audioTestClient(t, stall)
-	_, err := c.TTS.Stream(lateDeadlineCtx(t, 50*time.Millisecond, 400*time.Millisecond), ttsParams())
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want it to match context.DeadlineExceeded", err)
+// A caller's deadline that ends first is reported as the caller's error, not
+// as the SDK's timeout, before the headers and in the body. A context type
+// that passes its deadline on late may see the SDK's timeout first; that
+// still matches context.DeadlineExceeded.
+func TestAudioTimeout_CallerDeadlineWins(t *testing.T) {
+	wantCallerDeadline := func(t *testing.T, err error, start time.Time) {
+		t.Helper()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want it to match context.DeadlineExceeded", err)
+		}
+		var te *audioTimeoutError
+		if errors.As(err, &te) {
+			t.Fatalf("err = %v, want the caller's deadline, not the SDK's timeout", err)
+		}
+		tookAtMost(t, start, testAudioLimit-50*time.Millisecond)
 	}
+
+	t.Run("standard ctx, before headers", func(t *testing.T) {
+		stall := rawAudioServer(t, func(conn net.Conn) { readRequest(conn) })
+		c := audioTestClient(t, stall)
+		ctx, cancel := context.WithTimeout(guardCtx(t), 50*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		_, err := c.TTS.Stream(ctx, ttsParams())
+		wantCallerDeadline(t, err, start)
+	})
+
+	t.Run("standard ctx, in the body", func(t *testing.T) {
+		srv := dripServer(t, 2, 100, 10*time.Second, false) // stalls after one chunk
+		c := audioTestClient(t, srv.URL)
+		ctx, cancel := context.WithTimeout(guardCtx(t), 100*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		s, err := c.TTS.Stream(ctx, ttsParams())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = s.Close() }()
+		for s.Next() {
+		}
+		wantCallerDeadline(t, s.Err(), start)
+	})
+
+	t.Run("custom ctx that passes its deadline on late", func(t *testing.T) {
+		stall := rawAudioServer(t, func(conn net.Conn) { readRequest(conn) })
+		c := audioTestClient(t, stall)
+		start := time.Now()
+		_, err := c.TTS.Stream(lateDeadlineCtx(t, 50*time.Millisecond, 400*time.Millisecond), ttsParams())
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want it to match context.DeadlineExceeded", err)
+		}
+		tookAtMost(t, start, testAudioLimit+200*time.Millisecond)
+	})
 }
 
-// lateDeadlineCtx reports DeadlineExceeded after after, but closes Done only
-// after late more, as a custom context may.
+// lateDeadlineCtx has a deadline after from now, but closes Done (and then
+// reports DeadlineExceeded) only late after that, as a custom context may.
 func lateDeadlineCtx(t *testing.T, after, late time.Duration) context.Context {
 	t.Helper()
-	done := make(chan struct{})
-	ctx := &lateCtx{Context: context.Background(), done: done, at: time.Now().Add(after)}
-	tm := time.AfterFunc(after+late, func() { close(done) })
+	ctx := &lateCtx{Context: context.Background(), done: make(chan struct{}), at: time.Now().Add(after)}
+	tm := time.AfterFunc(after+late, func() { close(ctx.done) })
 	t.Cleanup(func() { tm.Stop() })
 	return ctx
 }
@@ -561,10 +614,12 @@ type lateCtx struct {
 func (c *lateCtx) Deadline() (time.Time, bool) { return c.at, true }
 func (c *lateCtx) Done() <-chan struct{}       { return c.done }
 func (c *lateCtx) Err() error {
-	if time.Now().After(c.at) {
+	select {
+	case <-c.done:
 		return context.DeadlineExceeded
+	default:
+		return nil
 	}
-	return nil
 }
 
 // Many concurrent streams on one client, run with -race.
@@ -609,5 +664,13 @@ func TestAudioTimeout_ConcurrentStreams(t *testing.T) {
 		if err := <-errs; err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// A request that cannot be built fails before anything is sent.
+func TestAudioTimeout_BadRequestNotSent(t *testing.T) {
+	c := audioTestClient(t, "http://bad\x7fhost")
+	if _, err := c.TTS.Stream(guardCtx(t), ttsParams()); err == nil || !strings.Contains(err.Error(), "failed to create request") {
+		t.Fatalf("err = %v, want a request-creation error", err)
 	}
 }

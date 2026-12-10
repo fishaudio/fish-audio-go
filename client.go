@@ -29,6 +29,8 @@ const (
 	// not returned within DefaultTimeout. Each read that returns starts a fresh
 	// limit and there is no limit on the total, which the call's context
 	// bounds; a stream whose reads keep returning is not cut, however long.
+	// With a context type of your own that passes its deadline on late, this
+	// limit's timeout may be reported before the context's error.
 	DefaultTimeout = 240 * time.Second
 
 	// Version is the SDK version.
