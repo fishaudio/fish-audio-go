@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,5 +75,48 @@ func TestJSONCalls_BodyNotAnObject(t *testing.T) {
 			}
 		}
 		srv.Close()
+	}
+}
+
+// errAfter yields its data, then fails with err.
+type errAfter struct {
+	data string
+	err  error
+}
+
+func (r *errAfter) Read(p []byte) (int, error) {
+	if r.data == "" {
+		return 0, r.err
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+// TestDecodeObject_Edges: only whitespace past the cap is not an object, a
+// failed read and an object of the wrong shape stay decode errors.
+func TestDecodeObject_Edges(t *testing.T) {
+	respond := func(body io.Reader) *http.Response {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(body)}
+	}
+	var out struct{ N int }
+
+	err := decodeObject(respond(strings.NewReader(strings.Repeat(" ", maxNotObjectBody+10)+"{}")), &out)
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || len(apiErr.Body) != maxNotObjectBody {
+		t.Errorf("whitespace past the cap: %v, want an *APIError with a %d-byte Body", err, maxNotObjectBody)
+	}
+
+	broken := errors.New("connection reset")
+	for _, data := range []string{"", `{"N": 1`} {
+		err = decodeObject(respond(&errAfter{data: data, err: broken}), &out)
+		if !errors.Is(err, broken) || errors.As(err, &apiErr) {
+			t.Errorf("read failing after %q: %v, want the read error, not an *APIError", data, err)
+		}
+	}
+
+	err = decodeObject(respond(strings.NewReader(`{"N": "one"}`)), &out)
+	if err == nil || errors.As(err, &apiErr) || !strings.Contains(err.Error(), "failed to decode response") {
+		t.Errorf("object of the wrong shape: %v, want a decode error", err)
 	}
 }
