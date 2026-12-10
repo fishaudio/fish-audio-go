@@ -1,9 +1,11 @@
 package fishaudio
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -230,10 +232,71 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	defer func() { _ = resp.Body.Close() }()
 
 	if result != nil {
-		if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
-			return fmt.Errorf("failed to decode response: %w", err)
-		}
+		return decodeObject(resp, result)
 	}
 
 	return nil
+}
+
+// maxNotObjectBody bounds the bytes of a body that is not a JSON object kept
+// in the APIError's Body, and the bytes read to find that out.
+const maxNotObjectBody = 64 << 10
+
+// decodeObject decodes a response body that must be a JSON object into
+// result, with a streaming decoder. Any other body, such as an empty body or
+// a proxy's HTML page sent with 200, gives an *APIError with the response's
+// status and headers and at most maxNotObjectBody bytes of the body, as the
+// body holds no result. The body is read only until that is known.
+func decodeObject(resp *http.Response, result any) error {
+	seen := &cappedBuffer{limit: maxNotObjectBody}
+	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
+	notObject := func() error {
+		return &APIError{
+			StatusCode: resp.StatusCode,
+			Message:    "the response body is not a JSON object",
+			Body:       seen.String(),
+			Header:     resp.Header,
+		}
+	}
+	for skipped := 0; ; skipped++ {
+		b, err := r.ReadByte()
+		if err == io.EOF {
+			return notObject()
+		}
+		if err != nil {
+			return fmt.Errorf("failed to decode response: %w", err)
+		}
+		if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+			if skipped < maxNotObjectBody {
+				continue
+			}
+		} else if b == '{' {
+			_ = r.UnreadByte()
+			break
+		}
+		// Read up to the cap, so Body shows the start of the body.
+		_, _ = io.Copy(io.Discard, io.LimitReader(r, maxNotObjectBody))
+		return notObject()
+	}
+	if err := json.NewDecoder(r).Decode(result); err != nil {
+		var syntaxErr *json.SyntaxError
+		if errors.As(err, &syntaxErr) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return notObject()
+		}
+		return fmt.Errorf("failed to decode response: %w", err)
+	}
+	return nil
+}
+
+// cappedBuffer keeps the first limit bytes written to it and drops the rest.
+type cappedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if room := b.limit - b.Len(); room > 0 {
+		b.Buffer.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
 }
