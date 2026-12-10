@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/textproto"
 	"path"
@@ -30,8 +31,9 @@ type File struct {
 	Content io.Reader
 	// ContentType is the file's media type. When it is empty, a name ending
 	// in .md or .markdown is sent as text/markdown, .txt or .text as
-	// text/plain, and anything else as application/octet-stream: the API
-	// refuses a text file sent as binary.
+	// text/plain (the API refuses a text file sent as binary), .mp3, .wav,
+	// .ogg and .m4a as audio, any other the type the system knows for its
+	// extension, and the rest as application/octet-stream.
 	ContentType string
 }
 
@@ -44,6 +46,17 @@ func (f File) contentType() string {
 		return "text/markdown"
 	case ".txt", ".text":
 		return "text/plain"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".wav":
+		return "audio/wav"
+	case ".ogg":
+		return "audio/ogg"
+	case ".m4a":
+		return "audio/mp4"
+	}
+	if t := mime.TypeByExtension(path.Ext(f.Name)); t != "" {
+		return t
 	}
 	return "application/octet-stream"
 }
@@ -63,7 +76,12 @@ var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	err := eachField(op.params, "form", func(name string, v reflect.Value) error {
+	params := op.params
+	if v := reflect.ValueOf(params); v.Kind() == reflect.Pointer && v.IsNil() {
+		// nil params are empty params: a required file is still missing.
+		params = reflect.New(v.Type().Elem()).Interface()
+	}
+	err := eachField(params, "form", func(name string, v reflect.Value) error {
 		if _, replaced := extra[name]; replaced {
 			return nil
 		}
@@ -74,8 +92,8 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 			}
 			v = out[0]
 		}
-		if v.Type() == fileType {
-			return writeFile(w, name, v.Interface().(File))
+		if f := fileOf(v.Interface()); f != nil {
+			return writeFile(w, name, *f)
 		}
 		for _, s := range queryValues(v) {
 			if err := w.WriteField(name, s); err != nil {
@@ -104,18 +122,22 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	sort.Strings(keys)
 	for _, k := range keys {
 		if strings.ContainsAny(k, "\r\n") {
-			return nil, "", fmt.Errorf("fishaudio: the form field %q has a line break in its name", k)
+			return nil, "", inputErrorf("fishaudio: the form field %q has a line break in its name", k)
 		}
-		switch v := extra[k].(type) {
-		case nil:
-		case File:
-			err = writeFile(w, k, v)
-		case *File:
-			if v != nil {
-				err = writeFile(w, k, *v)
+		value := extra[k]
+		if _, ok := value.(optional); ok {
+			// An absent or null Opt is left out; a value is sent as itself.
+			out := reflect.ValueOf(value).MethodByName("Get").Call(nil)
+			if !out[1].Bool() {
+				continue
 			}
-		default:
-			for _, text := range queryValues(reflect.ValueOf(v)) {
+			value = out[0].Interface()
+		}
+		if f := fileOf(value); f != nil {
+			err = writeFile(w, k, *f)
+		} else if value != nil {
+			// A nil *File is a nil pointer here, and sends nothing.
+			for _, text := range queryValues(reflect.ValueOf(value)) {
 				if err = w.WriteField(k, text); err != nil {
 					break
 				}
@@ -131,15 +153,26 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	return buf.Bytes(), w.FormDataContentType(), nil
 }
 
+// fileOf returns the File that v is or points to, or nil.
+func fileOf(v any) *File {
+	switch f := v.(type) {
+	case File:
+		return &f
+	case *File:
+		return f
+	}
+	return nil
+}
+
 func writeFile(w *multipart.Writer, name string, f File) error {
 	if f.Content == nil {
-		return fmt.Errorf("fishaudio: %s has no Content. Pass the file's bytes, such as fishaudio.File{Name: \"faq.md\", Content: f} with f from os.Open", name)
+		return inputErrorf("fishaudio: %s has no Content. Pass the file's bytes, such as fishaudio.File{Name: \"faq.md\", Content: f} with f from os.Open", name)
 	}
 	if f.Name == "" {
-		return fmt.Errorf("fishaudio: %s has no Name. The API needs the file name, such as \"faq.md\"", name)
+		return inputErrorf("fishaudio: %s has no Name. The API needs the file name, such as \"faq.md\"", name)
 	}
 	if strings.ContainsAny(name+f.Name+f.ContentType, "\r\n") {
-		return fmt.Errorf("fishaudio: %s: a field name, file name or content type cannot have a line break", name)
+		return inputErrorf("fishaudio: %s: a field name, file name or content type cannot have a line break", name)
 	}
 	h := make(textproto.MIMEHeader)
 	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, quoteEscaper.Replace(name), quoteEscaper.Replace(f.Name)))

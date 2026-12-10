@@ -57,7 +57,7 @@ func (s *AgentsTestsBatchesService) Wait(ctx context.Context, agentID string, ba
 	for _, o := range opts {
 		for k := range o.AdditionalQueryParams {
 			if k == "include_runs" {
-				return nil, errors.New("fishaudio: Wait sets include_runs itself: leave it out of AdditionalQueryParams")
+				return nil, inputErrorf("fishaudio: Wait sets include_runs itself: leave it out of AdditionalQueryParams")
 			}
 		}
 	}

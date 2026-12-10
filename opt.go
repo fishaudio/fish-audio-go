@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"reflect"
 )
 
 // Opt is a field of the Agent API that may be absent, null or a value. The
@@ -14,6 +15,11 @@ import (
 // In a response, Get tells a value from an absent or null field, and IsNull
 // and IsSet tell those two apart; the SDK never fills in a value the API did
 // not send.
+//
+// The SDK leaves an absent Opt out of every request it builds, also in
+// RequestOptions.AdditionalBodyParams and Client.Request. In a struct of
+// your own that you marshal with encoding/json, tag the field omitzero (Go
+// 1.24 or later) to leave it out when absent: IsZero reports absent.
 type Opt[T any] struct {
 	value T
 	state optState
@@ -51,11 +57,22 @@ func (o Opt[T]) IsNull() bool { return o.state == optNull }
 // IsSet reports whether the field is present, as a value or as null.
 func (o Opt[T]) IsSet() bool { return o.state != optAbsent }
 
+// IsZero reports whether the field is absent, for the omitzero option of
+// encoding/json.
+func (o Opt[T]) IsZero() bool { return o.state == optAbsent }
+
 // MarshalJSON writes the value, or null for a null or absent Opt. A struct
-// of the Agent API leaves an absent Opt out altogether.
+// of the Agent API leaves an absent Opt out altogether. A nil slice or map
+// given to Value is a value, written as [] or {}: send null with Null.
 func (o Opt[T]) MarshalJSON() ([]byte, error) {
 	if o.state != optValue {
 		return []byte("null"), nil
+	}
+	switch v := reflect.ValueOf(&o.value).Elem(); {
+	case v.Kind() == reflect.Slice && v.IsNil():
+		return json.Marshal(reflect.MakeSlice(v.Type(), 0, 0).Interface())
+	case v.Kind() == reflect.Map && v.IsNil():
+		return json.Marshal(reflect.MakeMap(v.Type()).Interface())
 	}
 	return json.Marshal(o.value)
 }

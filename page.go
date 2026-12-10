@@ -112,7 +112,8 @@ func (p *Page[T]) NextPage(ctx context.Context) (*Page[T], error) {
 }
 
 // Iter returns an iterator over the items of p and of the pages after it.
-// It asks for the next page with the context of the List call.
+// It fetches the later pages with the context given to the List call; use
+// NextPage(ctx) for a context per page.
 func (p *Page[T]) Iter() *PageIter[T] { return &PageIter[T]{page: p, index: -1} }
 
 // PageIter goes over the items of a list, page by page:
@@ -149,8 +150,15 @@ func (it *PageIter[T]) Next() bool {
 	return false
 }
 
-// Current returns the item Next moved to.
-func (it *PageIter[T]) Current() T { return it.page.Items[it.index] }
+// Current returns the item Next moved to, or the zero value before the
+// first Next and after Next returned false.
+func (it *PageIter[T]) Current() T {
+	if it.page == nil || it.index < 0 || it.index >= len(it.page.Items) {
+		var zero T
+		return zero
+	}
+	return it.page.Items[it.index]
+}
 
 // Err returns the error that ended the iteration, if any.
 func (it *PageIter[T]) Err() error { return it.err }

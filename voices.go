@@ -408,7 +408,7 @@ func (c *Client) newFormRequest(ctx context.Context, method, path string, build 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("User-Agent", userAgent)
 	return req, nil

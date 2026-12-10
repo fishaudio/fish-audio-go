@@ -137,9 +137,12 @@ func NewClient(opts ...ClientOption) *Client {
 		opt(c)
 	}
 
-	// Fall back to env var if no API key was set via options
+	// Fall back to env var if no API key was set via options. Whitespace
+	// around the key, such as the newline at the end of a secret file, is
+	// not part of it.
+	c.apiKey = strings.TrimSpace(c.apiKey)
 	if c.apiKey == "" {
-		c.apiKey = os.Getenv("FISH_API_KEY")
+		c.apiKey = strings.TrimSpace(os.Getenv("FISH_API_KEY"))
 	}
 
 	defaultPolicy := !c.timeoutSet && (c.httpClient == nil || c.httpClient.Timeout <= 0)
@@ -223,7 +226,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	}
 
 	// Set headers
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -345,4 +348,12 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		b.Buffer.Write(p[:min(room, len(p))])
 	}
 	return len(p), nil
+}
+
+// setAuthorization sends the API key. Without a key no Authorization header
+// is sent: the API's public endpoints, such as an agent's widget, take none.
+func setAuthorization(h http.Header, apiKey string) {
+	if apiKey != "" {
+		h.Set("Authorization", "Bearer "+apiKey)
+	}
 }

@@ -32,7 +32,8 @@ type APIError struct {
 	// "agent_not_published" or "idempotency_key_conflict": the body's
 	// "reason", else its "code". Empty when the body has neither.
 	Reason string `json:"-"`
-	// Errors lists the fields that failed validation, from a 422 body.
+	// Errors lists the fields that failed validation, from a 422 body: the
+	// entries that are objects with a field or a message.
 	Errors []FieldError `json:"-"`
 	// RetryAfter is how long the API asks the caller to wait before sending
 	// again, from the Retry-After header or the body's "retry_after";
@@ -698,9 +699,16 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 	if json.Unmarshal(parsed.Errors, &entries) == nil {
 		for _, entry := range entries {
 			var f FieldError
-			// An entry of another shape is kept with what it has.
+			// An object of another shape is kept with what it has; an entry
+			// that is no object, or names neither a field nor a message,
+			// says nothing.
+			if !isObject(entry) {
+				continue
+			}
 			_ = json.Unmarshal(entry, &f)
-			e.Errors = append(e.Errors, f)
+			if f.Field != "" || f.Message != "" {
+				e.Errors = append(e.Errors, f)
+			}
 		}
 	}
 	if e.RequestID = strings.TrimSpace(header.Get("X-Request-Id")); e.RequestID == "" {

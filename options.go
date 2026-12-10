@@ -86,7 +86,7 @@ type RequestOptions struct {
 
 	// AdditionalBodyParams are extra top-level fields of a JSON body, such
 	// as one this version of the SDK does not have yet. A field of the same
-	// name in the parameters is replaced.
+	// name in the parameters is replaced; an absent Opt is left out.
 	AdditionalBodyParams map[string]any
 
 	// MaxRetries is how many times this call is sent again, at most, if it
@@ -96,7 +96,9 @@ type RequestOptions struct {
 	// IdempotencyKey identifies a dial (Agents.Calls.Create), so that
 	// sending it again has no second effect. By default the SDK makes one
 	// per call and uses it on every attempt; pass a key you have stored if
-	// your own code may run the call again. A blank key is refused.
+	// your own code may run the call again. A blank key is refused, and so
+	// is a key on any other operation of client.Agents. Client.Request
+	// sends it as the Idempotency-Key header.
 	IdempotencyKey Opt[string]
 }
 

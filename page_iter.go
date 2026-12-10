@@ -10,8 +10,9 @@ import "iter"
 //		if err != nil { … }
 //	}
 //
-// An error ends the loop after it is yielded. It asks for the next page with
-// the context of the List call.
+// An error ends the loop after it is yielded. It fetches the later pages with
+// the context given to the List call; use NextPage(ctx) for a context per
+// page.
 func (p *Page[T]) All() iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		it := p.Iter()

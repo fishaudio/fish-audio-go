@@ -15,6 +15,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,6 +70,9 @@ type operation struct {
 	// query replaces values of the query built from params; the pager uses
 	// it for the cursor of the next page.
 	query url.Values
+
+	// custom marks a call of Client.Request.
+	custom bool
 
 	// Client.Request's own query, form and JSON body, given whole.
 	rawQuery url.Values
@@ -208,6 +212,28 @@ type redactedError struct {
 func (e *redactedError) Error() string { return e.msg }
 func (e *redactedError) Unwrap() error { return e.err }
 
+// IsFishAudioError marks it as an error of the SDK.
+func (e *redactedError) IsFishAudioError() {}
+
+// inputError is a call the SDK refuses before it sends anything, such as an
+// id that is not one or a file without content.
+type inputError struct {
+	msg string
+	err error
+}
+
+func (e *inputError) Error() string { return e.msg }
+func (e *inputError) Unwrap() error { return e.err }
+
+// IsFishAudioError marks it as an error of the SDK.
+func (e *inputError) IsFishAudioError() {}
+
+// inputErrorf is fmt.Errorf for an inputError.
+func inputErrorf(format string, args ...any) error {
+	err := fmt.Errorf(format, args...)
+	return &inputError{msg: err.Error(), err: errors.Unwrap(err)}
+}
+
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
 func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
@@ -300,6 +326,9 @@ type connectionError struct{ err error }
 
 func (e *connectionError) Error() string { return e.err.Error() }
 func (e *connectionError) Unwrap() error { return e.err }
+
+// IsFishAudioError marks it as an error of the SDK.
+func (e *connectionError) IsFishAudioError() {}
 
 // do sends one attempt and reads its whole response within one deadline.
 func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
@@ -411,8 +440,11 @@ func (e *timeoutError) Is(target error) bool {
 	return target == context.DeadlineExceeded
 }
 
+// IsFishAudioError marks it as an error of the SDK.
+func (e *timeoutError) IsFishAudioError() {}
+
 func (a *attempt) setHeaders(req *http.Request) {
-	req.Header.Set("Authorization", "Bearer "+a.client.apiKey)
+	setAuthorization(req.Header, a.client.apiKey)
 	req.Header.Set("User-Agent", userAgent)
 	if a.contentType != "" {
 		req.Header.Set("Content-Type", a.contentType)
@@ -424,7 +456,7 @@ func (a *attempt) setHeaders(req *http.Request) {
 		}
 		req.Header.Set(k, v)
 	}
-	if a.op.retry == retryIdempotency {
+	if a.key != "" {
 		req.Header.Set("Idempotency-Key", a.key)
 	}
 }
@@ -478,14 +510,22 @@ func backoff(retries int) time.Duration {
 }
 
 // idempotencyKey returns the key of a dial: the caller's, else one in the
-// extra headers, else a new one. It is the same on every attempt.
+// extra headers, else a new one. It is the same on every attempt. Of the
+// other calls, only Client.Request takes the caller's key, and sends it as
+// is.
 func idempotencyKey(op *operation, o callOptions) (string, error) {
 	if op.retry != retryIdempotency {
-		return "", nil
+		if !o.idempotencyKey.IsSet() {
+			return "", nil
+		}
+		if !op.custom {
+			return "", inputErrorf("fishaudio: IdempotencyKey applies only to Agents.Calls.Create; "+
+				"%s does not take one. Leave it out, or send the header with AdditionalHeaders", op.endpoint())
+		}
 	}
 	key, given := o.idempotencyKey.Get()
 	if !given && o.idempotencyKey.IsNull() {
-		return "", errors.New("fishaudio: the idempotency key is null. Pass a unique one, or leave it out and the SDK makes one")
+		return "", inputErrorf("fishaudio: the idempotency key is null. Pass a unique one, or leave it out and the SDK makes one")
 	}
 	if !given {
 		for k, v := range o.headers {
@@ -498,7 +538,7 @@ func idempotencyKey(op *operation, o callOptions) (string, error) {
 		return newUUID()
 	}
 	if strings.TrimSpace(key) == "" {
-		return "", errors.New("fishaudio: the idempotency key is blank. Pass a unique one, or leave it out and the SDK makes one")
+		return "", inputErrorf("fishaudio: the idempotency key is blank. Pass a unique one, or leave it out and the SDK makes one")
 	}
 	return key, nil
 }
@@ -521,12 +561,12 @@ func fillPath(op *operation) (string, error) {
 		start := strings.IndexByte(path, '{')
 		end := strings.IndexByte(path, '}')
 		if start < 0 || end < start {
-			return "", fmt.Errorf("fishaudio: %s has fewer ids than given", op.path)
+			return "", inputErrorf("fishaudio: %s has fewer ids than given", op.path)
 		}
 		name := path[start+1 : end]
 		switch strings.TrimSpace(id) {
 		case "", ".", "..":
-			return "", fmt.Errorf("fishaudio: %s is %q, which is not an id (%s)", name, id, op.path)
+			return "", inputErrorf("fishaudio: %s is %q, which is not an id (%s)", name, id, op.path)
 		}
 		path = path[:start] + escapeID(id) + path[end+1:]
 	}
@@ -605,7 +645,7 @@ func queryValues(v reflect.Value) []string {
 func buildBody(op *operation, o callOptions) ([]byte, string, error) {
 	switch op.body {
 	case "json":
-		fields, err := objectFields(op.params, "json")
+		fields, err := bodyFields(op.params)
 		if err != nil {
 			return nil, "", err
 		}
@@ -618,11 +658,48 @@ func buildBody(op *operation, o callOptions) ([]byte, string, error) {
 		return data, "application/json", err
 	case "":
 		if len(o.body) > 0 {
-			return nil, "", fmt.Errorf("fishaudio: %s has no body. Use AdditionalQueryParams instead", op.endpoint())
+			return nil, "", inputErrorf("fishaudio: %s has no body. Use AdditionalQueryParams instead", op.endpoint())
 		}
 		return nil, "", nil
 	}
-	return nil, "", fmt.Errorf("fishaudio: %s: a %s body is not supported in this version", op.endpoint(), op.body)
+	return nil, "", inputErrorf("fishaudio: %s: a %s body is not supported in this version", op.endpoint(), op.body)
+}
+
+// bodyFields returns the fields of a JSON body. A type of the API is written
+// by its own MarshalJSON, which fills in the tag of a union member, such as
+// the provider of a PhoneNumberPurchasePayload; a request struct made for
+// one operation has none, and its fields tagged json are written.
+func bodyFields(params any) ([]jsonField, error) {
+	m, ok := params.(json.Marshaler)
+	if v := reflect.ValueOf(params); !ok || v.Kind() == reflect.Pointer && v.IsNil() {
+		return objectFields(params, "json")
+	}
+	data, err := m.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return splitObject(data)
+}
+
+// splitObject returns the fields of a JSON object, in their order.
+func splitObject(data []byte) ([]jsonField, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, inputErrorf("fishaudio: the body is not a JSON object: %s", data)
+	}
+	var fields []jsonField
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		fields = append(fields, jsonField{tok.(string), value})
+	}
+	return fields, nil
 }
 
 // eachField calls fn with every field of the struct params points to whose
@@ -661,7 +738,7 @@ func objectFields(params any, key string) ([]jsonField, error) {
 		}
 		data, err := json.Marshal(v.Interface())
 		if err != nil {
-			return fmt.Errorf("fishaudio: %s: %w", name, err)
+			return inputErrorf("fishaudio: %s: %w", name, err)
 		}
 		fields = append(fields, jsonField{name, data})
 		return nil
@@ -670,7 +747,8 @@ func objectFields(params any, key string) ([]jsonField, error) {
 }
 
 // writeObject writes fields as a JSON object. An extra field replaces the
-// field of the same name, and the others are added at the end.
+// field of the same name, and the others are added at the end. An absent
+// Opt among them takes the field of that name out, as in a form.
 func writeObject(fields []jsonField, extra map[string]any) ([]byte, error) {
 	keys := make([]string, 0, len(extra))
 	for k := range extra {
@@ -678,9 +756,13 @@ func writeObject(fields []jsonField, extra map[string]any) ([]byte, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
+		if o, ok := extra[k].(optional); ok && o.absent() {
+			fields = slices.DeleteFunc(fields, func(f jsonField) bool { return f.name == k })
+			continue
+		}
 		data, err := json.Marshal(extra[k])
 		if err != nil {
-			return nil, fmt.Errorf("fishaudio: AdditionalBodyParams[%q]: %w", k, err)
+			return nil, inputErrorf("fishaudio: AdditionalBodyParams[%q]: %w", k, err)
 		}
 		replaced := false
 		for i := range fields {

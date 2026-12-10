@@ -81,7 +81,8 @@ func TestAgents_Forms(t *testing.T) {
 			t.Errorf("%+v: err %v after %d requests", f, err, rec.n())
 		}
 	}
-	for name, want := range map[string]string{"a.MD": "text/markdown", "b.text": "text/plain", "c.pdf": "application/octet-stream"} {
+	for name, want := range map[string]string{"a.MD": "text/markdown", "b.text": "text/plain", "c.pdf": "application/pdf", "d.mp3": "audio/mpeg", "e.unknown-ext": "application/octet-stream",
+		"f.WAV": "audio/wav", "g.ogg": "audio/ogg", "h.m4a": "audio/mp4"} {
 		if got := (File{Name: name}).contentType(); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
 		}
