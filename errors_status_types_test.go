@@ -93,7 +93,7 @@ func TestNewAPIError_400And402Types(t *testing.T) {
 	}
 }
 
-// Every status from 400 to 599 has the expected type; only 400 and 402 changed.
+// Every status from 400 to 599 has the expected type.
 func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 	for status := 400; status <= 599; status++ {
 		err := newAPIError(status, "", "{}", nil)
@@ -113,6 +113,8 @@ func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 			want = "*fishaudio.PermissionError"
 		case status == 404:
 			want = "*fishaudio.NotFoundError"
+		case status == 409:
+			want = "*fishaudio.ConflictError"
 		case status == 422:
 			want = "*fishaudio.ValidationError"
 		case status == 429:

@@ -1,0 +1,111 @@
+// Code generated from the Fish Audio API specification. DO NOT EDIT.
+
+package fishaudio
+
+import (
+	"context"
+)
+
+// AgentsSessionsService is client.Agents.Sessions.
+type AgentsSessionsService struct {
+	client *Client
+}
+
+func newAgentsSessionsService(c *Client) *AgentsSessionsService {
+	return &AgentsSessionsService{
+		client: c,
+	}
+}
+
+// List sends GET /v1/agent/sessions.
+//
+// List your team's sessions, newest first. Filter by agent, status,
+// conversation status, end reason, rejection reason, caller number, SIP
+// Call-ID, end user ID, call_sid, or creation time. Paginate with `cursor`
+// (recommended; follow `next_cursor` while `has_more` is true) or with `page`
+// for offset pagination with a `total` count. The two are mutually exclusive.
+func (s *AgentsSessionsService) List(ctx context.Context, params *SessionsListParams, opts ...RequestOptions) (*Page[AgentSessionSummary], error) {
+	return list[AgentSessionSummary](ctx, s.client, &operation{
+		method: "GET",
+		path:   "/v1/agent/sessions",
+		params: params,
+		retry:  retryRead,
+	}, "sessions", opts)
+}
+
+// Create sends POST /v1/agent/sessions.
+//
+// Start a conversation session with an agent and receive a join token for the
+// session transport (currently LiveKit WebRTC). Authenticate with an API key
+// to start sessions with any agent in your team; without credentials only
+// agents published as public are reachable, and when the agent restricts
+// origins the request `Origin` must match its allowed origins.
+//
+// This call only issues the join token. The conversation starts when a client
+// (the web SDK or the widget) joins with it, so create a session when a user
+// starts a call, one per call. A session that no client joins before
+// `expires_at` ends as `failed`.
+//
+// `language` (and `overrides.language`) accepts `en`, `ja`, `zh`, `ko`, `es`,
+// `fr`, `de`, `pt`, `it`, `nl`; anything else is 422. Omit it to use the
+// agent's configured speaking language.
+//
+// `overrides.asr.model` picks the speech recognition model for this session,
+// nested like the agent config's `asr` section and with the same values as
+// `asr.model`. It needs an API key.
+//
+// `overrides.llm.fallback` replaces the agent's `llm.fallback` for this
+// session, with the same shape and rules; each `custom` model needs its
+// `api_key`. It needs an API key and `llm.fallback` in the agent's
+// `overrides_allowed`.
+//
+// When every concurrent line of your team is in use the answer is 429 with
+// `code: concurrency_limit_exceeded`, a `retry_after` in seconds and a
+// `Retry-After` header. The limit of a pay as you go team grows with its total
+// top-ups, and burst admits sessions above it.
+func (s *AgentsSessionsService) Create(ctx context.Context, params *AgentSessionCreatePayload, opts ...RequestOptions) (*AgentSessionToken, error) {
+	var out AgentSessionToken
+	if err := s.client.send(ctx, &operation{
+		method: "POST",
+		path:   "/v1/agent/sessions",
+		params: params,
+		body:   "json",
+		retry:  retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Get sends GET /v1/agent/sessions/{session_id}.
+//
+// Fetch one session's full detail: status, timing, and the conversation
+// timeline (transcript turns interleaved with tool calls, in order). Add
+// `include=turns` for each turn's latency; it is not returned by default.
+func (s *AgentsSessionsService) Get(ctx context.Context, sessionID string, params *SessionsGetParams, opts ...RequestOptions) (*AgentSession, error) {
+	var out AgentSession
+	if err := s.client.send(ctx, &operation{
+		method:     "GET",
+		path:       "/v1/agent/sessions/{session_id}",
+		pathParams: []string{sessionID},
+		params:     params,
+		retry:      retryRead,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// End sends POST /v1/agent/sessions/{session_id}/end.
+//
+// Hang up a live session: the agent disconnects and the call terminates. The
+// session record, transcript, and recording are retained and stay readable.
+func (s *AgentsSessionsService) End(ctx context.Context, sessionID string, opts ...RequestOptions) error {
+	return s.client.send(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/sessions/{session_id}/end",
+		pathParams: []string{sessionID},
+		retry:      retryNever,
+		noContent:  true,
+	}, opts, nil)
+}

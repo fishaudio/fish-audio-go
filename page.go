@@ -1,0 +1,152 @@
+package fishaudio
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+)
+
+// Page is one page of a list of the Agent API. Items holds this page's
+// items; Iter, NextPage and (with Go 1.23 or later) All go on to the pages
+// after it, which are requested as they are needed.
+type Page[T any] struct {
+	// Items are the items of this page. An item the API sent as null is
+	// the zero value, and its RawJSON is "null".
+	Items []T
+	// HasMore is true when there are more pages.
+	HasMore bool
+	// NextCursor is the cursor of the next page; absent or null on the
+	// last.
+	NextCursor Opt[string]
+	// Total is how many items there are on all pages, when the API counted
+	// them.
+	Total Opt[int]
+
+	raw  json.RawMessage
+	list *pageList[T]
+}
+
+// RawJSON returns the page as the API sent it, with every field.
+func (p *Page[T]) RawJSON() json.RawMessage { return p.raw }
+
+// pageList is what the pages of one list share: how to ask for the next one,
+// and the cursors already asked for.
+type pageList[T any] struct {
+	ctx    context.Context
+	client *Client
+	op     operation
+	items  string
+	opts   []RequestOptions
+	seen   map[string]bool
+}
+
+// list sends op and returns its first page; the items are in the field items
+// of the response.
+func list[T any](ctx context.Context, c *Client, op *operation, items string, opts []RequestOptions) (*Page[T], error) {
+	l := &pageList[T]{ctx: ctx, client: c, op: *op, items: items, opts: opts, seen: map[string]bool{}}
+	// The caller's own first cursor coming back would repeat the same pages.
+	if q, err := buildQuery(op, mergeOptions(opts)); err == nil && q.Get("cursor") != "" {
+		l.seen[q.Get("cursor")] = true
+	}
+	return l.fetch(ctx, op)
+}
+
+func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error) {
+	status, header, body, err := l.client.exchange(ctx, op, mergeOptions(l.opts))
+	if err != nil {
+		return nil, err
+	}
+	if !isObject(body) {
+		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
+	}
+	var envelope map[string]json.RawMessage
+	_ = json.Unmarshal(body, &envelope)
+	items, ok := envelope[l.items]
+	if !ok || !isArray(items) {
+		return nil, unexpected(op, status, header, body, fmt.Sprintf("no list in %q", l.items))
+	}
+	page := &Page[T]{raw: body, list: l}
+	if err := json.Unmarshal(items, &page.Items); err != nil {
+		return nil, unexpected(op, status, header, body, fmt.Sprintf("a list in %q that cannot be read", l.items))
+	}
+	// A paging field of another type counts as absent: the list ends.
+	_ = json.Unmarshal(envelope["has_more"], &page.HasMore)
+	if raw, ok := envelope["next_cursor"]; ok && page.NextCursor.UnmarshalJSON(raw) != nil {
+		page.NextCursor = Opt[string]{}
+	}
+	if raw, ok := envelope["total"]; ok && page.Total.UnmarshalJSON(raw) != nil {
+		page.Total = Opt[int]{}
+	}
+	return page, nil
+}
+
+func isArray(raw json.RawMessage) bool {
+	for _, b := range raw {
+		switch b {
+		case ' ', '\t', '\n', '\r':
+			continue
+		}
+		return b == '['
+	}
+	return false
+}
+
+// NextPage returns the page after p, or nil and no error when p is the last.
+// The list stops when HasMore is false, when there is no cursor, or when a
+// cursor comes back that was asked for before.
+func (p *Page[T]) NextPage(ctx context.Context) (*Page[T], error) {
+	cursor, _ := p.NextCursor.Get()
+	if p.list == nil || !p.HasMore || cursor == "" || p.list.seen[cursor] {
+		return nil, nil
+	}
+	p.list.seen[cursor] = true
+	op := p.list.op
+	// cursor and page exclude each other.
+	op.query = url.Values{"cursor": {cursor}, "page": {""}}
+	return p.list.fetch(ctx, &op)
+}
+
+// Iter returns an iterator over the items of p and of the pages after it.
+// It asks for the next page with the context of the List call.
+func (p *Page[T]) Iter() *PageIter[T] { return &PageIter[T]{page: p, index: -1} }
+
+// PageIter goes over the items of a list, page by page:
+//
+//	it := page.Iter()
+//	for it.Next() {
+//		agent := it.Current()
+//	}
+//	if err := it.Err(); err != nil { … }
+type PageIter[T any] struct {
+	page  *Page[T]
+	index int
+	err   error
+}
+
+// Next moves to the next item and reports whether there is one. It returns
+// false at the end of the list and after an error.
+func (it *PageIter[T]) Next() bool {
+	for it.page != nil && it.err == nil {
+		if it.index+1 < len(it.page.Items) {
+			it.index++
+			return true
+		}
+		var ctx context.Context
+		if it.page.list != nil {
+			ctx = it.page.list.ctx
+		}
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		it.page, it.err = it.page.NextPage(ctx)
+		it.index = -1
+	}
+	return false
+}
+
+// Current returns the item Next moved to.
+func (it *PageIter[T]) Current() T { return it.page.Items[it.index] }
+
+// Err returns the error that ended the iteration, if any.
+func (it *PageIter[T]) Err() error { return it.err }

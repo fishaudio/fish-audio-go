@@ -54,17 +54,50 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// RequestOptions holds per-request overrides of client defaults. It is not
-// accepted by any exported method; its Timeout field is not applied.
+// WithMaxRetries sets how many times a call of client.Agents that may be
+// sent again is sent again, at most: a read, on a lost connection, 408, 429
+// or 5xx, and a dial (Agents.Calls.Create) also while its first attempt is
+// in progress. The default is 2; 0 turns it off. Other writes are always
+// sent once. Text to speech, speech to text, voices and account calls are
+// not affected.
+func WithMaxRetries(n int) ClientOption {
+	return func(c *Client) {
+		c.maxRetries = n
+	}
+}
+
+// RequestOptions holds per-call overrides of client defaults. The methods of
+// client.Agents take any number of them as their last arguments; a later one
+// wins for each field it sets, and the maps are merged. The methods of TTS,
+// ASR, Voices and Account do not take them.
 type RequestOptions struct {
-	// Timeout is not applied in this version.
+	// Timeout is the longest time one attempt of the call may take, until
+	// the last byte of the response. Zero means the client's, or longer
+	// for an operation that is known to be slow.
 	Timeout time.Duration
 
-	// AdditionalHeaders are extra headers to include in the request.
+	// AdditionalHeaders are extra headers to include in the request. A
+	// User-Agent is appended to the SDK's own.
 	AdditionalHeaders map[string]string
 
-	// AdditionalQueryParams are extra query parameters to include.
+	// AdditionalQueryParams are extra query parameters to include, such as
+	// one this version of the SDK does not have yet.
 	AdditionalQueryParams map[string]string
+
+	// AdditionalBodyParams are extra top-level fields of a JSON body, such
+	// as one this version of the SDK does not have yet. A field of the same
+	// name in the parameters is replaced.
+	AdditionalBodyParams map[string]any
+
+	// MaxRetries is how many times this call is sent again, at most, if it
+	// may be sent again at all; see WithMaxRetries.
+	MaxRetries Opt[int]
+
+	// IdempotencyKey identifies a dial (Agents.Calls.Create), so that
+	// sending it again has no second effect. By default the SDK makes one
+	// per call and uses it on every attempt; pass a key you have stored if
+	// your own code may run the call again. A blank key is refused.
+	IdempotencyKey Opt[string]
 }
 
 // WebSocketOptions configures WebSocket connections.

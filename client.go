@@ -102,6 +102,9 @@ type Client struct {
 	timeout    time.Duration
 	timeoutSet bool
 	httpClient *http.Client
+	// agentHTTP is the client of client.Agents; see agentHTTPClient.
+	agentHTTP  *http.Client
+	maxRetries int
 
 	// audioClient and audioLimit serve HTTP text to speech in the default
 	// configuration (no WithTimeout, and no caller client with its own
@@ -116,6 +119,8 @@ type Client struct {
 	ASR     *ASRService
 	Voices  *VoicesService
 	Account *AccountService
+	// Agents is the Agent API: agents, sessions, calls, tools and the rest.
+	Agents *AgentsService
 }
 
 // NewClient creates a new Fish Audio API client.
@@ -123,8 +128,9 @@ type Client struct {
 // If no API key is provided via WithAPIKey, it will fall back to the FISH_API_KEY environment variable.
 func NewClient(opts ...ClientOption) *Client {
 	c := &Client{
-		baseURL: DefaultBaseURL,
-		timeout: DefaultTimeout,
+		baseURL:    DefaultBaseURL,
+		timeout:    DefaultTimeout,
+		maxRetries: defaultMaxRetries,
 	}
 
 	for _, opt := range opts {
@@ -164,6 +170,8 @@ func NewClient(opts ...ClientOption) *Client {
 	c.ASR = &ASRService{client: c}
 	c.Voices = &VoicesService{client: c}
 	c.Account = &AccountService{client: c}
+	c.agentHTTP = agentHTTPClient(c.httpClient)
+	c.Agents = newAgentsService(c)
 
 	return c
 }
