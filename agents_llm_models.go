@@ -25,8 +25,8 @@ func (s AgentsLLMModelsService) Format(f fmt.State, _ rune) {
 
 // List sends GET /v1/agent/llm-models.
 //
-// List the LLMs your team can set as `llm.model` on an agent's config, each
-// with its token rates and a reference latency. The rates are set by the LLM
+// List the LLMs your team can set as llm.model on an agent's config, each with
+// its token rates and a reference latency. The rates are set by the LLM
 // providers and change when a provider changes its pricing. The response
 // carries the rates in force now.
 func (s *AgentsLLMModelsService) List(ctx context.Context, opts ...RequestOptions) (*Page[LLMModel], error) {

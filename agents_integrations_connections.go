@@ -28,10 +28,10 @@ func (s AgentsIntegrationsConnectionsService) Format(f fmt.State, _ rune) {
 //
 // List your team's integration connections across all workspaces, newest
 // first. Each connection says which workspace it lives in and which agents
-// have it attached (`used_by`, counted within the connection's own workspace).
-// Credentials are never returned. Filter with `provider_key`. Paginate with
-// `cursor` (follow `next_cursor` while `has_more` is true) or with `page` for
-// offset pagination with a `total` count — the two are mutually exclusive.
+// have it attached (used_by, counted within the connection's own workspace).
+// Credentials are never returned. Filter with provider_key. Paginate with
+// cursor (follow next_cursor while has_more is true) or with page for offset
+// pagination with a total count — the two are mutually exclusive.
 func (s *AgentsIntegrationsConnectionsService) List(ctx context.Context, params *IntegrationsConnectionsListParams, opts ...RequestOptions) (*Page[IntegrationConnection], error) {
 	return list[IntegrationConnection](ctx, s.client, &operation{
 		method: "GET",
@@ -50,10 +50,10 @@ func (s *AgentsIntegrationsConnectionsService) List(ctx context.Context, params 
 //
 // Only providers that take a token can be created here: Cal.com and Calendly.
 // Google Calendar connects through OAuth; connect it in the dashboard (asking
-// for it here returns 422 with reason `oauth_provider`). A `provider_key` Fish
+// for it here returns 422 with reason oauth_provider). A provider_key Fish
 // does not know also returns 422, as does a token the provider refuses: the
-// response carries `reason` (for example `not_connected` or `missing_scope`)
-// and a `message` you can show.
+// response carries reason (for example not_connected or missing_scope) and a
+// message you can show.
 //
 // Each team can make 30 of these calls per minute; the 31st within the same
 // minute returns 429 and the count starts again the next minute.
@@ -92,15 +92,14 @@ func (s *AgentsIntegrationsConnectionsService) Get(ctx context.Context, connecti
 // Update sends PATCH /v1/agent/integration-connections/{connection_id}.
 //
 // Rename a connection or change its settings. Leave a field out to keep its
-// value; sending `null` is a 422. `settings` is merged into the stored
-// settings key by key rather than replacing them. A setting the provider knows
-// is checked: a value of the wrong kind or out of range is a 422. A setting
-// key the provider does not know is not rejected; it is stored as sent and has
-// no effect on the connection's tools. Renaming also updates the connection
-// name shown in the draft config of every agent that has it attached;
-// published versions keep the name they were published with. Works on any of
-// your team's connections, including Google Calendar ones connected in the
-// dashboard.
+// value; sending null is a 422. settings is merged into the stored settings
+// key by key rather than replacing them. A setting the provider knows is
+// checked: a value of the wrong kind or out of range is a 422. A setting key
+// the provider does not know is not rejected; it is stored as sent and has no
+// effect on the connection's tools. Renaming also updates the connection name
+// shown in the draft config of every agent that has it attached; published
+// versions keep the name they were published with. Works on any of your team's
+// connections, including Google Calendar ones connected in the dashboard.
 func (s *AgentsIntegrationsConnectionsService) Update(ctx context.Context, connectionID string, params *IntegrationConnectionUpdate, opts ...RequestOptions) (*IntegrationConnection, error) {
 	var out IntegrationConnection
 	if err := s.client.sendOp(ctx, &operation{
@@ -143,17 +142,16 @@ func (s *AgentsIntegrationsConnectionsService) Delete(ctx context.Context, conne
 // otherwise it is a 404 "Agent not found".
 //
 // A new attachment starts from defaults for the fields you leave out: the
-// provider's default tools enabled, `confirm_before_write` true and
-// `pre_tool_speech` `{"mode": "auto"}`. For an existing attachment only the
-// fields you send change; `settings` is merged into the stored settings. Send
-// `{}` to attach with all defaults. A null value is rejected (omit the field
-// to keep it), and so are unknown tool names and `pre_tool_speech.mode:
-// "static"`.
+// provider's default tools enabled, confirm_before_write true and
+// pre_tool_speech {"mode": "auto"}. For an existing attachment only the fields
+// you send change; settings is merged into the stored settings. Send {} to
+// attach with all defaults. A null value is rejected (omit the field to keep
+// it), and so are unknown tool names and pre_tool_speech.mode: "static".
 //
 // This writes the agent's draft, like the config PATCH: calls use the
-// attachment after you publish the agent. The draft's `config_hash` changes,
-// so a publish that still sends the earlier `expected_config_hash` gets a 409.
-// Read what an agent has attached from `tools.integrations` in its config.
+// attachment after you publish the agent. The draft's config_hash changes, so
+// a publish that still sends the earlier expected_config_hash gets a 409. Read
+// what an agent has attached from tools.integrations in its config.
 func (s *AgentsIntegrationsConnectionsService) Attach(ctx context.Context, connectionID string, agentID string, params *IntegrationAttachPayload, opts ...RequestOptions) (*AgentIntegrationAttachment, error) {
 	var out AgentIntegrationAttachment
 	if err := s.client.sendOp(ctx, &operation{
@@ -177,8 +175,8 @@ func (s *AgentsIntegrationsConnectionsService) Attach(ctx context.Context, conne
 // agent"), or when the agent is not in the connection's workspace.
 //
 // This writes the agent's draft: published versions keep the attachment until
-// you publish again. The draft's `config_hash` changes, so a publish that
-// still sends the earlier `expected_config_hash` gets a 409.
+// you publish again. The draft's config_hash changes, so a publish that still
+// sends the earlier expected_config_hash gets a 409.
 func (s *AgentsIntegrationsConnectionsService) Detach(ctx context.Context, connectionID string, agentID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
@@ -195,10 +193,10 @@ func (s *AgentsIntegrationsConnectionsService) Detach(ctx context.Context, conne
 // Swap the token of a Cal.com or Calendly connection in place. The connection
 // keeps its id and stays attached to its agents. Fish checks the new token
 // with the provider first, read-only: it must belong to the same provider
-// account, otherwise the call returns 422 with reason `account_mismatch` and
-// the old token stays. A Google Calendar connection has no token to replace:
-// it returns 422 with reason `oauth_connection`; reconnect it in the
-// dashboard. A connection of another team returns 404.
+// account, otherwise the call returns 422 with reason account_mismatch and the
+// old token stays. A Google Calendar connection has no token to replace: it
+// returns 422 with reason oauth_connection; reconnect it in the dashboard. A
+// connection of another team returns 404.
 //
 // Each team can make 30 of these calls per minute; the 31st within the same
 // minute returns 429 and the count starts again the next minute.

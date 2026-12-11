@@ -5,6 +5,8 @@ package fishaudio
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 )
 
 // Agent is an object of the Agent API.
@@ -14,13 +16,13 @@ type Agent struct {
 	Name        string      `json:"name"`
 	Description Opt[string] `json:"description"`
 	Status      AgentStatus `json:"status"`
-	// `live` once at least one version is published; `draft` agents cannot take
+	// live once at least one version is published; draft agents cannot take
 	// sessions yet.
 	PublicationState AgentPublicationState `json:"publication_state"`
 	PublicEnabled    Opt[bool]             `json:"public_enabled"`
 	AllowedOrigins   Opt[[]string]         `json:"allowed_origins"`
-	// Whether public access is limited to `allowed_origins`. When false, any
-	// origin can start a public session.
+	// Whether public access is limited to allowed_origins. When false, any origin
+	// can start a public session.
 	RestrictOrigins  Opt[bool]                    `json:"restrict_origins"`
 	OverridesAllowed Opt[[]AgentOverridesAllowed] `json:"overrides_allowed"`
 	// Custom avatar for the agent: either a two-color gradient orb or an HTTPS
@@ -36,6 +38,10 @@ type Agent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t Agent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t Agent) RawJSON() json.RawMessage { return t.raw }
@@ -69,6 +75,10 @@ type AgentASRConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentASRConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentASRConfig) RawJSON() json.RawMessage { return t.raw }
@@ -115,6 +125,10 @@ type AgentASRPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentASRPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentASRPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -152,6 +166,10 @@ type AgentAnalysisConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -175,6 +193,10 @@ type AgentAnalysisCriterion struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisCriterion) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisCriterion) RawJSON() json.RawMessage { return t.raw }
 
@@ -197,6 +219,10 @@ type AgentAnalysisCriterionInput struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisCriterionInput) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisCriterionInput) RawJSON() json.RawMessage { return t.raw }
@@ -223,6 +249,10 @@ type AgentAnalysisDataField struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisDataField) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisDataField) RawJSON() json.RawMessage { return t.raw }
 
@@ -247,6 +277,10 @@ type AgentAnalysisDataFieldInput struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisDataFieldInput) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisDataFieldInput) RawJSON() json.RawMessage { return t.raw }
@@ -294,6 +328,10 @@ type AgentAnalysisPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -317,6 +355,10 @@ type AgentAnalysisSummaryConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisSummaryConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisSummaryConfig) RawJSON() json.RawMessage { return t.raw }
@@ -400,6 +442,10 @@ type AgentAnalysisSummaryPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentAnalysisSummaryPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentAnalysisSummaryPatch) RawJSON() json.RawMessage { return t.raw }
@@ -489,6 +535,12 @@ type AgentAvatar struct {
 // RawJSON returns the object as the API sent it.
 func (u AgentAvatar) RawJSON() json.RawMessage { return u.raw }
 
+// Format prints the member that is set, or the "type" of a member this
+// version of the SDK does not know; never RawJSON.
+func (u AgentAvatar) Format(f fmt.State, verb rune) {
+	formatUnion(f, verb, u, "type", u.OfOrb, u.OfImage)
+}
+
 // MarshalJSON writes the member that is set, or else the object as the API
 // sent it, for a member this version of the SDK does not know. A member it
 // knows that the caller took out is not sent again.
@@ -543,6 +595,10 @@ type AgentBackchannelConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackchannelConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackchannelConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -572,6 +628,10 @@ type AgentBackchannelPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackchannelPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackchannelPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -598,6 +658,10 @@ type AgentBackgroundSound struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackgroundSound) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackgroundSound) RawJSON() json.RawMessage { return t.raw }
 
@@ -621,6 +685,10 @@ type AgentBackgroundSoundConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackgroundSoundConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackgroundSoundConfig) RawJSON() json.RawMessage { return t.raw }
@@ -664,6 +732,10 @@ type AgentBackgroundSoundPayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackgroundSoundPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackgroundSoundPayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -697,11 +769,15 @@ const (
 
 // AgentBackgroundSoundPreview is an object of the Agent API.
 type AgentBackgroundSoundPreview struct {
-	URL       string `json:"url"`
+	URL       string `json:"url" fishaudio:"sensitive"`
 	ExpiresAt string `json:"expires_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentBackgroundSoundPreview) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentBackgroundSoundPreview) RawJSON() json.RawMessage { return t.raw }
@@ -716,6 +792,12 @@ func (t AgentBackgroundSoundPreview) MarshalJSON() ([]byte, error) {
 func (t *AgentBackgroundSoundPreview) UnmarshalJSON(data []byte) error {
 	type plain AgentBackgroundSoundPreview
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentBackgroundSoundPreview) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentConfig is an object of the Agent API.
@@ -742,6 +824,10 @@ type AgentConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentConfig) RawJSON() json.RawMessage { return t.raw }
@@ -780,6 +866,10 @@ type AgentConfigPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentConfigPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentConfigPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -804,6 +894,10 @@ type AgentContextConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentContextConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentContextConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -825,6 +919,10 @@ type AgentContextPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentContextPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentContextPatch) RawJSON() json.RawMessage { return t.raw }
@@ -849,13 +947,13 @@ type AgentConversationConfig struct {
 	ResponseMaxWaitMs  Opt[int]                              `json:"response_max_wait_ms"`
 	Interruptible      Opt[bool]                             `json:"interruptible"`
 	// How much caller speech counts as an interruption while the agent speaks.
-	// With `low` the agent stops only for a firm, worded interjection and talks
-	// through background noise and short acknowledgements. `balanced` (default)
-	// interrupts on normal speech. With `high` the agent stops on the caller's
-	// first word. With `immediate` the agent stops at the caller's first sound, so
+	// With low the agent stops only for a firm, worded interjection and talks
+	// through background noise and short acknowledgements. balanced (default)
+	// interrupts on normal speech. With high the agent stops on the caller's first
+	// word. With immediate the agent stops at the caller's first sound, so
 	// backchannels such as "okay" and "yeah" stop it too, and it picks up where it
 	// stopped when the caller was only backchanneling or did not take the turn.
-	// `immediate` is only available to teams it has been enabled for, other teams
+	// immediate is only available to teams it has been enabled for, other teams
 	// get a 403 when they set it.
 	InterruptionSensitivity   Opt[AgentConversationConfigInterruptionSensitivity] `json:"interruption_sensitivity"`
 	InterruptionIgnorePhrases Opt[[]string]                                       `json:"interruption_ignore_phrases"`
@@ -868,13 +966,13 @@ type AgentConversationConfig struct {
 	// silent, when, what it says, and what happens after the last follow-up.
 	Reengage           Opt[AgentReengageConfig] `json:"reengage"`
 	HangupAfterSeconds Opt[int]                 `json:"hangup_after_seconds"`
-	// What the agent says before a silence hangup. `off` (default) hangs up
-	// without a word, `generated` says a short goodbye, `fixed` says
-	// hangup_farewell_message. A `fixed` mode with an empty message falls back to
-	// `generated`. If the caller speaks during the goodbye, the call goes on.
+	// What the agent says before a silence hangup. off (default) hangs up without
+	// a word, generated says a short goodbye, fixed says hangup_farewell_message.
+	// A fixed mode with an empty message falls back to generated. If the caller
+	// speaks during the goodbye, the call goes on.
 	HangupFarewellMode Opt[AgentConversationConfigHangupFarewellMode] `json:"hangup_farewell_mode"`
-	// The goodbye said verbatim in the `fixed` hangup_farewell_mode, at most 500
-	// characters. `{{variable}}` placeholders are filled in for each session. ""
+	// The goodbye said verbatim in the fixed hangup_farewell_mode, at most 500
+	// characters. {{variable}} placeholders are filled in for each session. ""
 	// clears it.
 	HangupFarewellMessage   Opt[string]                     `json:"hangup_farewell_message"`
 	RecordAudio             Opt[bool]                       `json:"record_audio"`
@@ -892,14 +990,18 @@ type AgentConversationConfig struct {
 	// off for phone_outbound).
 	EchoGuard Opt[AgentEchoGuard] `json:"echo_guard"`
 	// Turn detector: how the agent decides the caller has finished speaking, so it
-	// can answer. Applies to agents whose `voice.engine` is `fish_tts`. It has no
-	// effect when `asr.model` is a Fish realtime model
-	// (`fish_audio:transcribe-stream-1` or `fish_audio:transcribe-stream-2`),
-	// which detects the end of the turn itself.
+	// can answer. Applies to agents whose voice.engine is fish_tts. It has no
+	// effect when asr.model is a Fish realtime model
+	// (fish_audio:transcribe-stream-1 or fish_audio:transcribe-stream-2), which
+	// detects the end of the turn itself.
 	TurnDetector Opt[AgentTurnDetector] `json:"turn_detector"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentConversationConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentConversationConfig) RawJSON() json.RawMessage { return t.raw }
@@ -955,13 +1057,13 @@ type AgentConversationPatch struct {
 	ResponseMaxWaitMs  Opt[int]                             `json:"response_max_wait_ms"`
 	Interruptible      Opt[bool]                            `json:"interruptible"`
 	// How much caller speech counts as an interruption while the agent speaks.
-	// With `low` the agent stops only for a firm, worded interjection and talks
-	// through background noise and short acknowledgements. `balanced` (default)
-	// interrupts on normal speech. With `high` the agent stops on the caller's
-	// first word. With `immediate` the agent stops at the caller's first sound, so
+	// With low the agent stops only for a firm, worded interjection and talks
+	// through background noise and short acknowledgements. balanced (default)
+	// interrupts on normal speech. With high the agent stops on the caller's first
+	// word. With immediate the agent stops at the caller's first sound, so
 	// backchannels such as "okay" and "yeah" stop it too, and it picks up where it
 	// stopped when the caller was only backchanneling or did not take the turn.
-	// `immediate` is only available to teams it has been enabled for, other teams
+	// immediate is only available to teams it has been enabled for, other teams
 	// get a 403 when they set it.
 	InterruptionSensitivity   Opt[AgentConversationPatchInterruptionSensitivity] `json:"interruption_sensitivity"`
 	InterruptionIgnorePhrases Opt[[]string]                                      `json:"interruption_ignore_phrases"`
@@ -975,13 +1077,13 @@ type AgentConversationPatch struct {
 	// Fields you send replace the stored value, fields you leave out are kept.
 	Reengage           Opt[AgentReengagePatch] `json:"reengage"`
 	HangupAfterSeconds Opt[int]                `json:"hangup_after_seconds"`
-	// What the agent says before a silence hangup. `off` (default) hangs up
-	// without a word, `generated` says a short goodbye, `fixed` says
-	// hangup_farewell_message. A `fixed` mode with an empty message falls back to
-	// `generated`. If the caller speaks during the goodbye, the call goes on.
+	// What the agent says before a silence hangup. off (default) hangs up without
+	// a word, generated says a short goodbye, fixed says hangup_farewell_message.
+	// A fixed mode with an empty message falls back to generated. If the caller
+	// speaks during the goodbye, the call goes on.
 	HangupFarewellMode Opt[AgentConversationPatchHangupFarewellMode] `json:"hangup_farewell_mode"`
-	// The goodbye said verbatim in the `fixed` hangup_farewell_mode, at most 500
-	// characters. `{{variable}}` placeholders are filled in for each session. ""
+	// The goodbye said verbatim in the fixed hangup_farewell_mode, at most 500
+	// characters. {{variable}} placeholders are filled in for each session. ""
 	// clears it.
 	HangupFarewellMessage   Opt[string]                          `json:"hangup_farewell_message"`
 	RecordAudio             Opt[bool]                            `json:"record_audio"`
@@ -1001,16 +1103,20 @@ type AgentConversationPatch struct {
 	// resets every channel.
 	EchoGuard Opt[AgentEchoGuardPatch] `json:"echo_guard"`
 	// Turn detector: how the agent decides the caller has finished speaking, so it
-	// can answer. Applies to agents whose `voice.engine` is `fish_tts`. It has no
-	// effect when `asr.model` is a Fish realtime model
-	// (`fish_audio:transcribe-stream-1` or `fish_audio:transcribe-stream-2`),
-	// which detects the end of the turn itself. Fields you send replace the stored
+	// can answer. Applies to agents whose voice.engine is fish_tts. It has no
+	// effect when asr.model is a Fish realtime model
+	// (fish_audio:transcribe-stream-1 or fish_audio:transcribe-stream-2), which
+	// detects the end of the turn itself. Fields you send replace the stored
 	// values, fields you leave out are kept. null on a field, or for the whole
 	// object, goes back to the default, which the response reports.
 	TurnDetector Opt[AgentTurnDetectorPatch] `json:"turn_detector"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentConversationPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentConversationPatch) RawJSON() json.RawMessage { return t.raw }
@@ -1063,23 +1169,22 @@ type AgentCreatePayload struct {
 	Name        string      `json:"name"`
 	Description Opt[string] `json:"description"`
 	// Start from a published template. The agent's config is laid in this order,
-	// each layer over the one before: the platform defaults, the template's
-	// `config` in `template.language`, then this request's `config` (a setting you
-	// send replaces the template's setting, a list replaces the whole list,
-	// `variables.defaults` replaces the whole map, and `llm.custom`,
-	// `llm.fallback` and `webhooks.conversation_init` are replaced whole; a `null`
-	// means what it means in the config PATCH, which is to leave the template's
-	// value except where the PATCH clears the setting). The field values in
-	// `template.fields` are written into `variables.defaults` last, key by key.
-	// The result goes through the same checks as a `config` sent without a
-	// template, before anything is created. The agent records `{key, version}` and
-	// returns it as `template`. The console's own rules (speaking language,
-	// engine, voice, opener mode, summary language) are not added: write them in
-	// `config`. The template's test cases are not created.
+	// each layer over the one before: the platform defaults, the template's config
+	// in template.language, then this request's config (a setting you send
+	// replaces the template's setting, a list replaces the whole list,
+	// variables.defaults replaces the whole map, and llm.custom, llm.fallback and
+	// webhooks.conversation_init are replaced whole; a null means what it means in
+	// the config PATCH, which is to leave the template's value except where the
+	// PATCH clears the setting). The field values in template.fields are written
+	// into variables.defaults last, key by key. The result goes through the same
+	// checks as a config sent without a template, before anything is created. The
+	// agent records {key, version} and returns it as template. The console's own
+	// rules (speaking language, engine, voice, opener mode, summary language) are
+	// not added: write them in config. The template's test cases are not created.
 	Template Opt[AgentCreateTemplate] `json:"template"`
 	// Optional initial draft configuration, applied atop the platform defaults
-	// (and atop the template's config, when `template` is sent); one call
-	// provisions a fully configured agent.
+	// (and atop the template's config, when template is sent); one call provisions
+	// a fully configured agent.
 	Config Opt[AgentConfigPatch] `json:"config"`
 	// Optional custom avatar for the agent: either a two-color gradient orb or an
 	// HTTPS image URL. Omit or send null for the default avatar.
@@ -1087,6 +1192,10 @@ type AgentCreatePayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentCreatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -1104,11 +1213,11 @@ func (t *AgentCreatePayload) UnmarshalJSON(data []byte) error {
 }
 
 // The template to start a new agent from. The server lays the template's
-// config for one conversation language under the request's `config`, and
-// records the template on the agent.
+// config for one conversation language under the request's config, and records
+// the template on the agent.
 type AgentCreateTemplate struct {
-	// Key of a published template, as `GET /v1/agent/templates` lists it. An
-	// unknown or unpublished key is a 422.
+	// Key of a published template, as GET /v1/agent/templates lists it. An unknown
+	// or unpublished key is a 422.
 	Key string `json:"key"`
 	// The template version you read. Optional. Only the latest version is
 	// supported for now: when sent it must equal the template's current version,
@@ -1116,19 +1225,23 @@ type AgentCreateTemplate struct {
 	// an earlier version will be supported later.
 	Version Opt[int] `json:"version"`
 	// The conversation language whose content of the template is used. Default
-	// `"en"`. A language the template has no content in is a 422 that lists the
-	// ones it has.
+	// "en". A language the template has no content in is a 422 that lists the ones
+	// it has.
 	Language Opt[AgentCreateTemplateLanguage] `json:"language"`
-	// Values for the fields the template declares (`GET /v1/agent/templates/{key}`
+	// Values for the fields the template declares (GET /v1/agent/templates/{key}
 	// lists them), by field key. A key the template does not declare is a 422, and
 	// so is a required field that is missing or only whitespace. Each value is
-	// written into `config.variables.defaults` under its key, over the default of
+	// written into config.variables.defaults under its key, over the default of
 	// the same name; an optional field left out is written as an empty string, so
-	// its `{{placeholder}}` renders as empty text.
+	// its {{placeholder}} renders as empty text.
 	Fields Opt[map[string]string] `json:"fields"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentCreateTemplate) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentCreateTemplate) RawJSON() json.RawMessage { return t.raw }
@@ -1205,8 +1318,8 @@ const (
 )
 
 // Result of testing a custom LLM endpoint. A problem with your endpoint is
-// reported here, not as an HTTP error: `error` explains it and `type` and
-// `reason` name it.
+// reported here, not as an HTTP error: error explains it and type and reason
+// name it.
 type AgentCustomLLMTestResult struct {
 	// HTTP status your endpoint returned; null when it was never reached.
 	StatusCode Opt[int] `json:"status_code"`
@@ -1224,24 +1337,27 @@ type AgentCustomLLMTestResult struct {
 	// Total test time in milliseconds.
 	LatencyMs int `json:"latency_ms"`
 	// Readable explanation when the test failed; null on success. It is written
-	// for people and may change, so branch on `type` and `reason` instead.
+	// for people and may change, so branch on type and reason instead.
 	Error Opt[string] `json:"error"`
-	// Kind of failure, with the same values as `type` in a session's
-	// `llm_endpoint_errors`: `http_error` (your endpoint answered with a non-2xx
-	// status), `timeout`, `connection_error` (no answer) or `invalid_response` (a
-	// 2xx reply that was not usable). Null when the test succeeded.
+	// Kind of failure, with the same values as type in a session's
+	// llm_endpoint_errors: http_error (your endpoint answered with a non-2xx
+	// status), timeout, connection_error (no answer) or invalid_response (a 2xx
+	// reply that was not usable). Null when the test succeeded.
 	Type Opt[AgentCustomLLMTestResultType] `json:"type"`
-	// Detail for `connection_error` and `invalid_response`, with the same values
-	// as `reason` in `llm_endpoint_errors`. For `connection_error`: `dns_failed`,
-	// `connection_refused`, `connection_reset`, `tls_failed`,
-	// `address_not_allowed` (an address Fish does not call) or `unknown`. For
-	// `invalid_response`: `not_event_stream` (the reply was not a stream),
-	// `empty_reply` (no text and no tool call) or `unknown` (the stream carried an
-	// error). Null otherwise.
+	// Detail for connection_error and invalid_response, with the same values as
+	// reason in llm_endpoint_errors. For connection_error: dns_failed,
+	// connection_refused, connection_reset, tls_failed, address_not_allowed (an
+	// address Fish does not call) or unknown. For invalid_response:
+	// not_event_stream (the reply was not a stream), empty_reply (no text and no
+	// tool call) or unknown (the stream carried an error). Null otherwise.
 	Reason Opt[AgentCustomLLMTestResultReason] `json:"reason"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentCustomLLMTestResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentCustomLLMTestResult) RawJSON() json.RawMessage { return t.raw }
@@ -1289,22 +1405,26 @@ const (
 // One change of the live version.
 type AgentDeployment struct {
 	DeploymentID string `json:"deployment_id"`
-	// `publish`: a published draft became a new version and went live. `rollback`:
-	// the live version moved to an existing version.
+	// publish: a published draft became a new version and went live. rollback: the
+	// live version moved to an existing version.
 	Action AgentDeploymentAction `json:"action"`
 	// The version that went live.
 	VersionNumber int `json:"version_number"`
 	// The version that was live before; null on the first publish.
 	PreviousVersionNumber Opt[int] `json:"previous_version_number"`
-	// Where the change was made. `unknown` marks changes from before deployments
+	// Where the change was made. unknown marks changes from before deployments
 	// were recorded.
 	Source AgentDeploymentSource `json:"source"`
-	// The `reason` given on a rollback; null otherwise.
+	// The reason given on a rollback; null otherwise.
 	Reason    Opt[string] `json:"reason"`
 	CreatedAt string      `json:"created_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentDeployment) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentDeployment) RawJSON() json.RawMessage { return t.raw }
@@ -1353,6 +1473,10 @@ type AgentEchoGuard struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentEchoGuard) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentEchoGuard) RawJSON() json.RawMessage { return t.raw }
 
@@ -1381,6 +1505,10 @@ type AgentEchoGuardPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentEchoGuardPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentEchoGuardPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -1404,6 +1532,10 @@ type AgentGuardrailsConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentGuardrailsConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentGuardrailsConfig) RawJSON() json.RawMessage { return t.raw }
@@ -1429,6 +1561,10 @@ type AgentGuardrailsPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentGuardrailsPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentGuardrailsPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -1447,12 +1583,16 @@ func (t *AgentGuardrailsPatch) UnmarshalJSON(data []byte) error {
 // AgentImageAvatar is an object of the Agent API.
 type AgentImageAvatar struct {
 	Type string `json:"type"`
-	// HTTPS image URL displayed in place of the default avatar (`https://` only,
-	// no embedded credentials or whitespace, up to 2,048 characters).
+	// HTTPS image URL displayed in place of the default avatar (https:// only, no
+	// embedded credentials or whitespace, up to 2,048 characters).
 	URL string `json:"url"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentImageAvatar) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentImageAvatar) RawJSON() json.RawMessage { return t.raw }
@@ -1479,7 +1619,7 @@ type AgentIntegration struct {
 	// status; a mount keeps listing a connection that has since failed or been
 	// revoked.
 	ConnectionID string `json:"connection_id"`
-	// Which provider the connection belongs to, e.g. `calcom`.
+	// Which provider the connection belongs to, e.g. calcom.
 	ProviderKey string `json:"provider_key"`
 	// The connection's name when it was mounted (a rename refreshes it on the
 	// draft). Part of the mount snapshot, not a live read.
@@ -1493,7 +1633,7 @@ type AgentIntegration struct {
 	// changes or deletes something.
 	ConfirmBeforeWrite bool `json:"confirm_before_write"`
 	// Whether the agent says a short line while one of this mount's tools runs.
-	// `off` is also what a mount made before the setting existed reads as.
+	// off is also what a mount made before the setting existed reads as.
 	PreToolSpeech AgentIntegrationPreToolSpeech `json:"pre_tool_speech"`
 	// This mount's overrides of the connection's settings, as set when mounted. No
 	// credentials are stored here.
@@ -1501,6 +1641,10 @@ type AgentIntegration struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentIntegration) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentIntegration) RawJSON() json.RawMessage { return t.raw }
@@ -1527,16 +1671,20 @@ type AgentIntegrationAttachment struct {
 	EnabledTools       []string                              `json:"enabled_tools"`
 	ConfirmBeforeWrite bool                                  `json:"confirm_before_write"`
 	// What the caller hears as one of this attachment's tools starts, one setting
-	// for all of them. `auto` (the default for a new attachment): the platform
+	// for all of them. auto (the default for a new attachment): the platform
 	// decides for each call whether a line is worth saying, and the model writes
-	// the line when one is said. `off`: nothing (what an attachment made before
-	// this field reads as).
+	// the line when one is said. off: nothing (what an attachment made before this
+	// field reads as).
 	PreToolSpeech AgentIntegrationPreToolSpeech `json:"pre_tool_speech"`
 	Settings      map[string]any                `json:"settings"`
 	AgentID       string                        `json:"agent_id"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentIntegrationAttachment) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentIntegrationAttachment) RawJSON() json.RawMessage { return t.raw }
@@ -1565,12 +1713,16 @@ const (
 )
 
 // An integration attachment's setting, the same shape as a tool's so both can
-// grow the same options. No `static`: there is no line to say.
+// grow the same options. No static: there is no line to say.
 type AgentIntegrationPreToolSpeech struct {
 	Mode AgentIntegrationPreToolSpeechMode `json:"mode"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentIntegrationPreToolSpeech) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentIntegrationPreToolSpeech) RawJSON() json.RawMessage { return t.raw }
@@ -1597,8 +1749,8 @@ const (
 )
 
 // Keypad input for phone calls: digits the caller types during the
-// conversation reach the agent as one user turn, ended by `terminator` or by a
-// pause of `inter_digit_timeout_seconds` (`none`: the pause only).
+// conversation reach the agent as one user turn, ended by terminator or by a
+// pause of inter_digit_timeout_seconds (none: the pause only).
 type AgentKeypadInput struct {
 	Enabled                  Opt[bool]                       `json:"enabled"`
 	Terminator               Opt[AgentKeypadInputTerminator] `json:"terminator"`
@@ -1606,6 +1758,10 @@ type AgentKeypadInput struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadInput) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadInput) RawJSON() json.RawMessage { return t.raw }
@@ -1630,6 +1786,10 @@ type AgentKeypadInputPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadInputPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadInputPatch) RawJSON() json.RawMessage { return t.raw }
@@ -1667,12 +1827,12 @@ const (
 )
 
 // Keypad menu for inbound phone calls. Before the agent's first turn it speaks
-// `prompt` in the agent's voice, collects one key press (or, with
-// `accept_speech`, the option's value said aloud) and stores the chosen
-// option's `value` in the dynamic variable named by `variable`. The system
-// prompt, first message, transfer texts, farewell and webhook tools can use
-// `{{variable}}` to act on the choice. Outbound calls, web, API and test
-// sessions skip the menu, and the variable renders from its default.
+// prompt in the agent's voice, collects one key press (or, with accept_speech,
+// the option's value said aloud) and stores the chosen option's value in the
+// dynamic variable named by variable. The system prompt, first message,
+// transfer texts, farewell and webhook tools can use {{variable}} to act on
+// the choice. Outbound calls, web, API and test sessions skip the menu, and
+// the variable renders from its default.
 type AgentKeypadMenu struct {
 	Enabled               Opt[bool]                    `json:"enabled"`
 	Prompt                Opt[string]                  `json:"prompt"`
@@ -1686,6 +1846,10 @@ type AgentKeypadMenu struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadMenu) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadMenu) RawJSON() json.RawMessage { return t.raw }
@@ -1710,6 +1874,10 @@ type AgentKeypadMenuOption struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadMenuOption) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadMenuOption) RawJSON() json.RawMessage { return t.raw }
 
@@ -1732,6 +1900,10 @@ type AgentKeypadMenuOptionPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadMenuOptionPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadMenuOptionPatch) RawJSON() json.RawMessage { return t.raw }
@@ -1763,6 +1935,10 @@ type AgentKeypadMenuPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKeypadMenuPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKeypadMenuPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -1792,6 +1968,10 @@ type AgentKnowledgeBaseConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKnowledgeBaseConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKnowledgeBaseConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -1817,14 +1997,18 @@ type AgentKnowledgeBasePatch struct {
 	// existing knowledge source visible to the agent, else 422: a workspace
 	// knowledge source, or this agent's own private one. Another agent's private
 	// knowledge source is refused. Leaving a private id out only unmounts it from
-	// the draft; it is not deleted. To delete it, use `DELETE
-	// /v1/agent/knowledge-sources/{source_id}`. The read-only knowledge_sources
+	// the draft; it is not deleted. To delete it, use DELETE
+	// /v1/agent/knowledge-sources/{source_id}. The read-only knowledge_sources
 	// field returned by GET is not accepted here: remove it before sending a GET
 	// knowledge_base back.
 	KnowledgeSourceIDs Opt[[]string] `json:"knowledge_source_ids"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKnowledgeBasePatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKnowledgeBasePatch) RawJSON() json.RawMessage { return t.raw }
@@ -1856,6 +2040,10 @@ type AgentKnowledgeSourceSnapshot struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentKnowledgeSourceSnapshot) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentKnowledgeSourceSnapshot) RawJSON() json.RawMessage { return t.raw }
 
@@ -1879,6 +2067,10 @@ type AgentLLMConfigRedacted struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMConfigRedacted) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMConfigRedacted) RawJSON() json.RawMessage { return t.raw }
@@ -1942,16 +2134,20 @@ type AgentLLMCustomConfig struct {
 	BaseURL string `json:"base_url"`
 	Model   string `json:"model"`
 	// Sent to your endpoint as the Authorization bearer token; write-only, reads
-	// return null. Required when introducing `custom`; omit to keep the stored key
+	// return null. Required when introducing custom; omit to keep the stored key
 	// when updating.
 	APIKey Opt[string] `json:"api_key"`
 	// Extra headers sent on every request to your endpoint, such as
-	// `x-vercel-protection-bypass`. Reads return the stored map. Omit to keep the
-	// stored headers, `{}` clears them.
+	// x-vercel-protection-bypass. Reads return the stored map. Omit to keep the
+	// stored headers, {} clears them.
 	Headers Opt[map[string]string] `json:"headers"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMCustomConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMCustomConfig) RawJSON() json.RawMessage { return t.raw }
@@ -1979,6 +2175,10 @@ type AgentLLMCustomConfigRedacted struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMCustomConfigRedacted) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMCustomConfigRedacted) RawJSON() json.RawMessage { return t.raw }
 
@@ -1999,16 +2199,20 @@ type AgentLLMCustomPayload struct {
 	BaseURL string `json:"base_url"`
 	Model   string `json:"model"`
 	// Sent to your endpoint as the Authorization bearer token; write-only, reads
-	// return null. Required when introducing `custom`; omit to keep the stored key
+	// return null. Required when introducing custom; omit to keep the stored key
 	// when updating.
 	APIKey Opt[string] `json:"api_key"`
 	// Extra headers sent on every request to your endpoint, such as
-	// `x-vercel-protection-bypass`. Reads return the stored map. Omit to keep the
-	// stored headers, `{}` clears them.
+	// x-vercel-protection-bypass. Reads return the stored map. Omit to keep the
+	// stored headers, {} clears them.
 	Headers Opt[map[string]string] `json:"headers"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMCustomPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMCustomPayload) RawJSON() json.RawMessage { return t.raw }
@@ -2028,13 +2232,17 @@ func (t *AgentLLMCustomPayload) UnmarshalJSON(data []byte) error {
 // AgentLLMFallback is an object of the Agent API.
 type AgentLLMFallback struct {
 	Mode AgentLLMFallbackMode `json:"mode"`
-	// Fallback models in order, 1 to 3. Only with mode `manual`.
+	// Fallback models in order, 1 to 3. Only with mode manual.
 	Models Opt[[]AgentLLMFallbackModel] `json:"models"`
-	// The agent's own model's timeouts. Only with mode `manual`.
+	// The agent's own model's timeouts. Only with mode manual.
 	Primary Opt[AgentLLMTimeoutsPayload] `json:"primary"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallback) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallback) RawJSON() json.RawMessage { return t.raw }
@@ -2064,8 +2272,8 @@ const (
 // AgentLLMFallbackModel is an object of the Agent API.
 type AgentLLMFallbackModel struct {
 	Model Opt[AgentLLMFallbackModelModel] `json:"model"`
-	// A customer endpoint, with the same rules as `llm.custom`. Omit `api_key` to
-	// keep the stored key of the fallback with the same `base_url` and `model`.
+	// A customer endpoint, with the same rules as llm.custom. Omit api_key to keep
+	// the stored key of the fallback with the same base_url and model.
 	Custom Opt[AgentLLMCustomConfig] `json:"custom"`
 	// Milliseconds the model gets to start its reply (first text or tool call).
 	// Past it, the reply moves to the next fallback model. Not set: defaults to
@@ -2073,7 +2281,7 @@ type AgentLLMFallbackModel struct {
 	TTFTTimeoutMs Opt[int] `json:"ttft_timeout_ms"`
 	// Milliseconds the model gets to finish its reply. Past it, a reply nothing of
 	// which was spoken yet moves to the next fallback model; one already being
-	// spoken fails like any failed reply. At least `ttft_timeout_ms` when both are
+	// spoken fails like any failed reply. At least ttft_timeout_ms when both are
 	// set. Not set: no limit.
 	TotalTimeoutMs Opt[int] `json:"total_timeout_ms"`
 	// First entry only: request this model together with the agent's own model.
@@ -2082,6 +2290,10 @@ type AgentLLMFallbackModel struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallbackModel) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallbackModel) RawJSON() json.RawMessage { return t.raw }
@@ -2140,12 +2352,12 @@ const (
 	AgentLLMFallbackModelModelOpenaiGpt41Fast                 AgentLLMFallbackModelModel = "openai/gpt-4.1-fast"
 )
 
-// One fallback, write model: `model` or `custom`, under the same rules as
+// One fallback, write model: model or custom, under the same rules as
 // llm.model / llm.custom.
 type AgentLLMFallbackModelPayload struct {
 	Model Opt[AgentLLMFallbackModelPayloadModel] `json:"model"`
-	// A customer endpoint, with the same rules as `llm.custom`. Omit `api_key` to
-	// keep the stored key of the fallback with the same `base_url` and `model`.
+	// A customer endpoint, with the same rules as llm.custom. Omit api_key to keep
+	// the stored key of the fallback with the same base_url and model.
 	Custom Opt[AgentLLMCustomPayload] `json:"custom"`
 	// Milliseconds the model gets to start its reply (first text or tool call).
 	// Past it, the reply moves to the next fallback model. Not set: defaults to
@@ -2153,7 +2365,7 @@ type AgentLLMFallbackModelPayload struct {
 	TTFTTimeoutMs Opt[int] `json:"ttft_timeout_ms"`
 	// Milliseconds the model gets to finish its reply. Past it, a reply nothing of
 	// which was spoken yet moves to the next fallback model; one already being
-	// spoken fails like any failed reply. At least `ttft_timeout_ms` when both are
+	// spoken fails like any failed reply. At least ttft_timeout_ms when both are
 	// set. Not set: no limit.
 	TotalTimeoutMs Opt[int] `json:"total_timeout_ms"`
 	// First entry only: request this model together with the agent's own model.
@@ -2162,6 +2374,10 @@ type AgentLLMFallbackModelPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallbackModelPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallbackModelPayload) RawJSON() json.RawMessage { return t.raw }
@@ -2231,6 +2447,10 @@ type AgentLLMFallbackModelRedacted struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallbackModelRedacted) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallbackModelRedacted) RawJSON() json.RawMessage { return t.raw }
 
@@ -2288,16 +2508,20 @@ const (
 	AgentLLMFallbackModelRedactedModelOpenaiGpt41Fast                 AgentLLMFallbackModelRedactedModel = "openai/gpt-4.1-fast"
 )
 
-// Replaces the whole fallback: `mode` and `models` travel together.
+// Replaces the whole fallback: mode and models travel together.
 type AgentLLMFallbackPayload struct {
 	Mode AgentLLMFallbackPayloadMode `json:"mode"`
-	// Fallback models in order, 1 to 3. Only with mode `manual`.
+	// Fallback models in order, 1 to 3. Only with mode manual.
 	Models Opt[[]AgentLLMFallbackModelPayload] `json:"models"`
-	// The agent's own model's timeouts. Only with mode `manual`.
+	// The agent's own model's timeouts. Only with mode manual.
 	Primary Opt[AgentLLMTimeoutsPayload] `json:"primary"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallbackPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallbackPayload) RawJSON() json.RawMessage { return t.raw }
@@ -2333,6 +2557,10 @@ type AgentLLMFallbackRedacted struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMFallbackRedacted) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMFallbackRedacted) RawJSON() json.RawMessage { return t.raw }
 
@@ -2365,6 +2593,10 @@ type AgentLLMParallel struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMParallel) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMParallel) RawJSON() json.RawMessage { return t.raw }
 
@@ -2390,6 +2622,10 @@ type AgentLLMParallelPayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMParallelPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMParallelPayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -2408,17 +2644,21 @@ func (t *AgentLLMParallelPayload) UnmarshalJSON(data []byte) error {
 // AgentLLMPatch is an object of the Agent API.
 type AgentLLMPatch struct {
 	Model Opt[AgentLLMPatchModel] `json:"model"`
-	// Your own OpenAI-compatible endpoint; mutually exclusive with `model`,
-	// explicit null reverts to the platform model.
+	// Your own OpenAI-compatible endpoint; mutually exclusive with model, explicit
+	// null reverts to the platform model.
 	Custom Opt[AgentLLMCustomConfig] `json:"custom"`
-	// What the agent tries after its model fails. `platform` (default): the
-	// platform's built-in fallback for platform models, none for `custom`.
-	// `manual`: `models` in order. `off`: no other model. Replaces the whole
-	// fallback; null means `platform`.
+	// What the agent tries after its model fails. platform (default): the
+	// platform's built-in fallback for platform models, none for custom. manual:
+	// models in order. off: no other model. Replaces the whole fallback; null
+	// means platform.
 	Fallback Opt[AgentLLMFallback] `json:"fallback"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMPatch) RawJSON() json.RawMessage { return t.raw }
@@ -2485,6 +2725,10 @@ type AgentLLMTimeouts struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMTimeouts) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMTimeouts) RawJSON() json.RawMessage { return t.raw }
 
@@ -2510,12 +2754,16 @@ type AgentLLMTimeoutsPayload struct {
 	TTFTTimeoutMs Opt[int] `json:"ttft_timeout_ms"`
 	// Milliseconds the model gets to finish its reply. Past it, a reply nothing of
 	// which was spoken yet moves to the next fallback model; one already being
-	// spoken fails like any failed reply. At least `ttft_timeout_ms` when both are
+	// spoken fails like any failed reply. At least ttft_timeout_ms when both are
 	// set. Not set: no limit.
 	TotalTimeoutMs Opt[int] `json:"total_timeout_ms"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentLLMTimeoutsPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentLLMTimeoutsPayload) RawJSON() json.RawMessage { return t.raw }
@@ -2535,13 +2783,17 @@ func (t *AgentLLMTimeoutsPayload) UnmarshalJSON(data []byte) error {
 // AgentOrbAvatar is an object of the Agent API.
 type AgentOrbAvatar struct {
 	Type string `json:"type"`
-	// Primary orb gradient color as a 6-digit hex value (e.g. `#7cc4ff`).
+	// Primary orb gradient color as a 6-digit hex value (e.g. #7cc4ff).
 	Color1 string `json:"color_1"`
-	// Secondary orb gradient color as a 6-digit hex value (e.g. `#0a3f8f`).
+	// Secondary orb gradient color as a 6-digit hex value (e.g. #0a3f8f).
 	Color2 string `json:"color_2"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentOrbAvatar) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentOrbAvatar) RawJSON() json.RawMessage { return t.raw }
@@ -2561,20 +2813,24 @@ func (t *AgentOrbAvatar) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// Settings for outbound phone calls. `voicemail_detection` is the one in use.
-// `amd_enabled` and `voicemail` are deprecated (2026-09-07), kept for
+// Settings for outbound phone calls. voicemail_detection is the one in use.
+// amd_enabled and voicemail are deprecated (2026-09-07), kept for
 // compatibility only, and no longer change call behavior.
 type AgentOutboundConfig struct {
 	AmdEnabled Opt[bool]                         `json:"amd_enabled"`
 	Voicemail  Opt[AgentOutboundVoicemailConfig] `json:"voicemail"`
 	// Voicemail detection on outbound phone calls. When it is on and the call
-	// reaches a voicemail greeting, the agent does what `action` says. A call
+	// reaches a voicemail greeting, the agent does what action says. A call
 	// screener, a phone menu or a hold queue is not voicemail and does not trigger
 	// it. Inbound calls and web and API sessions ignore it.
 	VoicemailDetection Opt[AgentVoicemailDetectionConfig] `json:"voicemail_detection"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentOutboundConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentOutboundConfig) RawJSON() json.RawMessage { return t.raw }
@@ -2596,7 +2852,7 @@ type AgentOutboundPatch struct {
 	AmdEnabled Opt[bool]                        `json:"amd_enabled"`
 	Voicemail  Opt[AgentOutboundVoicemailPatch] `json:"voicemail"`
 	// Voicemail detection on outbound phone calls. When it is on and the call
-	// reaches a voicemail greeting, the agent does what `action` says. A call
+	// reaches a voicemail greeting, the agent does what action says. A call
 	// screener, a phone menu or a hold queue is not voicemail and does not trigger
 	// it. Inbound calls and web and API sessions ignore it. Fields you leave out
 	// keep their value.
@@ -2604,6 +2860,10 @@ type AgentOutboundPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentOutboundPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentOutboundPatch) RawJSON() json.RawMessage { return t.raw }
@@ -2630,6 +2890,10 @@ type AgentOutboundVoicemailConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentOutboundVoicemailConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentOutboundVoicemailConfig) RawJSON() json.RawMessage { return t.raw }
@@ -2663,6 +2927,10 @@ type AgentOutboundVoicemailPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentOutboundVoicemailPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentOutboundVoicemailPatch) RawJSON() json.RawMessage { return t.raw }
@@ -2704,15 +2972,19 @@ const (
 
 // AgentPressKeysConfig is an object of the Agent API.
 type AgentPressKeysConfig struct {
-	// When true, the agent gets two tools on outbound phone calls. `_press_keys`
-	// presses phone keys to get through an automated phone menu, and `_skip_turn`
+	// When true, the agent gets two tools on outbound phone calls. _press_keys
+	// presses phone keys to get through an automated phone menu, and _skip_turn
 	// stays silent for a turn while a menu or a hold message plays. An agent test
-	// on the `phone_outbound` channel has them as well. Inbound calls and web and
+	// on the phone_outbound channel has them as well. Inbound calls and web and
 	// API sessions ignore it.
 	Enabled Opt[bool] `json:"enabled"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentPressKeysConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentPressKeysConfig) RawJSON() json.RawMessage { return t.raw }
@@ -2730,36 +3002,39 @@ func (t *AgentPressKeysConfig) UnmarshalJSON(data []byte) error {
 }
 
 // The prompt section as a read returns it: the opener's interruption choice is
-// always `true` or `false`. Nothing is stored for it (a stored `null` and a
-// row from before the field both read `true`), so a write and the config hash
-// are untouched.
+// always true or false. Nothing is stored for it (a stored null and a row from
+// before the field both read true), so a write and the config hash are
+// untouched.
 type AgentPromptConfigView struct {
 	SystemPrompt       Opt[string]                                `json:"system_prompt"`
 	FirstMessageMode   Opt[AgentPromptConfigViewFirstMessageMode] `json:"first_message_mode"`
 	FirstMessage       Opt[string]                                `json:"first_message"`
 	FirstMessagePrompt Opt[string]                                `json:"first_message_prompt"`
-	// When the opener plays. `agent_first` (default): the agent speaks as soon as
-	// the call connects. `wait_for_caller`: the agent waits for the caller to
-	// speak first and plays the opener anyway once `first_message_max_wait_ms` has
-	// passed. `wait_for_caller` needs a `fixed` or `prompt` opener: with
-	// `first_message_mode` `off` the write is rejected with 422, and the stored
-	// values stay as they were. With a `fixed` opener the agent speaks after the
-	// caller does, or when the wait runs out; with a `prompt` opener it answers
-	// what the caller said first.
+	// When the opener plays. agent_first (default): the agent speaks as soon as
+	// the call connects. wait_for_caller: the agent waits for the caller to speak
+	// first and plays the opener anyway once first_message_max_wait_ms has passed.
+	// wait_for_caller needs a fixed or prompt opener: with first_message_mode off
+	// the write is rejected with 422, and the stored values stay as they were.
+	// With a fixed opener the agent speaks after the caller does, or when the wait
+	// runs out; with a prompt opener it answers what the caller said first.
 	FirstMessageStart Opt[AgentPromptConfigViewFirstMessageStart] `json:"first_message_start"`
-	// Milliseconds (1000-5000, default 3000) a `wait_for_caller` agent waits
-	// before it speaks anyway. Stored but has no effect while
-	// `first_message_start` is `agent_first`.
+	// Milliseconds (1000-5000, default 3000) a wait_for_caller agent waits before
+	// it speaks anyway. Stored but has no effect while first_message_start is
+	// agent_first.
 	FirstMessageMaxWaitMs Opt[int] `json:"first_message_max_wait_ms"`
-	// Whether the caller can cut the opener off. `true`: interruptible. `false`:
+	// Whether the caller can cut the opener off. true: interruptible. false:
 	// protected, the opener always plays to the end and what the caller says
-	// meanwhile is dropped, not answered afterwards. `null` or omitted (default):
-	// interruptible, the same as `true`. It does not follow
-	// `conversation.interruptible`. Reads always return `true` or `false`.
+	// meanwhile is dropped, not answered afterwards. null or omitted (default):
+	// interruptible, the same as true. It does not follow
+	// conversation.interruptible. Reads always return true or false.
 	FirstMessageInterruptible Opt[bool] `json:"first_message_interruptible"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentPromptConfigView) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentPromptConfigView) RawJSON() json.RawMessage { return t.raw }
@@ -2797,35 +3072,38 @@ const (
 
 // AgentPromptPatch is an object of the Agent API.
 type AgentPromptPatch struct {
-	// Limited to 64000 tokens (o200k_base), 32000 when `llm.model` is
-	// `google/gemma-4-26b-a4b-it`; keeping it under 2000 tokens is recommended for
+	// Limited to 64000 tokens (o200k_base), 32000 when llm.model is
+	// google/gemma-4-26b-a4b-it; keeping it under 2000 tokens is recommended for
 	// latency and cost.
 	SystemPrompt       Opt[string]                           `json:"system_prompt"`
 	FirstMessageMode   Opt[AgentPromptPatchFirstMessageMode] `json:"first_message_mode"`
 	FirstMessage       Opt[string]                           `json:"first_message"`
 	FirstMessagePrompt Opt[string]                           `json:"first_message_prompt"`
-	// When the opener plays. `agent_first` (default): the agent speaks as soon as
-	// the call connects. `wait_for_caller`: the agent waits for the caller to
-	// speak first and plays the opener anyway once `first_message_max_wait_ms` has
-	// passed. `wait_for_caller` needs a `fixed` or `prompt` opener: with
-	// `first_message_mode` `off` the write is rejected with 422, and the stored
-	// values stay as they were. With a `fixed` opener the agent speaks after the
-	// caller does, or when the wait runs out; with a `prompt` opener it answers
-	// what the caller said first.
+	// When the opener plays. agent_first (default): the agent speaks as soon as
+	// the call connects. wait_for_caller: the agent waits for the caller to speak
+	// first and plays the opener anyway once first_message_max_wait_ms has passed.
+	// wait_for_caller needs a fixed or prompt opener: with first_message_mode off
+	// the write is rejected with 422, and the stored values stay as they were.
+	// With a fixed opener the agent speaks after the caller does, or when the wait
+	// runs out; with a prompt opener it answers what the caller said first.
 	FirstMessageStart Opt[AgentPromptPatchFirstMessageStart] `json:"first_message_start"`
-	// Milliseconds (1000-5000, default 3000) a `wait_for_caller` agent waits
-	// before it speaks anyway. Stored but has no effect while
-	// `first_message_start` is `agent_first`.
+	// Milliseconds (1000-5000, default 3000) a wait_for_caller agent waits before
+	// it speaks anyway. Stored but has no effect while first_message_start is
+	// agent_first.
 	FirstMessageMaxWaitMs Opt[int] `json:"first_message_max_wait_ms"`
-	// Whether the caller can cut the opener off. `true`: interruptible. `false`:
+	// Whether the caller can cut the opener off. true: interruptible. false:
 	// protected, the opener always plays to the end and what the caller says
-	// meanwhile is dropped, not answered afterwards. `null` or omitted (default):
-	// interruptible, the same as `true`. It does not follow
-	// `conversation.interruptible`. Reads always return `true` or `false`.
+	// meanwhile is dropped, not answered afterwards. null or omitted (default):
+	// interruptible, the same as true. It does not follow
+	// conversation.interruptible. Reads always return true or false.
 	FirstMessageInterruptible Opt[bool] `json:"first_message_interruptible"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentPromptPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentPromptPatch) RawJSON() json.RawMessage { return t.raw }
@@ -2890,6 +3168,10 @@ type AgentPublishResult struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentPublishResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentPublishResult) RawJSON() json.RawMessage { return t.raw }
 
@@ -2911,27 +3193,31 @@ func (t *AgentPublishResult) UnmarshalJSON(data []byte) error {
 // factories keep the legacy values out of the public schema.
 type AgentReengageConfig struct {
 	// Whether the agent follows up when the caller stays silent (default false).
-	// `steps` sets when and what it says. Turning this off keeps the steps.
+	// steps sets when and what it says. Turning this off keeps the steps.
 	Enabled Opt[bool] `json:"enabled"`
 	// The follow-ups the agent makes while the caller stays silent, in order, 1 to
-	// 10 steps. Used only while `enabled` is true. A new agent starts with two
+	// 10 steps. Used only while enabled is true. A new agent starts with two
 	// steps, after 8 and 10 seconds. When the caller speaks, the sequence starts
 	// over from the first step. Agents created before these settings existed keep
 	// their earlier behavior until changed: follow-ups after 5 and 10 seconds,
 	// then a hangup 10 seconds later.
 	Steps Opt[[]AgentReengageStep] `json:"steps"`
-	// What happens when the last follow-up goes unanswered. `wait` (what a new
-	// agent starts with): the agent stays quiet until hangup_after_seconds ends
-	// the call. `hangup`: the agent hangs up after `exhausted_after_seconds` more
-	// seconds of silence. hangup_farewell_mode applies to either hangup. Agents
-	// created before this setting existed are on `hangup` until changed.
+	// What happens when the last follow-up goes unanswered. wait (what a new agent
+	// starts with): the agent stays quiet until hangup_after_seconds ends the
+	// call. hangup: the agent hangs up after exhausted_after_seconds more seconds
+	// of silence. hangup_farewell_mode applies to either hangup. Agents created
+	// before this setting existed are on hangup until changed.
 	ExhaustedAction Opt[AgentReengageConfigExhaustedAction] `json:"exhausted_action"`
 	// Seconds of silence after the last follow-up before the agent hangs up, 3 to
-	// 600 seconds (default 10). Used only when `exhausted_action` is `hangup`.
+	// 600 seconds (default 10). Used only when exhausted_action is hangup.
 	ExhaustedAfterSeconds Opt[int] `json:"exhausted_after_seconds"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentReengageConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentReengageConfig) RawJSON() json.RawMessage { return t.raw }
@@ -2960,34 +3246,38 @@ const (
 // AgentReengagePatch is an object of the Agent API.
 type AgentReengagePatch struct {
 	// Whether the agent follows up when the caller stays silent (default false).
-	// `steps` sets when and what it says. Turning this off keeps the steps.
+	// steps sets when and what it says. Turning this off keeps the steps.
 	Enabled Opt[bool] `json:"enabled"`
 	// The follow-ups the agent makes while the caller stays silent, in order, 1 to
-	// 10 steps. Used only while `enabled` is true. A new agent starts with two
+	// 10 steps. Used only while enabled is true. A new agent starts with two
 	// steps, after 8 and 10 seconds. When the caller speaks, the sequence starts
 	// over from the first step. Agents created before these settings existed keep
 	// their earlier behavior until changed: follow-ups after 5 and 10 seconds,
 	// then a hangup 10 seconds later. Replaces the whole list. Cannot be sent
-	// together with `schedule`.
+	// together with schedule.
 	Steps Opt[[]AgentReengageStepPatch] `json:"steps"`
-	// What happens when the last follow-up goes unanswered. `wait` (what a new
-	// agent starts with): the agent stays quiet until hangup_after_seconds ends
-	// the call. `hangup`: the agent hangs up after `exhausted_after_seconds` more
-	// seconds of silence. hangup_farewell_mode applies to either hangup. Agents
-	// created before this setting existed are on `hangup` until changed.
+	// What happens when the last follow-up goes unanswered. wait (what a new agent
+	// starts with): the agent stays quiet until hangup_after_seconds ends the
+	// call. hangup: the agent hangs up after exhausted_after_seconds more seconds
+	// of silence. hangup_farewell_mode applies to either hangup. Agents created
+	// before this setting existed are on hangup until changed.
 	ExhaustedAction Opt[AgentReengagePatchExhaustedAction] `json:"exhausted_action"`
 	// Seconds of silence after the last follow-up before the agent hangs up, 3 to
-	// 600 seconds (default 10). Used only when `exhausted_action` is `hangup`.
+	// 600 seconds (default 10). Used only when exhausted_action is hangup.
 	ExhaustedAfterSeconds Opt[int] `json:"exhausted_after_seconds"`
 	// Shorthand for evenly spaced follow-ups, accepted on writes only and never
-	// returned. It replaces `steps` with `count` steps (the first after
-	// `first_seconds`, each later one after `interval_seconds`) and sets
-	// `exhausted_after_seconds` to `interval_seconds` unless the same request sets
-	// it. `exhausted_action` stays as it is. Cannot be sent together with `steps`.
+	// returned. It replaces steps with count steps (the first after first_seconds,
+	// each later one after interval_seconds) and sets exhausted_after_seconds to
+	// interval_seconds unless the same request sets it. exhausted_action stays as
+	// it is. Cannot be sent together with steps.
 	Schedule Opt[AgentReengageSchedulePatch] `json:"schedule"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentReengagePatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentReengagePatch) RawJSON() json.RawMessage { return t.raw }
@@ -3023,13 +3313,17 @@ type AgentReengageSchedulePatch struct {
 	// How many follow-ups, 1 to 10.
 	Count int `json:"count"`
 	// Texts the agent says word for word, one per follow-up in order, at most
-	// `count` items, each with the limits of a step's message. With fewer items
-	// than `count` the last one repeats. Omit it and the agent words every
-	// follow-up itself.
+	// count items, each with the limits of a step's message. With fewer items than
+	// count the last one repeats. Omit it and the agent words every follow-up
+	// itself.
 	Messages Opt[[]string] `json:"messages"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentReengageSchedulePatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentReengageSchedulePatch) RawJSON() json.RawMessage { return t.raw }
@@ -3052,12 +3346,16 @@ type AgentReengageStep struct {
 	// this follow-up, 3 to 600 seconds.
 	AfterSeconds int `json:"after_seconds"`
 	// Text the agent says word for word as this follow-up, at most 500 characters.
-	// `{{variable}}` placeholders are filled in for each session. "" (default)
-	// lets the agent word the follow-up itself.
+	// {{variable}} placeholders are filled in for each session. "" (default) lets
+	// the agent word the follow-up itself.
 	Message Opt[string] `json:"message"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentReengageStep) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentReengageStep) RawJSON() json.RawMessage { return t.raw }
@@ -3080,12 +3378,16 @@ type AgentReengageStepPatch struct {
 	// this follow-up, 3 to 600 seconds.
 	AfterSeconds int `json:"after_seconds"`
 	// Text the agent says word for word as this follow-up, at most 500 characters.
-	// `{{variable}}` placeholders are filled in for each session. "" (default)
-	// lets the agent word the follow-up itself.
+	// {{variable}} placeholders are filled in for each session. "" (default) lets
+	// the agent word the follow-up itself.
 	Message Opt[string] `json:"message"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentReengageStepPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentReengageStepPatch) RawJSON() json.RawMessage { return t.raw }
@@ -3104,7 +3406,7 @@ func (t *AgentReengageStepPatch) UnmarshalJSON(data []byte) error {
 
 // AgentRollbackResult is an object of the Agent API.
 type AgentRollbackResult struct {
-	// The version that is live now (`is_live: true`).
+	// The version that is live now (is_live: true).
 	Version AgentVersionSummary `json:"version"`
 	// The version that was live before the call.
 	PreviousVersionNumber int `json:"previous_version_number"`
@@ -3114,6 +3416,10 @@ type AgentRollbackResult struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentRollbackResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentRollbackResult) RawJSON() json.RawMessage { return t.raw }
@@ -3139,14 +3445,14 @@ type AgentSession struct {
 	EndUserID Opt[string]                `json:"end_user_id"`
 	Status    AgentSessionStatus         `json:"status"`
 	EndReason Opt[AgentSessionEndReason] `json:"end_reason"`
-	// How the conversation went, derived from `status` and `end_reason`. Current
-	// values: `active` is still going; `resolved` ended normally, which does not
-	// mean the caller's problem was solved; `escalated` was transferred to a
-	// person; `missed` is a call nobody connected to, or one the caller left
-	// before the agent started; `error` is a conversation the platform ended
-	// because something failed. New values may be added, so treat an unknown value
-	// as a status you do not recognise rather than an error. Filter the list with
-	// `conversation_status`, which accepts only the values above.
+	// How the conversation went, derived from status and end_reason. Current
+	// values: active is still going; resolved ended normally, which does not mean
+	// the caller's problem was solved; escalated was transferred to a person;
+	// missed is a call nobody connected to, or one the caller left before the
+	// agent started; error is a conversation the platform ended because something
+	// failed. New values may be added, so treat an unknown value as a status you
+	// do not recognise rather than an error. Filter the list with
+	// conversation_status, which accepts only the values above.
 	ConversationStatus string `json:"conversation_status"`
 	// Why an inbound phone call was refused before entering a session (when
 	// end_reason is call_rejected). Null on all other sessions.
@@ -3164,7 +3470,7 @@ type AgentSession struct {
 	// gave none.
 	DialSIPStatus Opt[int] `json:"dial_sip_status"`
 	// The reason text the carrier or your SIP trunk sent with dial_sip_status,
-	// verbatim, for example `Busy here`. Null when it sent none.
+	// verbatim, for example Busy here. Null when it sent none.
 	DialSIPReason    Opt[string]                 `json:"dial_sip_reason"`
 	AnsweredBy       Opt[AgentSessionAnsweredBy] `json:"answered_by"`
 	CallerNumber     Opt[string]                 `json:"caller_number"`
@@ -3184,7 +3490,7 @@ type AgentSession struct {
 	// contract, which bills silence as the contract says.
 	SilenceDurationSeconds Opt[int] `json:"silence_duration_seconds"`
 	// What the silence rate took off the session's bill, in USD as a decimal
-	// string with six decimals, for example `0.066500`: the price of
+	// string with six decimals, for example 0.066500: the price of
 	// silence_duration_seconds at the session's own agent minute, less what they
 	// were billed. Null whenever silence_duration_seconds is null.
 	SilenceSavedAmount       Opt[string]                 `json:"silence_saved_amount"`
@@ -3206,13 +3512,17 @@ type AgentSession struct {
 	LLMEndpointErrors    Opt[[]AgentSessionLLMEndpointError] `json:"llm_endpoint_errors"`
 	LLMFallbacks         Opt[[]AgentSessionLLMFallback]      `json:"llm_fallbacks"`
 	EngineFallbacks      Opt[[]AgentSessionEngineFallback]   `json:"engine_fallbacks"`
-	// Per-turn latency, ascending by `turn_id`. Only returned when `include=turns`
-	// is set; null otherwise. A turn's messages and tool calls are in `items` with
-	// the same `turn_id`.
+	// Per-turn latency, ascending by turn_id. Only returned when include=turns is
+	// set; null otherwise. A turn's messages and tool calls are in items with the
+	// same turn_id.
 	Turns Opt[[]AgentSessionTurn] `json:"turns"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSession) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSession) RawJSON() json.RawMessage { return t.raw }
@@ -3232,11 +3542,15 @@ func (t *AgentSession) UnmarshalJSON(data []byte) error {
 // Per-session subset of the agent config's asr section, same field names.
 type AgentSessionASROverridesPayload struct {
 	// Speech recognition model for this session, same values as the agent's
-	// `asr.model`.
+	// asr.model.
 	Model Opt[AgentSessionASROverridesPayloadModel] `json:"model"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionASROverridesPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionASROverridesPayload) RawJSON() json.RawMessage { return t.raw }
@@ -3275,6 +3589,10 @@ type AgentSessionAnalysisCriterionResult struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionAnalysisCriterionResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionAnalysisCriterionResult) RawJSON() json.RawMessage { return t.raw }
 
@@ -3309,6 +3627,10 @@ type AgentSessionAnalysisDataValue struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionAnalysisDataValue) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionAnalysisDataValue) RawJSON() json.RawMessage { return t.raw }
@@ -3349,11 +3671,15 @@ type AgentSessionAnalysisResult struct {
 	// conversation. Can be true for completed and skipped.
 	TranscriptIncomplete Opt[bool] `json:"transcript_incomplete"`
 	// When the analysis finished, as an RFC 3339 timestamp in UTC, for example
-	// `2026-07-20T06:05:07.250000Z`. Null while it has not finished.
+	// 2026-07-20T06:05:07.250000Z. Null while it has not finished.
 	FinishedAt Opt[string] `json:"finished_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionAnalysisResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionAnalysisResult) RawJSON() json.RawMessage { return t.raw }
@@ -3392,16 +3718,20 @@ const (
 	AgentSessionAnsweredByUnknown   AgentSessionAnsweredBy = "unknown"
 )
 
-// Per-session overrides of the agent's context switches (the config's
-// `context` section). A switch left out follows the agent.
+// Per-session overrides of the agent's context switches (the config's context
+// section). A switch left out follows the agent.
 type AgentSessionContextPayload struct {
 	// Whether the agent knows the current date and time in this session. Omit it
-	// to follow the agent's `context.current_time`. `false` withholds both from
-	// this session, `true` injects them even when the agent has them off.
+	// to follow the agent's context.current_time. false withholds both from this
+	// session, true injects them even when the agent has them off.
 	CurrentTime Opt[bool] `json:"current_time"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionContextPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionContextPayload) RawJSON() json.RawMessage { return t.raw }
@@ -3422,25 +3752,24 @@ func (t *AgentSessionContextPayload) UnmarshalJSON(data []byte) error {
 type AgentSessionCreatePayload struct {
 	AgentID string      `json:"agent_id"`
 	Name    Opt[string] `json:"name"`
-	// IANA timezone (like `Asia/Tokyo`) for the agent's sense of local date and
-	// time in this session. Overrides the agent's configured timezone, which
-	// defaults to UTC. Invalid names are rejected with 422.
+	// IANA timezone (like Asia/Tokyo) for the agent's sense of local date and time
+	// in this session. Overrides the agent's configured timezone, which defaults
+	// to UTC. Invalid names are rejected with 422.
 	Timezone Opt[string] `json:"timezone"`
-	// The end user's device timezone as an IANA name (like `Asia/Tokyo`), used as
-	// a fallback hint: it applies only when neither `timezone` nor the agent's
+	// The end user's device timezone as an IANA name (like Asia/Tokyo), used as a
+	// fallback hint: it applies only when neither timezone nor the agent's
 	// configured timezone is set, and invalid values are ignored rather than
 	// rejected. The Web SDK fills it automatically from the browser for public
 	// agents. When your backend creates the session, forward the value from your
 	// client.
 	ClientTimezone Opt[string] `json:"client_timezone"`
-	// Per-session overrides of the agent's context switches
-	// (`context.current_time` in the agent config). A switch you leave out follows
-	// the agent.
+	// Per-session overrides of the agent's context switches (context.current_time
+	// in the agent config). A switch you leave out follows the agent.
 	Context          Opt[AgentSessionContextPayload]   `json:"context"`
 	Overrides        Opt[AgentSessionOverridesPayload] `json:"overrides"`
 	DynamicVariables Opt[map[string]any]               `json:"dynamic_variables"`
 	// Your identifier for the end user, stored verbatim. Returned on session reads
-	// and webhooks, and filterable with `GET /v1/agent/sessions?end_user_id=`.
+	// and webhooks, and filterable with GET /v1/agent/sessions?end_user_id=.
 	EndUserID    Opt[string]         `json:"end_user_id"`
 	Metadata     Opt[map[string]any] `json:"metadata"`
 	LLMExtraBody Opt[map[string]any] `json:"llm_extra_body"`
@@ -3449,6 +3778,10 @@ type AgentSessionCreatePayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionCreatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -3507,28 +3840,28 @@ const (
 )
 
 // One time the session did not speak with the speech engine or the voice its
-// agent is set up with. `from` is what it was set up with, `to` is what spoke
+// agent is set up with. from is what it was set up with, to is what spoke
 // instead.
 //
 // - unsupported_language: the speech engine does not speak the session's
 // language in the agent's voice, so the whole session was spoken by the
 // agent's text-to-speech model. live3 speaks English, and in a Voice Library
 // voice or a clone also Japanese, Chinese, Korean, Spanish, French, German and
-// Portuguese. Its own voices speak English only. `detail` is the session's
+// Portuguese. Its own voices speak English only. detail is the session's
 // language. - invalid_config: the speech engine refused the agent's voice
 // settings, so the whole session was spoken by the agent's text-to-speech
-// model. `message` is what the engine said. A voice the engine cannot use is
-// one of them, and `detail` then names the cause (for example no_clip,
-// too_short or not_found). - engine_unavailable: the speech engine was not
-// available, when the session started or from `occurred_at` during it. Replies
-// from `occurred_at` on were spoken by the agent's text-to-speech model, which
-// is the whole session when the engine could not take it. - voice_unusable: on
-// older sessions only. The speech engine could not use the agent's voice, so
-// the session stayed on the engine and spoke in the voice `to` names. When the
-// cause is the voice itself, `detail` names it (for example no_transcript,
-// too_long, text_mismatch, no_clip or not_found) and `message` is what the
-// engine said. Such a session is now spoken by the agent's text-to-speech
-// model and reported as invalid_config.
+// model. message is what the engine said. A voice the engine cannot use is one
+// of them, and detail then names the cause (for example no_clip, too_short or
+// not_found). - engine_unavailable: the speech engine was not available, when
+// the session started or from occurred_at during it. Replies from occurred_at
+// on were spoken by the agent's text-to-speech model, which is the whole
+// session when the engine could not take it. - voice_unusable: on older
+// sessions only. The speech engine could not use the agent's voice, so the
+// session stayed on the engine and spoke in the voice to names. When the cause
+// is the voice itself, detail names it (for example no_transcript, too_long,
+// text_mismatch, no_clip or not_found) and message is what the engine said.
+// Such a session is now spoken by the agent's text-to-speech model and
+// reported as invalid_config.
 type AgentSessionEngineFallback struct {
 	OccurredAt Opt[string]                      `json:"occurred_at"`
 	From       AgentSessionEngineRef            `json:"from"`
@@ -3539,6 +3872,10 @@ type AgentSessionEngineFallback struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionEngineFallback) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionEngineFallback) RawJSON() json.RawMessage { return t.raw }
@@ -3566,7 +3903,7 @@ const (
 	AgentSessionEngineFallbackReasonVoiceUnusable       AgentSessionEngineFallbackReason = "voice_unusable"
 )
 
-// What a session speaks with, in the terms of the agent's `voice` settings.
+// What a session speaks with, in the terms of the agent's voice settings.
 type AgentSessionEngineRef struct {
 	Engine   AgentSessionEngineRefEngine `json:"engine"`
 	TTSModel Opt[string]                 `json:"tts_model"`
@@ -3574,6 +3911,10 @@ type AgentSessionEngineRef struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionEngineRef) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionEngineRef) RawJSON() json.RawMessage { return t.raw }
@@ -3614,6 +3955,12 @@ type AgentSessionItem struct {
 
 // RawJSON returns the object as the API sent it.
 func (u AgentSessionItem) RawJSON() json.RawMessage { return u.raw }
+
+// Format prints the member that is set, or the "type" of a member this
+// version of the SDK does not know; never RawJSON.
+func (u AgentSessionItem) Format(f fmt.State, verb rune) {
+	formatUnion(f, verb, u, "type", u.OfMessage, u.OfToolCall, u.OfTransfer, u.OfToolResult)
+}
 
 // MarshalJSON writes the member that is set, or else the object as the API
 // sent it, for a member this version of the SDK does not know. A member it
@@ -3663,12 +4010,12 @@ func (u *AgentSessionItem) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// How the keypad menu of an inbound phone call ended. `outcome` is `selected`
-// when the caller chose an option, `no_input` or `no_match` when no attempt
-// got a valid choice (the last one had no input, or input matching no option),
-// and `skipped` when the menu could not run (a resumed conversation or no SIP
-// caller). `value` is what the menu variable received: the chosen option's
-// value, or the fallback value when the caller never made a valid choice.
+// How the keypad menu of an inbound phone call ended. outcome is selected when
+// the caller chose an option, no_input or no_match when no attempt got a valid
+// choice (the last one had no input, or input matching no option), and skipped
+// when the menu could not run (a resumed conversation or no SIP caller). value
+// is what the menu variable received: the chosen option's value, or the
+// fallback value when the caller never made a valid choice.
 type AgentSessionKeypadMenu struct {
 	Outcome     AgentSessionKeypadMenuOutcome    `json:"outcome"`
 	Variable    string                           `json:"variable"`
@@ -3680,6 +4027,10 @@ type AgentSessionKeypadMenu struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionKeypadMenu) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionKeypadMenu) RawJSON() json.RawMessage { return t.raw }
@@ -3724,6 +4075,10 @@ type AgentSessionLLMCustomRef struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLLMCustomRef) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLLMCustomRef) RawJSON() json.RawMessage { return t.raw }
 
@@ -3745,14 +4100,14 @@ func (t *AgentSessionLLMCustomRef) UnmarshalJSON(data []byte) error {
 //
 // - http_error: the endpoint answered with a non-2xx status. - timeout: no
 // response within the request timeout. - connection_error: the request got no
-// answer. `reason` is dns_failed, connection_refused, connection_reset,
+// answer. reason is dns_failed, connection_refused, connection_reset,
 // tls_failed, address_not_allowed (an address the platform does not call) or
 // unknown. - invalid_response: a 2xx response that was not a usable reply.
-// `reason` is not_event_stream (a streamed request answered with something
+// reason is not_event_stream (a streamed request answered with something
 // else), stream_incomplete (the stream ended without a finish_reason, usage or
 // output), empty_reply (no text and no tool call), refused (the model's
 // provider finished the reply as a refusal, a content filter or a policy
-// block: `response_body` is what it said) or unknown.
+// block: response_body is what it said) or unknown.
 type AgentSessionLLMEndpointError struct {
 	OccurredAt          Opt[string]                             `json:"occurred_at"`
 	TurnID              Opt[int]                                `json:"turn_id"`
@@ -3765,6 +4120,10 @@ type AgentSessionLLMEndpointError struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLLMEndpointError) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLLMEndpointError) RawJSON() json.RawMessage { return t.raw }
@@ -3814,15 +4173,15 @@ const (
 // - error: the model failed the request. - timeout: no reply within the
 // platform's own time limit (outside manual; in manual every model has a
 // first-token limit, 5 seconds when not set). - ttft_timeout: no first token
-// within the model's `ttft_timeout_ms`. - total_timeout: the reply, nothing of
-// it spoken yet, not finished within the model's `total_timeout_ms`. - empty:
+// within the model's ttft_timeout_ms. - total_timeout: the reply, nothing of
+// it spoken yet, not finished within the model's total_timeout_ms. - empty:
 // the model's response stream broke off with no output and no end signal (a
 // provider failure). A reply the model finished with nothing in it is the
 // agent staying silent, not a fallback. - refused: the model's provider
 // finished the reply as a refusal with no output (a content filter or a policy
 // block), and the next model was asked instead. - kick_in: running in
 // parallel, the first fallback's reply was used because the agent's own model
-// had no first token within `kick_in_ms`.
+// had no first token within kick_in_ms.
 type AgentSessionLLMFallback struct {
 	OccurredAt Opt[string]                   `json:"occurred_at"`
 	TurnID     Opt[int]                      `json:"turn_id"`
@@ -3832,6 +4191,10 @@ type AgentSessionLLMFallback struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLLMFallback) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLLMFallback) RawJSON() json.RawMessage { return t.raw }
@@ -3862,14 +4225,18 @@ const (
 	AgentSessionLLMFallbackReasonKickIn       AgentSessionLLMFallbackReason = "kick_in"
 )
 
-// A model as the agent config names it: a platform model id in `model`, or a
-// customer endpoint in `custom` (never its key).
+// A model as the agent config names it: a platform model id in model, or a
+// customer endpoint in custom (never its key).
 type AgentSessionLLMModelRef struct {
 	Model  Opt[string]                   `json:"model"`
 	Custom Opt[AgentSessionLLMCustomRef] `json:"custom"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLLMModelRef) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLLMModelRef) RawJSON() json.RawMessage { return t.raw }
@@ -3888,12 +4255,16 @@ func (t *AgentSessionLLMModelRef) UnmarshalJSON(data []byte) error {
 
 // Per-session subset of the agent config's llm section, same field names.
 type AgentSessionLLMOverridesPayload struct {
-	// Replaces the agent's `llm.fallback` for this session, same shape and rules.
-	// Each `custom` entry needs its `api_key`.
+	// Replaces the agent's llm.fallback for this session, same shape and rules.
+	// Each custom entry needs its api_key.
 	Fallback Opt[AgentLLMFallbackPayload] `json:"fallback"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLLMOverridesPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLLMOverridesPayload) RawJSON() json.RawMessage { return t.raw }
@@ -3925,6 +4296,10 @@ type AgentSessionLatencySummary struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionLatencySummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionLatencySummary) RawJSON() json.RawMessage { return t.raw }
 
@@ -3946,10 +4321,14 @@ type AgentSessionListenToken struct {
 	ExpiresAt  string      `json:"expires_at"`
 	Transport  Opt[string] `json:"transport"`
 	LivekitURL string      `json:"livekit_url"`
-	Token      string      `json:"token"`
+	Token      string      `json:"token" fishaudio:"sensitive"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionListenToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionListenToken) RawJSON() json.RawMessage { return t.raw }
@@ -3964,6 +4343,12 @@ func (t AgentSessionListenToken) MarshalJSON() ([]byte, error) {
 func (t *AgentSessionListenToken) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionListenToken
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionListenToken) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // One transcript message; system messages never surface here.
@@ -3983,7 +4368,7 @@ type AgentSessionMessageItem struct {
 	// the items. It is not when the message was said. An agent message is written
 	// once the agent has finished saying it, and a user message about a second
 	// after the user stopped speaking, once the platform has decided that their
-	// turn is over. `started_at` and `ended_at` are when the message was said.
+	// turn is over. started_at and ended_at are when the message was said.
 	CreatedAt Opt[string] `json:"created_at"`
 	// When the message started to be said. Agent messages: the moment the platform
 	// began to play its first audio (for a reply sent as text, the moment its
@@ -3991,43 +4376,45 @@ type AgentSessionMessageItem struct {
 	// the user's turn. That can be several seconds before the words of the
 	// message, for example when the user said a short "okay" first, or "hello" as
 	// they picked up, which is not part of the message's text. Do not use it to
-	// measure how long the user spoke. On a session whose `voice.engine` is
-	// `live3`, an agent message starts where the user began to hear the agent
-	// answer after they stopped speaking: a short word of the voice's own
-	// ("Okay,") counts, even with a pause before the message's text, so it can be
-	// up to 2 seconds before that text. Null on a user message that was typed or
-	// entered on the keypad, on a line the agent did not say through its voice or
-	// its reply stream, on the messages of a `live3` session that the fallback
-	// voice said or that were sent as text, and on sessions recorded before the
-	// field existed.
+	// measure how long the user spoke. On a session whose voice.engine is live3,
+	// an agent message starts where the user began to hear the agent answer after
+	// they stopped speaking: a short word of the voice's own ("Okay,") counts,
+	// even with a pause before the message's text, so it can be up to 2 seconds
+	// before that text. Null on a user message that was typed or entered on the
+	// keypad, on a line the agent did not say through its voice or its reply
+	// stream, on the messages of a live3 session that the fallback voice said or
+	// that were sent as text, and on sessions recorded before the field existed.
 	StartedAt Opt[string] `json:"started_at"`
 	// When the message stopped being said. Agent messages: the end of its audio,
 	// which includes the short silence the voice leaves at the end (about half a
 	// second, up to a second after a very long reply), or the moment its sound
-	// stopped when the message was interrupted. On a session whose `voice.engine`
-	// is `live3` it is the end of the agent's last sound, which fades out, so 0.1
-	// to 0.5 seconds of it can be too faint to hear. User messages: the user's
-	// last sound before the platform decided that their turn was over. How long a
-	// user waited for the agent is the agent message's `started_at` minus the
-	// `ended_at` of the user message before it. Null in the same cases as
-	// `started_at`, and either of the two can be null on its own.
+	// stopped when the message was interrupted. On a session whose voice.engine is
+	// live3 it is the end of the agent's last sound, which fades out, so 0.1 to
+	// 0.5 seconds of it can be too faint to hear. User messages: the user's last
+	// sound before the platform decided that their turn was over. How long a user
+	// waited for the agent is the agent message's started_at minus the ended_at of
+	// the user message before it. Null in the same cases as started_at, and either
+	// of the two can be null on its own.
 	EndedAt Opt[string] `json:"ended_at"`
-	// True when this assistant reply was cut off before it finished; `content` is
+	// True when this assistant reply was cut off before it finished; content is
 	// then roughly the part that was spoken and may run a few words past the point
 	// where playback stopped. Null on complete replies, on user messages and on
 	// messages from before the field existed (it is never false).
 	Interrupted Opt[bool] `json:"interrupted"`
-	// What cut the reply off, set together with `interrupted`: `user_speech` (the
-	// caller talked over it), `user_message` (the user typed a message), `keypad`
-	// (a key press), `client` (your client sent an interrupt), `session_end` (the
-	// session ended mid-reply, for example the caller hung up). New values may be
-	// added, so treat unknown values as an unspecified cause. Null when
-	// `interrupted` is null, and on older cut-off replies that did not record a
-	// cause.
+	// What cut the reply off, set together with interrupted: user_speech (the
+	// caller talked over it), user_message (the user typed a message), keypad (a
+	// key press), client (your client sent an interrupt), session_end (the session
+	// ended mid-reply, for example the caller hung up). New values may be added,
+	// so treat unknown values as an unspecified cause. Null when interrupted is
+	// null, and on older cut-off replies that did not record a cause.
 	InterruptedBy Opt[string] `json:"interrupted_by"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionMessageItem) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionMessageItem) RawJSON() json.RawMessage { return t.raw }
@@ -4053,7 +4440,7 @@ const (
 	AgentSessionMessageItemRoleAssistant AgentSessionMessageItemRole = "assistant"
 )
 
-// Wire twin of @fishaudio/agent-protocol `SessionOverrides` (session.ts).
+// Wire twin of @fishaudio/agent-protocol SessionOverrides (session.ts).
 //
 // Every field must be allow-listed in Agent.overrides_allowed; unauthorized
 // fields fail session creation loudly rather than being silently dropped.
@@ -4061,21 +4448,21 @@ type AgentSessionOverridesPayload struct {
 	FirstMessage       Opt[string] `json:"first_message"`
 	FirstMessagePrompt Opt[string] `json:"first_message_prompt"`
 	// When the opener plays in this session instead of the agent's
-	// `prompt.first_message_start`: `agent_first` or `wait_for_caller`. Rides the
-	// same `first_message` override switch. `wait_for_caller` is rejected with 422
-	// when the agent's opener is off and the session brings no `first_message` or
-	// `first_message_prompt`.
+	// prompt.first_message_start: agent_first or wait_for_caller. Rides the same
+	// first_message override switch. wait_for_caller is rejected with 422 when the
+	// agent's opener is off and the session brings no first_message or
+	// first_message_prompt.
 	FirstMessageStart Opt[AgentSessionOverridesPayloadFirstMessageStart] `json:"first_message_start"`
-	// Milliseconds (1000-5000) a `wait_for_caller` session waits before it speaks
-	// anyway, instead of the agent's `prompt.first_message_max_wait_ms`.
+	// Milliseconds (1000-5000) a wait_for_caller session waits before it speaks
+	// anyway, instead of the agent's prompt.first_message_max_wait_ms.
 	FirstMessageMaxWaitMs Opt[int] `json:"first_message_max_wait_ms"`
 	// Whether the caller can cut the opener off in this session, instead of the
-	// agent's `prompt.first_message_interruptible`. `false` protects it: it always
+	// agent's prompt.first_message_interruptible. false protects it: it always
 	// plays to the end and what the caller says meanwhile is dropped. Omit it or
-	// send `null` to keep the agent's value.
+	// send null to keep the agent's value.
 	FirstMessageInterruptible Opt[bool] `json:"first_message_interruptible"`
-	// Limited to 64000 tokens (o200k_base), 32000 when `llm.model` is
-	// `google/gemma-4-26b-a4b-it` (the agent's), same budget as the configured
+	// Limited to 64000 tokens (o200k_base), 32000 when llm.model is
+	// google/gemma-4-26b-a4b-it (the agent's), same budget as the configured
 	// prompt it replaces.
 	SystemPrompt Opt[string] `json:"system_prompt"`
 	// The voice this session speaks instead of the agent's: a Voice Library voice
@@ -4089,6 +4476,10 @@ type AgentSessionOverridesPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionOverridesPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionOverridesPayload) RawJSON() json.RawMessage { return t.raw }
@@ -4186,6 +4577,10 @@ type AgentSessionRecording struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionRecording) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionRecording) RawJSON() json.RawMessage { return t.raw }
 
@@ -4201,6 +4596,10 @@ func (t *AgentSessionRecording) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionRecording) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentSessionRecordingStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentSessionRecordingStatus string
@@ -4215,7 +4614,7 @@ const (
 type AgentSessionRecordingTrack struct {
 	Role       AgentSessionRecordingTrackRole   `json:"role"`
 	Status     AgentSessionRecordingTrackStatus `json:"status"`
-	URL        Opt[string]                      `json:"url"`
+	URL        Opt[string]                      `json:"url" fishaudio:"sensitive"`
 	ExpiresAt  Opt[string]                      `json:"expires_at"`
 	DurationMs Opt[int]                         `json:"duration_ms"`
 	StartedAt  Opt[string]                      `json:"started_at"`
@@ -4225,6 +4624,10 @@ type AgentSessionRecordingTrack struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionRecordingTrack) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionRecordingTrack) RawJSON() json.RawMessage { return t.raw }
@@ -4239,6 +4642,12 @@ func (t AgentSessionRecordingTrack) MarshalJSON() ([]byte, error) {
 func (t *AgentSessionRecordingTrack) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionRecordingTrack
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionRecordingTrack) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentSessionRecordingTrackRole is a value the API knows; it may also send or accept a value
@@ -4290,6 +4699,10 @@ type AgentSessionSilenceWindow struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionSilenceWindow) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionSilenceWindow) RawJSON() json.RawMessage { return t.raw }
 
@@ -4339,14 +4752,14 @@ type AgentSessionSummary struct {
 	EndUserID Opt[string]                       `json:"end_user_id"`
 	Status    AgentSessionSummaryStatus         `json:"status"`
 	EndReason Opt[AgentSessionSummaryEndReason] `json:"end_reason"`
-	// How the conversation went, derived from `status` and `end_reason`. Current
-	// values: `active` is still going; `resolved` ended normally, which does not
-	// mean the caller's problem was solved; `escalated` was transferred to a
-	// person; `missed` is a call nobody connected to, or one the caller left
-	// before the agent started; `error` is a conversation the platform ended
-	// because something failed. New values may be added, so treat an unknown value
-	// as a status you do not recognise rather than an error. Filter the list with
-	// `conversation_status`, which accepts only the values above.
+	// How the conversation went, derived from status and end_reason. Current
+	// values: active is still going; resolved ended normally, which does not mean
+	// the caller's problem was solved; escalated was transferred to a person;
+	// missed is a call nobody connected to, or one the caller left before the
+	// agent started; error is a conversation the platform ended because something
+	// failed. New values may be added, so treat an unknown value as a status you
+	// do not recognise rather than an error. Filter the list with
+	// conversation_status, which accepts only the values above.
 	ConversationStatus string `json:"conversation_status"`
 	// Why an inbound phone call was refused before entering a session (when
 	// end_reason is call_rejected). Null on all other sessions.
@@ -4364,7 +4777,7 @@ type AgentSessionSummary struct {
 	// gave none.
 	DialSIPStatus Opt[int] `json:"dial_sip_status"`
 	// The reason text the carrier or your SIP trunk sent with dial_sip_status,
-	// verbatim, for example `Busy here`. Null when it sent none.
+	// verbatim, for example Busy here. Null when it sent none.
 	DialSIPReason    Opt[string]                        `json:"dial_sip_reason"`
 	AnsweredBy       Opt[AgentSessionSummaryAnsweredBy] `json:"answered_by"`
 	CallerNumber     Opt[string]                        `json:"caller_number"`
@@ -4384,7 +4797,7 @@ type AgentSessionSummary struct {
 	// contract, which bills silence as the contract says.
 	SilenceDurationSeconds Opt[int] `json:"silence_duration_seconds"`
 	// What the silence rate took off the session's bill, in USD as a decimal
-	// string with six decimals, for example `0.066500`: the price of
+	// string with six decimals, for example 0.066500: the price of
 	// silence_duration_seconds at the session's own agent minute, less what they
 	// were billed. Null whenever silence_duration_seconds is null.
 	SilenceSavedAmount       Opt[string]                 `json:"silence_saved_amount"`
@@ -4397,6 +4810,10 @@ type AgentSessionSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionSummary) RawJSON() json.RawMessage { return t.raw }
@@ -4501,7 +4918,7 @@ const (
 	AgentSessionSummaryStatusUnknown   AgentSessionSummaryStatus = "unknown"
 )
 
-// Wire twin of @fishaudio/agent-protocol `SessionToken` (session.ts); keep in
+// Wire twin of @fishaudio/agent-protocol SessionToken (session.ts); keep in
 // sync.
 type AgentSessionToken struct {
 	SessionID          string `json:"session_id"`
@@ -4509,10 +4926,14 @@ type AgentSessionToken struct {
 	MaxDurationSeconds int    `json:"max_duration_seconds"`
 	Transport          string `json:"transport"`
 	LivekitURL         string `json:"livekit_url"`
-	Token              string `json:"token"`
+	Token              string `json:"token" fishaudio:"sensitive"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionToken) RawJSON() json.RawMessage { return t.raw }
@@ -4532,8 +4953,12 @@ func (t *AgentSessionToken) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// Tool invocation, mirroring the realtime `tool.started` event; `call_id`
-// matches the SDK event's callId, so live UIs and history line up.
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionToken) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
+// Tool invocation, mirroring the realtime tool.started event; call_id matches
+// the SDK event's callId, so live UIs and history line up.
 type AgentSessionToolCallItem struct {
 	Type       Opt[string] `json:"type"`
 	CallID     string      `json:"call_id"`
@@ -4542,14 +4967,18 @@ type AgentSessionToolCallItem struct {
 	Input      string      `json:"input"`
 	// Set when the agent made this tool call on a warm transfer's consult call,
 	// the call to the transfer destination while the caller is on hold. It is the
-	// `call_id` of that transfer item. Null for a tool call made in the
-	// conversation with the caller.
+	// call_id of that transfer item. Null for a tool call made in the conversation
+	// with the caller.
 	TransferID Opt[string] `json:"transfer_id"`
 	TurnID     Opt[int]    `json:"turn_id"`
 	CreatedAt  Opt[string] `json:"created_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionToolCallItem) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionToolCallItem) RawJSON() json.RawMessage { return t.raw }
@@ -4566,9 +4995,9 @@ func (t *AgentSessionToolCallItem) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// A failed tool call's structured reason, beside the `error` string. Only
-// `_transfer_call` fills it so far: `status_code` is then why the transfer did
-// not connect (not_placed, busy, no_answer, declined, voicemail, ivr, hung_up,
+// A failed tool call's structured reason, beside the error string. Only
+// _transfer_call fills it so far: status_code is then why the transfer did not
+// connect (not_placed, busy, no_answer, declined, voicemail, ivr, hung_up,
 // merge_failed or caller_hangup, the last when the caller hung up during the
 // transfer). The gateway's keys, forwarded as they are.
 type AgentSessionToolErrorDetail struct {
@@ -4578,6 +5007,10 @@ type AgentSessionToolErrorDetail struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionToolErrorDetail) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionToolErrorDetail) RawJSON() json.RawMessage { return t.raw }
@@ -4594,8 +5027,8 @@ func (t *AgentSessionToolErrorDetail) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// Tool outcome (`tool.completed`/`tool.failed` twin). A call that never
-// resolved (session died mid-flight) has no result item.
+// Tool outcome (tool.completed/tool.failed twin). A call that never resolved
+// (session died mid-flight) has no result item.
 type AgentSessionToolResultItem struct {
 	Type            Opt[string]                      `json:"type"`
 	CallID          string                           `json:"call_id"`
@@ -4609,8 +5042,8 @@ type AgentSessionToolResultItem struct {
 	RejectedBy      Opt[string]                      `json:"rejected_by"`
 	// Set when the agent made this tool call on a warm transfer's consult call,
 	// the call to the transfer destination while the caller is on hold. It is the
-	// `call_id` of that transfer item. Null for a tool call made in the
-	// conversation with the caller.
+	// call_id of that transfer item. Null for a tool call made in the conversation
+	// with the caller.
 	TransferID Opt[string] `json:"transfer_id"`
 	LatencyMs  Opt[int]    `json:"latency_ms"`
 	TurnID     Opt[int]    `json:"turn_id"`
@@ -4618,6 +5051,10 @@ type AgentSessionToolResultItem struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionToolResultItem) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionToolResultItem) RawJSON() json.RawMessage { return t.raw }
@@ -4643,10 +5080,10 @@ const (
 	AgentSessionToolResultItemStatusFailed    AgentSessionToolResultItemStatus = "failed"
 )
 
-// One transfer attempt. `call_id` matches its `_transfer_call` tool_call item.
-// A warm transfer's consult call (the caller on hold meanwhile) is in
-// `messages`, never in the caller's message items. `merged` and `referred`
-// succeeded, and `outcome` is null while the attempt runs.
+// One transfer attempt. call_id matches its _transfer_call tool_call item. A
+// warm transfer's consult call (the caller on hold meanwhile) is in messages,
+// never in the caller's message items. merged and referred succeeded, and
+// outcome is null while the attempt runs.
 type AgentSessionTransferItem struct {
 	Type            Opt[string]                              `json:"type"`
 	CallID          string                                   `json:"call_id"`
@@ -4660,7 +5097,7 @@ type AgentSessionTransferItem struct {
 	// Null when it gave none.
 	SIPStatus Opt[int] `json:"sip_status"`
 	// dial_failed and refer_failed: the reason text the carrier or SIP server sent
-	// with sip_status, verbatim, for example `Proxy Authentication Required`. Null
+	// with sip_status, verbatim, for example Proxy Authentication Required. Null
 	// when it sent none.
 	SIPReason Opt[string] `json:"sip_reason"`
 	// dial_failed and refer_failed: why the transfer target could not be reached,
@@ -4698,6 +5135,10 @@ type AgentSessionTransferItem struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionTransferItem) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionTransferItem) RawJSON() json.RawMessage { return t.raw }
@@ -4792,29 +5233,33 @@ const (
 	AgentSessionTransferItemWarmConnectDirect   AgentSessionTransferItemWarmConnect = "direct"
 )
 
-// One line of a warm transfer's private consult call: `assistant` is the agent
-// briefing, `transfer_target` the person it dialed.
+// One line of a warm transfer's private consult call: assistant is the agent
+// briefing, transfer_target the person it dialed.
 type AgentSessionTransferMessage struct {
 	Role    AgentSessionTransferMessageRole `json:"role"`
 	Content string                          `json:"content"`
-	// When the line was written to the session record. An `assistant` line is
+	// When the line was written to the session record. An assistant line is
 	// written once the agent has finished saying it, so this is after the end of
-	// its speech: `started_at` is when the agent started to speak.
+	// its speech: started_at is when the agent started to speak.
 	CreatedAt Opt[string] `json:"created_at"`
-	// `assistant` lines: when the agent started to say it on the consult call, the
+	// assistant lines: when the agent started to say it on the consult call, the
 	// moment the platform began to play its first audio. Measure the wait between
-	// the transfer's `answered_at` and the agent's briefing to this time, not to
-	// `created_at`. Null on `transfer_target` lines and on sessions recorded
-	// before the field existed.
+	// the transfer's answered_at and the agent's briefing to this time, not to
+	// created_at. Null on transfer_target lines and on sessions recorded before
+	// the field existed.
 	StartedAt Opt[string] `json:"started_at"`
-	// `assistant` lines: when the agent stopped saying it, the end of its audio,
+	// assistant lines: when the agent stopped saying it, the end of its audio,
 	// which includes the short silence the voice leaves at the end (about half a
 	// second), or the moment its sound stopped when it was interrupted. Null in
-	// the same cases as `started_at`.
+	// the same cases as started_at.
 	EndedAt Opt[string] `json:"ended_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionTransferMessage) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionTransferMessage) RawJSON() json.RawMessage { return t.raw }
@@ -4841,7 +5286,7 @@ const (
 )
 
 // A warm transfer's consult call, recorded apart from the caller, who was on
-// hold meanwhile. `transfer_id` is the transfer item's `call_id`.
+// hold meanwhile. transfer_id is the transfer item's call_id.
 type AgentSessionTransferRecording struct {
 	TransferID string                              `json:"transfer_id"`
 	Status     AgentSessionTransferRecordingStatus `json:"status"`
@@ -4849,6 +5294,10 @@ type AgentSessionTransferRecording struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionTransferRecording) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionTransferRecording) RawJSON() json.RawMessage { return t.raw }
@@ -4865,6 +5314,12 @@ func (t *AgentSessionTransferRecording) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionTransferRecording) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // AgentSessionTransferRecordingStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentSessionTransferRecordingStatus string
@@ -4876,13 +5331,17 @@ const (
 )
 
 // What the platform measured for one conversation turn. The turn's messages
-// are in `items`, matched by `turn_id`.
+// are in items, matched by turn_id.
 type AgentSessionTurn struct {
 	TurnID         int                             `json:"turn_id"`
 	LatencySummary Opt[AgentSessionLatencySummary] `json:"latency_summary"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionTurn) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSessionTurn) RawJSON() json.RawMessage { return t.raw }
@@ -4921,6 +5380,10 @@ type AgentSystemToolsConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSystemToolsConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentSystemToolsConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -4958,7 +5421,7 @@ type AgentTemplate struct {
 	// The conversation languages the template has content in, sorted.
 	Languages []AgentTemplateLanguages `json:"languages"`
 	// The template's text in each UI language it has. A language may leave a
-	// field's label out, then the `en` label stands in.
+	// field's label out, then the en label stands in.
 	I18n map[string]AgentTemplateLocaleText `json:"i18n"`
 	// The values to give when creating an agent from the template.
 	Fields []AgentTemplateField `json:"fields"`
@@ -4967,6 +5430,10 @@ type AgentTemplate struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplate) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplate) RawJSON() json.RawMessage { return t.raw }
@@ -4992,6 +5459,10 @@ type AgentTemplateCardText struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateCardText) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateCardText) RawJSON() json.RawMessage { return t.raw }
 
@@ -5010,7 +5481,7 @@ func (t *AgentTemplateCardText) UnmarshalJSON(data []byte) error {
 // AgentTemplateContent is an object of the Agent API.
 type AgentTemplateContent struct {
 	// The agent config of the template in this conversation language, in the shape
-	// of the body of `PATCH /v1/agent/agents/{agent_id}/config`. Only the settings
+	// of the body of PATCH /v1/agent/agents/{agent_id}/config. Only the settings
 	// the template sets are present.
 	Config TemplateConfig `json:"config"`
 	// Simulation tests that suit an agent made from the template.
@@ -5018,6 +5489,10 @@ type AgentTemplateContent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateContent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateContent) RawJSON() json.RawMessage { return t.raw }
@@ -5045,12 +5520,16 @@ const (
 
 // AgentTemplateField is an object of the Agent API.
 type AgentTemplateField struct {
-	// The key of the field, as `fields` in a create names it.
+	// The key of the field, as fields in a create names it.
 	Key      string `json:"key"`
 	Required bool   `json:"required"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateField) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateField) RawJSON() json.RawMessage { return t.raw }
@@ -5074,6 +5553,10 @@ type AgentTemplateFieldText struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateFieldText) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateFieldText) RawJSON() json.RawMessage { return t.raw }
@@ -5162,6 +5645,10 @@ type AgentTemplateLocaleText struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateLocaleText) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateLocaleText) RawJSON() json.RawMessage { return t.raw }
 
@@ -5186,6 +5673,10 @@ type AgentTemplateRef struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateRef) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateRef) RawJSON() json.RawMessage { return t.raw }
@@ -5218,6 +5709,10 @@ type AgentTemplateSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateSummary) RawJSON() json.RawMessage { return t.raw }
@@ -5303,8 +5798,8 @@ const (
 )
 
 // A simulation test created with the agent. Limits are the agent tests'
-// (testing/schemas.py); success conditions are the simulation's own `{name,
-// description}` conditions.
+// (testing/schemas.py); success conditions are the simulation's own {name,
+// description} conditions.
 type AgentTemplateTest struct {
 	Name              string                      `json:"name"`
 	Scenario          string                      `json:"scenario"`
@@ -5312,6 +5807,10 @@ type AgentTemplateTest struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTemplateTest) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTemplateTest) RawJSON() json.RawMessage { return t.raw }
@@ -5334,7 +5833,7 @@ type AgentTest struct {
 	WorkspaceID string            `json:"workspace_id"`
 	Name        string            `json:"name"`
 	TestType    AgentTestTestType `json:"test_type"`
-	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// The test folder the test is in (/v1/agent/test-folders), null outside any
 	// folder.
 	FolderID        Opt[string]                    `json:"folder_id"`
 	CreatedAt       string                         `json:"created_at"`
@@ -5351,15 +5850,19 @@ type AgentTest struct {
 	// Simulation test has its own in simulation.channel.
 	Channel          Opt[AgentTestChannel] `json:"channel"`
 	DynamicVariables Opt[map[string]any]   `json:"dynamic_variables"`
-	// The judge of a `next_reply` or `simulation` test. Null follows the
-	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
-	// has no judge, it is null there.
+	// The judge of a next_reply or simulation test. Null follows the workspace's
+	// Tests settings (GET /v1/agent/test-settings). A tool test has no judge, it
+	// is null there.
 	Judge Opt[AgentTestJudge] `json:"judge"`
 	// Agents this test is attached to.
 	AgentIDs Opt[[]string] `json:"agent_ids"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTest) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTest) RawJSON() json.RawMessage { return t.raw }
@@ -5387,6 +5890,10 @@ type AgentTestAssertionResult struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestAssertionResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestAssertionResult) RawJSON() json.RawMessage { return t.raw }
@@ -5433,8 +5940,8 @@ type AgentTestBatch struct {
 	// running until every run has finished.
 	Status    AgentTestBatchStatus `json:"status"`
 	Completed bool                 `json:"completed"`
-	// Every run of the batch, one per test and repeat. It is `queued` + `running`
-	// + `passed` + `failed` + `errors` + `cancelled`.
+	// Every run of the batch, one per test and repeat. It is queued + running +
+	// passed + failed + errors + cancelled.
 	RunCount int `json:"run_count"`
 	// Runs that have not started.
 	Queued int `json:"queued"`
@@ -5442,12 +5949,12 @@ type AgentTestBatch struct {
 	Running int `json:"running"`
 	Passed  int `json:"passed"`
 	Failed  int `json:"failed"`
-	// Runs in status `error`, which finished without a verdict.
+	// Runs in status error, which finished without a verdict.
 	Errors int `json:"errors"`
-	// Runs in status `cancelled`. They are not counted in `errors`.
+	// Runs in status cancelled. They are not counted in errors.
 	Cancelled int `json:"cancelled"`
 	// passed / (passed + failed), null until a run passed or failed. Runs without
-	// a verdict (`error`, `cancelled`) never judged the agent and are left out.
+	// a verdict (error, cancelled) never judged the agent and are left out.
 	PassRate Opt[float64] `json:"pass_rate"`
 	// When the batch was first cancelled, null if it never was.
 	CancelledAt Opt[string] `json:"cancelled_at"`
@@ -5458,11 +5965,15 @@ type AgentTestBatch struct {
 	// When the last run finished, null until the batch completed.
 	FinishedAt Opt[string] `json:"finished_at"`
 	// The runs of the batch. The list is empty where the runs are left out, with
-	// `include_runs=false` and in the answers to a cancel and to an update.
+	// include_runs=false and in the answers to a cancel and to an update.
 	Runs []AgentTestBatchRun `json:"runs"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestBatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestBatch) RawJSON() json.RawMessage { return t.raw }
@@ -5493,9 +6004,9 @@ type AgentTestBatchRun struct {
 	NeedsReview Opt[bool]   `json:"needs_review"`
 	Error       Opt[string] `json:"error"`
 	// The model that judged the run and the reasoning level it judged at. Null on
-	// a `tool` test, which has no judge, on a run that ended before its judge was
-	// asked, and on `next_reply` runs from before the field existed. Simulation
-	// runs from before the judge could be chosen have a null level.
+	// a tool test, which has no judge, on a run that ended before its judge was
+	// asked, and on next_reply runs from before the field existed. Simulation runs
+	// from before the judge could be chosen have a null level.
 	Judge      Opt[AgentTestJudge]    `json:"judge"`
 	Usage      Opt[AgentTestRunUsage] `json:"usage"`
 	CreatedAt  string                 `json:"created_at"`
@@ -5516,6 +6027,10 @@ type AgentTestBatchRun struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestBatchRun) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestBatchRun) RawJSON() json.RawMessage { return t.raw }
@@ -5596,8 +6111,8 @@ type AgentTestBatchSummary struct {
 	// running until every run has finished.
 	Status    AgentTestBatchSummaryStatus `json:"status"`
 	Completed bool                        `json:"completed"`
-	// Every run of the batch, one per test and repeat. It is `queued` + `running`
-	// + `passed` + `failed` + `errors` + `cancelled`.
+	// Every run of the batch, one per test and repeat. It is queued + running +
+	// passed + failed + errors + cancelled.
 	RunCount int `json:"run_count"`
 	// Runs that have not started.
 	Queued int `json:"queued"`
@@ -5605,12 +6120,12 @@ type AgentTestBatchSummary struct {
 	Running int `json:"running"`
 	Passed  int `json:"passed"`
 	Failed  int `json:"failed"`
-	// Runs in status `error`, which finished without a verdict.
+	// Runs in status error, which finished without a verdict.
 	Errors int `json:"errors"`
-	// Runs in status `cancelled`. They are not counted in `errors`.
+	// Runs in status cancelled. They are not counted in errors.
 	Cancelled int `json:"cancelled"`
 	// passed / (passed + failed), null until a run passed or failed. Runs without
-	// a verdict (`error`, `cancelled`) never judged the agent and are left out.
+	// a verdict (error, cancelled) never judged the agent and are left out.
 	PassRate Opt[float64] `json:"pass_rate"`
 	// When the batch was first cancelled, null if it never was.
 	CancelledAt Opt[string] `json:"cancelled_at"`
@@ -5623,6 +6138,10 @@ type AgentTestBatchSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestBatchSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestBatchSummary) RawJSON() json.RawMessage { return t.raw }
@@ -5675,6 +6194,10 @@ type AgentTestBatchUpdatePayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestBatchUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestBatchUpdatePayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -5709,6 +6232,10 @@ type AgentTestConditionResult struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestConditionResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestConditionResult) RawJSON() json.RawMessage { return t.raw }
 
@@ -5738,10 +6265,10 @@ const (
 type AgentTestCreatePayload struct {
 	Name     string                              `json:"name"`
 	TestType Opt[AgentTestCreatePayloadTestType] `json:"test_type"`
-	// The test folder to put the test in (`/v1/agent/test-folders`). null, an
-	// empty value and `root` all mean outside any folder. An id that is not a
-	// folder of the workspace the test is created in is ignored, and the test is
-	// created outside any folder.
+	// The test folder to put the test in (/v1/agent/test-folders). null, an empty
+	// value and root all mean outside any folder. An id that is not a folder of
+	// the workspace the test is created in is ignored, and the test is created
+	// outside any folder.
 	FolderID        Opt[string]                    `json:"folder_id"`
 	Conversation    Opt[[]AgentTestMessagePayload] `json:"conversation"`
 	Expectation     Opt[string]                    `json:"expectation"`
@@ -5751,16 +6278,16 @@ type AgentTestCreatePayload struct {
 	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
 	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
 	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
-	// The channel a `next_reply` or `tool` test plays, `web_voice` when left out.
-	// The agent speaks and has the tools as on that channel: client tools on
-	// `web_voice` only, `_transfer_call` on the two phone channels, `_press_keys`
-	// and `_skip_turn` on `phone_outbound`. A `tool` test cannot reference a tool
-	// its channel lacks. A `simulation` test has its own in `simulation.channel`.
+	// The channel a next_reply or tool test plays, web_voice when left out. The
+	// agent speaks and has the tools as on that channel: client tools on web_voice
+	// only, _transfer_call on the two phone channels, _press_keys and _skip_turn
+	// on phone_outbound. A tool test cannot reference a tool its channel lacks. A
+	// simulation test has its own in simulation.channel.
 	Channel          Opt[AgentTestCreatePayloadChannel] `json:"channel"`
 	DynamicVariables Opt[map[string]any]                `json:"dynamic_variables"`
-	// The judge of a `next_reply` or `simulation` test. Null follows the
-	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
-	// has no judge, it is null there.
+	// The judge of a next_reply or simulation test. Null follows the workspace's
+	// Tests settings (GET /v1/agent/test-settings). A tool test has no judge, it
+	// is null there.
 	Judge Opt[AgentTestJudge] `json:"judge"`
 	// Agents to attach the test to. They must all be in one workspace, and the
 	// test is created there. Without agents the test goes into the API key owner's
@@ -5769,6 +6296,10 @@ type AgentTestCreatePayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestCreatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -5805,17 +6336,21 @@ const (
 	AgentTestCreatePayloadTestTypeSimulation AgentTestCreatePayloadTestType = "simulation"
 )
 
-// The model that judges a `next_reply` or `simulation` test, and how much it
+// The model that judges a next_reply or simulation test, and how much it
 // reasons before its verdict.
 type AgentTestJudge struct {
-	// One of the models `GET /v1/agent/llm-models` lists with `test_judge`.
+	// One of the models GET /v1/agent/llm-models lists with test_judge.
 	Model string `json:"model"`
-	// One of the levels `test_judge.reasoning_levels` lists for the model. Null
+	// One of the levels test_judge.reasoning_levels lists for the model. Null
 	// reasons at the model's default level.
 	ReasoningLevel Opt[AgentTestJudgeReasoningLevel] `json:"reasoning_level"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestJudge) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestJudge) RawJSON() json.RawMessage { return t.raw }
@@ -5852,6 +6387,10 @@ type AgentTestMessage struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestMessage) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestMessage) RawJSON() json.RawMessage { return t.raw }
 
@@ -5874,6 +6413,10 @@ type AgentTestMessagePayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestMessagePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestMessagePayload) RawJSON() json.RawMessage { return t.raw }
@@ -5919,6 +6462,10 @@ type AgentTestMockGap struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestMockGap) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestMockGap) RawJSON() json.RawMessage { return t.raw }
@@ -5966,6 +6513,10 @@ type AgentTestParamMatcher struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestParamMatcher) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestParamMatcher) RawJSON() json.RawMessage { return t.raw }
 
@@ -5994,8 +6545,8 @@ const (
 // Tool the runner should (or should not) observe on the next turn. A webhook
 // or client tool is referenced by its library id, an integration tool by
 // "<provider_key>:<tool_name>" (for example "google_calendar:create_event"), a
-// system tool by its tool name (for example "_end_call"). `name` may be left
-// out for a system tool.
+// system tool by its tool name (for example "_end_call"). name may be left out
+// for a system tool.
 type AgentTestReferencedTool struct {
 	ID          string                           `json:"id"`
 	Name        string                           `json:"name"`
@@ -6004,6 +6555,10 @@ type AgentTestReferencedTool struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestReferencedTool) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestReferencedTool) RawJSON() json.RawMessage { return t.raw }
@@ -6045,9 +6600,9 @@ type AgentTestRun struct {
 	NeedsReview Opt[bool]   `json:"needs_review"`
 	Error       Opt[string] `json:"error"`
 	// The model that judged the run and the reasoning level it judged at. Null on
-	// a `tool` test, which has no judge, on a run that ended before its judge was
-	// asked, and on `next_reply` runs from before the field existed. Simulation
-	// runs from before the judge could be chosen have a null level.
+	// a tool test, which has no judge, on a run that ended before its judge was
+	// asked, and on next_reply runs from before the field existed. Simulation runs
+	// from before the judge could be chosen have a null level.
 	Judge      Opt[AgentTestJudge]    `json:"judge"`
 	Usage      Opt[AgentTestRunUsage] `json:"usage"`
 	CreatedAt  string                 `json:"created_at"`
@@ -6065,22 +6620,22 @@ type AgentTestRun struct {
 	TurnsUsed Opt[int]                 `json:"turns_used"`
 	EndedBy   Opt[AgentTestRunEndedBy] `json:"ended_by"`
 	MockGaps  Opt[[]AgentTestMockGap]  `json:"mock_gaps"`
-	// The models a `simulation` run played with. Null on a `next_reply` or `tool`
-	// run: the judge is in `judge`, and the agent's own model is the one in its
+	// The models a simulation run played with. Null on a next_reply or tool run:
+	// the judge is in judge, and the agent's own model is the one in its
 	// configuration.
 	Models Opt[AgentTestRunModels] `json:"models"`
-	// What the agent said and the tools it ran in the tested turn of a
-	// `next_reply` run, in the entries of `simulation_result`. A `tool` or
-	// `simulation` run, and a run that has not executed (queued, failed to
-	// prepare, cancelled before it started), have null.
+	// What the agent said and the tools it ran in the tested turn of a next_reply
+	// run, in the entries of simulation_result. A tool or simulation run, and a
+	// run that has not executed (queued, failed to prepare, cancelled before it
+	// started), have null.
 	NextReplyResult Opt[AgentTestSingleStepResult] `json:"next_reply_result"`
-	// What the agent said and the tools it ran in the tested turn of a `tool` run,
-	// in the entries of `simulation_result`. A `next_reply` or `simulation` run,
-	// and a run that has not executed, have null. A tool call's `mocked` is null:
-	// a single-step run does not report mocks.
+	// What the agent said and the tools it ran in the tested turn of a tool run,
+	// in the entries of simulation_result. A next_reply or simulation run, and a
+	// run that has not executed, have null. A tool call's mocked is null: a
+	// single-step run does not report mocks.
 	ToolResult Opt[AgentTestSingleStepResult] `json:"tool_result"`
-	// The test as it was when the run started, as `GET /v1/agent/tests/{test_id}`
-	// reads a test, without `agent_ids`. Dynamic variables stay the `{{name}}`
+	// The test as it was when the run started, as GET /v1/agent/tests/{test_id}
+	// reads a test, without agent_ids. Dynamic variables stay the {{name}}
 	// placeholders the test holds. Compare the snapshots of two runs to see what
 	// changed in the test between them. It stays after the test is deleted. null
 	// on a run from before snapshots were kept.
@@ -6088,6 +6643,10 @@ type AgentTestRun struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRun) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRun) RawJSON() json.RawMessage { return t.raw }
@@ -6143,6 +6702,10 @@ type AgentTestRunLLMCharge struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunLLMCharge) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunLLMCharge) RawJSON() json.RawMessage { return t.raw }
 
@@ -6171,7 +6734,7 @@ const (
 // AgentTestRunModels is an object of the Agent API.
 type AgentTestRunModels struct {
 	// The model the agent draft was configured with when the run started, as
-	// `llm.model` names it; on a custom LLM the model name of its endpoint. A run
+	// llm.model names it; on a custom LLM the model name of its endpoint. A run
 	// recorded before the configured model was kept gives the model name it
 	// stored: as stored on a custom LLM, a model id where it maps to one,
 	// otherwise null.
@@ -6182,6 +6745,10 @@ type AgentTestRunModels struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunModels) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunModels) RawJSON() json.RawMessage { return t.raw }
@@ -6202,11 +6769,15 @@ func (t *AgentTestRunModels) UnmarshalJSON(data []byte) error {
 type AgentTestRunPlatformFee struct {
 	// USD per agent reply.
 	RateUSD string `json:"rate_usd"`
-	// `agent_replies` times `rate_usd`.
+	// agent_replies times rate_usd.
 	AmountUSD string `json:"amount_usd"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunPlatformFee) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunPlatformFee) RawJSON() json.RawMessage { return t.raw }
@@ -6250,9 +6821,9 @@ type AgentTestRunSummary struct {
 	NeedsReview Opt[bool]   `json:"needs_review"`
 	Error       Opt[string] `json:"error"`
 	// The model that judged the run and the reasoning level it judged at. Null on
-	// a `tool` test, which has no judge, on a run that ended before its judge was
-	// asked, and on `next_reply` runs from before the field existed. Simulation
-	// runs from before the judge could be chosen have a null level.
+	// a tool test, which has no judge, on a run that ended before its judge was
+	// asked, and on next_reply runs from before the field existed. Simulation runs
+	// from before the judge could be chosen have a null level.
 	Judge      Opt[AgentTestJudge]    `json:"judge"`
 	Usage      Opt[AgentTestRunUsage] `json:"usage"`
 	CreatedAt  string                 `json:"created_at"`
@@ -6261,6 +6832,10 @@ type AgentTestRunSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunSummary) RawJSON() json.RawMessage { return t.raw }
@@ -6318,6 +6893,10 @@ type AgentTestRunTokenCharge struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunTokenCharge) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunTokenCharge) RawJSON() json.RawMessage { return t.raw }
 
@@ -6336,17 +6915,21 @@ func (t *AgentTestRunTokenCharge) UnmarshalJSON(data []byte) error {
 // AgentTestRunUsage is an object of the Agent API.
 type AgentTestRunUsage struct {
 	AgentReplies Opt[int] `json:"agent_replies"`
-	// What the run was charged in USD. `0` on a finished run that is not charged.
+	// What the run was charged in USD. 0 on a finished run that is not charged.
 	// Null until the run's charge is settled.
 	CostUSD Opt[string] `json:"cost_usd"`
 	// The fee per agent reply. Null unless charged.
 	PlatformFee Opt[AgentTestRunPlatformFee] `json:"platform_fee"`
 	// LLM tokens, one entry per participant and model, by token category. With
-	// `platform_fee` they add up to `cost_usd`. Empty unless charged.
+	// platform_fee they add up to cost_usd. Empty unless charged.
 	LLM Opt[[]AgentTestRunLLMCharge] `json:"llm"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestRunUsage) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestRunUsage) RawJSON() json.RawMessage { return t.raw }
@@ -6367,15 +6950,19 @@ func (t *AgentTestRunUsage) UnmarshalJSON(data []byte) error {
 type AgentTestSettings struct {
 	// The workspace these settings belong to.
 	WorkspaceID string `json:"workspace_id"`
-	// The judge of a Single Turn or Simulation test that names no `judge` of its
+	// The judge of a Single Turn or Simulation test that names no judge of its
 	// own, with the reasoning level it judges at. Always the judge such a test is
 	// judged by.
 	Judge AgentTestJudge `json:"judge"`
-	// True while the workspace has not set `judge` and reads the platform default.
+	// True while the workspace has not set judge and reads the platform default.
 	JudgeIsDefault bool `json:"judge_is_default"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSettings) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSettings) RawJSON() json.RawMessage { return t.raw }
@@ -6400,6 +6987,10 @@ type AgentTestSettingsPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSettingsPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSettingsPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -6423,6 +7014,10 @@ type AgentTestSimulationAssertions struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSimulationAssertions) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSimulationAssertions) RawJSON() json.RawMessage { return t.raw }
@@ -6465,6 +7060,10 @@ type AgentTestSimulationConfig struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSimulationConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSimulationConfig) RawJSON() json.RawMessage { return t.raw }
 
@@ -6490,13 +7089,17 @@ const (
 	AgentTestSimulationConfigChannelPhoneOutbound AgentTestSimulationConfigChannel = "phone_outbound"
 )
 
-// The run's platform context switches, the agent config's `context` section
-// for a test. Off so a date pinned in the prompt holds.
+// The run's platform context switches, the agent config's context section for
+// a test. Off so a date pinned in the prompt holds.
 type AgentTestSimulationContext struct {
 	CurrentTime Opt[bool] `json:"current_time"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSimulationContext) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSimulationContext) RawJSON() json.RawMessage { return t.raw }
@@ -6528,6 +7131,10 @@ type AgentTestSimulationResult struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSimulationResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSimulationResult) RawJSON() json.RawMessage { return t.raw }
 
@@ -6552,6 +7159,10 @@ type AgentTestSingleStepResult struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSingleStepResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSingleStepResult) RawJSON() json.RawMessage { return t.raw }
 
@@ -6574,7 +7185,7 @@ type AgentTestSnapshot struct {
 	WorkspaceID string                    `json:"workspace_id"`
 	Name        string                    `json:"name"`
 	TestType    AgentTestSnapshotTestType `json:"test_type"`
-	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// The test folder the test is in (/v1/agent/test-folders), null outside any
 	// folder.
 	FolderID        Opt[string]                    `json:"folder_id"`
 	CreatedAt       string                         `json:"created_at"`
@@ -6591,13 +7202,17 @@ type AgentTestSnapshot struct {
 	// Simulation test has its own in simulation.channel.
 	Channel          Opt[AgentTestSnapshotChannel] `json:"channel"`
 	DynamicVariables Opt[map[string]any]           `json:"dynamic_variables"`
-	// The judge of a `next_reply` or `simulation` test. Null follows the
-	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
-	// has no judge, it is null there.
+	// The judge of a next_reply or simulation test. Null follows the workspace's
+	// Tests settings (GET /v1/agent/test-settings). A tool test has no judge, it
+	// is null there.
 	Judge Opt[AgentTestJudge] `json:"judge"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSnapshot) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSnapshot) RawJSON() json.RawMessage { return t.raw }
@@ -6642,6 +7257,10 @@ type AgentTestSuccessCondition struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSuccessCondition) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSuccessCondition) RawJSON() json.RawMessage { return t.raw }
 
@@ -6663,7 +7282,7 @@ type AgentTestSummary struct {
 	WorkspaceID string                   `json:"workspace_id"`
 	Name        string                   `json:"name"`
 	TestType    AgentTestSummaryTestType `json:"test_type"`
-	// The test folder the test is in (`/v1/agent/test-folders`), null outside any
+	// The test folder the test is in (/v1/agent/test-folders), null outside any
 	// folder.
 	FolderID Opt[string] `json:"folder_id"`
 	// Agents this test is attached to.
@@ -6673,6 +7292,10 @@ type AgentTestSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestSummary) RawJSON() json.RawMessage { return t.raw }
@@ -6739,6 +7362,10 @@ type AgentTestTool struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestTool) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestTool) RawJSON() json.RawMessage { return t.raw }
 
@@ -6764,6 +7391,10 @@ type AgentTestToolCallAssertion struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestToolCallAssertion) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestToolCallAssertion) RawJSON() json.RawMessage { return t.raw }
@@ -6798,6 +7429,10 @@ type AgentTestToolCallRecord struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestToolCallRecord) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestToolCallRecord) RawJSON() json.RawMessage { return t.raw }
@@ -6848,6 +7483,10 @@ type AgentTestToolMock struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestToolMock) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestToolMock) RawJSON() json.RawMessage { return t.raw }
 
@@ -6874,6 +7513,10 @@ type AgentTestToolMocks struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestToolMocks) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestToolMocks) RawJSON() json.RawMessage { return t.raw }
@@ -6917,6 +7560,10 @@ type AgentTestToolParameter struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestToolParameter) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestToolParameter) RawJSON() json.RawMessage { return t.raw }
@@ -6968,6 +7615,10 @@ type AgentTestTranscriptMessage struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestTranscriptMessage) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestTranscriptMessage) RawJSON() json.RawMessage { return t.raw }
 
@@ -6996,9 +7647,9 @@ const (
 type AgentTestUpdatePayload struct {
 	Name     Opt[string]                         `json:"name"`
 	TestType Opt[AgentTestUpdatePayloadTestType] `json:"test_type"`
-	// The test folder to put the test in (`/v1/agent/test-folders`). null, an
-	// empty value and `root` all mean outside any folder. Leave it out to keep the
-	// test where it is. A folder that does not exist is a 404.
+	// The test folder to put the test in (/v1/agent/test-folders). null, an empty
+	// value and root all mean outside any folder. Leave it out to keep the test
+	// where it is. A folder that does not exist is a 404.
 	FolderID        Opt[string]                    `json:"folder_id"`
 	Conversation    Opt[[]AgentTestMessagePayload] `json:"conversation"`
 	Expectation     Opt[string]                    `json:"expectation"`
@@ -7008,17 +7659,20 @@ type AgentTestUpdatePayload struct {
 	ToolParameters  Opt[[]AgentTestToolParameter]  `json:"tool_parameters"`
 	VerifyAbsence   Opt[bool]                      `json:"verify_absence"`
 	Simulation      Opt[AgentTestSimulationConfig] `json:"simulation"`
-	// The channel a `next_reply` or `tool` test plays. `null` puts it back on
-	// `web_voice`.
+	// The channel a next_reply or tool test plays. null puts it back on web_voice.
 	Channel          Opt[AgentTestUpdatePayloadChannel] `json:"channel"`
 	DynamicVariables Opt[map[string]any]                `json:"dynamic_variables"`
-	// The judge of a `next_reply` or `simulation` test. Null follows the
-	// workspace's Tests settings (`GET /v1/agent/test-settings`). A `tool` test
-	// has no judge, it is null there. Left out, the test keeps its judge.
+	// The judge of a next_reply or simulation test. Null follows the workspace's
+	// Tests settings (GET /v1/agent/test-settings). A tool test has no judge, it
+	// is null there. Left out, the test keeps its judge.
 	Judge Opt[AgentTestJudge] `json:"judge"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTestUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTestUpdatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -7068,29 +7722,29 @@ type AgentTool struct {
 	UsedBy    Opt[int] `json:"used_by"`
 	CreatedAt string   `json:"created_at"`
 	UpdatedAt string   `json:"updated_at"`
-	// Older shape of `parameters`: each entry becomes a required string parameter.
-	// Mutually exclusive with `parameters` in one request. Reads return both,
-	// `arguments` being the string parameters of the schema.
+	// Older shape of parameters: each entry becomes a required string parameter.
+	// Mutually exclusive with parameters in one request. Reads return both,
+	// arguments being the string parameters of the schema.
 	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
-	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
-	// (filled in when omitted), `properties`, `required`. Standard meaning
-	// throughout: `required` means the key must be present, `type: ["string",
-	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
-	// `pattern` constrain the value, `default` fills a key the model left out.
-	// Mutually exclusive with `arguments` in one request. A tool created with
-	// `parameters` starts in `parameter_mode: strict`.
+	// Call parameters as a JSON Schema object (draft 2020-12): type: object
+	// (filled in when omitted), properties, required. Standard meaning throughout:
+	// required means the key must be present, type: ["string", "null"] allows
+	// null, minLength: 1 makes a string non-empty, enum and pattern constrain the
+	// value, default fills a key the model left out. Mutually exclusive with
+	// arguments in one request. A tool created with parameters starts in
+	// parameter_mode: strict.
 	Parameters map[string]any `json:"parameters"`
-	// Whether the agent runtime checks each call's arguments against `parameters`
-	// before running the tool. `legacy` (the default for tools created with
-	// `arguments`, and every tool from before this field existed): no check, the
-	// model's arguments run as sent. `strict` (the default for tools created with
-	// `parameters`): a call that does not satisfy the schema is refused and the
+	// Whether the agent runtime checks each call's arguments against parameters
+	// before running the tool. legacy (the default for tools created with
+	// arguments, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. strict (the default for tools created with
+	// parameters): a call that does not satisfy the schema is refused and the
 	// model is told to ask the caller for the missing information, and the LLM
 	// provider's constrained decoding is turned on where the model supports it
 	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
-	// `strict: true`, Gemini on the platform's native channel runs validated
-	// function calling). Changing `parameters` never changes the mode, and the
-	// mode can be changed on its own.
+	// strict: true, Gemini on the platform's native channel runs validated
+	// function calling). Changing parameters never changes the mode, and the mode
+	// can be changed on its own.
 	ParameterMode   Opt[AgentToolParameterMode]            `json:"parameter_mode"`
 	ContentType     string                                 `json:"content_type"`
 	BodyTemplate    Opt[string]                            `json:"body_template"`
@@ -7101,12 +7755,12 @@ type AgentTool struct {
 	ExpectsResponse Opt[bool]                              `json:"expects_response"`
 	ExecutionMode   Opt[AgentToolExecutionMode]            `json:"execution_mode"`
 	// What the caller hears as this tool starts, when the agent's own reply has
-	// not said anything yet. `auto` (the default for a new tool): the platform
+	// not said anything yet. auto (the default for a new tool): the platform
 	// decides for each call whether a line is worth saying, and the model writes
-	// the line when one is said. `static`: the agent says `message` as written
-	// (required, one language). `off`: nothing (what a tool created before this
+	// the line when one is said. static: the agent says message as written
+	// (required, one language). off: nothing (what a tool created before this
 	// field reads as). Applies to blocking webhook tools and to client tools with
-	// `expects_response: true`. It is stored but not used for other tools.
+	// expects_response: true. It is stored but not used for other tools.
 	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
 	// Request signing state. Secrets are write-only: rotate returns the new one
 	// once.
@@ -7117,6 +7771,10 @@ type AgentTool struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTool) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTool) RawJSON() json.RawMessage { return t.raw }
@@ -7138,48 +7796,48 @@ type AgentToolCreatePayload struct {
 	Name        string                              `json:"name"`
 	Description Opt[string]                         `json:"description"`
 	ToolType    Opt[AgentToolCreatePayloadToolType] `json:"tool_type"`
-	// Older shape of `parameters`: each entry becomes a required string parameter.
-	// Mutually exclusive with `parameters` in one request. Reads return both,
-	// `arguments` being the string parameters of the schema.
+	// Older shape of parameters: each entry becomes a required string parameter.
+	// Mutually exclusive with parameters in one request. Reads return both,
+	// arguments being the string parameters of the schema.
 	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
-	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
-	// (filled in when omitted), `properties`, `required`. Standard meaning
-	// throughout: `required` means the key must be present, `type: ["string",
-	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
-	// `pattern` constrain the value, `default` fills a key the model left out.
-	// Mutually exclusive with `arguments` in one request. A tool created with
-	// `parameters` starts in `parameter_mode: strict`.
+	// Call parameters as a JSON Schema object (draft 2020-12): type: object
+	// (filled in when omitted), properties, required. Standard meaning throughout:
+	// required means the key must be present, type: ["string", "null"] allows
+	// null, minLength: 1 makes a string non-empty, enum and pattern constrain the
+	// value, default fills a key the model left out. Mutually exclusive with
+	// arguments in one request. A tool created with parameters starts in
+	// parameter_mode: strict.
 	Parameters Opt[map[string]any] `json:"parameters"`
-	// Whether the agent runtime checks each call's arguments against `parameters`
-	// before running the tool. `legacy` (the default for tools created with
-	// `arguments`, and every tool from before this field existed): no check, the
-	// model's arguments run as sent. `strict` (the default for tools created with
-	// `parameters`): a call that does not satisfy the schema is refused and the
+	// Whether the agent runtime checks each call's arguments against parameters
+	// before running the tool. legacy (the default for tools created with
+	// arguments, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. strict (the default for tools created with
+	// parameters): a call that does not satisfy the schema is refused and the
 	// model is told to ask the caller for the missing information, and the LLM
 	// provider's constrained decoding is turned on where the model supports it
 	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
-	// `strict: true`, Gemini on the platform's native channel runs validated
-	// function calling). Changing `parameters` never changes the mode, and the
-	// mode can be changed on its own.
+	// strict: true, Gemini on the platform's native channel runs validated
+	// function calling). Changing parameters never changes the mode, and the mode
+	// can be changed on its own.
 	ParameterMode Opt[AgentToolCreatePayloadParameterMode] `json:"parameter_mode"`
 	Method        Opt[AgentToolCreatePayloadMethod]        `json:"method"`
 	URL           Opt[string]                              `json:"url"`
 	ContentType   Opt[string]                              `json:"content_type"`
-	// Request body sent for non-GET calls. `{{argument}}`, `{{system.*}}` and
-	// custom session variable placeholders are filled in at call time; a missing
-	// or null value becomes empty, except outside a JSON string, as described
-	// next. When the body's content type is JSON (the default `application/json`,
-	// any `+json` type, or a `Content-Type` header saying so), a placeholder
-	// inside a JSON string, such as `{"note": "{{note}}"}`, is JSON-escaped, so
-	// quotes, backslashes and newlines in the value keep the body valid JSON. A
-	// placeholder outside a string, such as `{"count": {{count}}}`, is inserted as
+	// Request body sent for non-GET calls. {{argument}}, {{system.*}} and custom
+	// session variable placeholders are filled in at call time; a missing or null
+	// value becomes empty, except outside a JSON string, as described next. When
+	// the body's content type is JSON (the default application/json, any +json
+	// type, or a Content-Type header saying so), a placeholder inside a JSON
+	// string, such as {"note": "{{note}}"}, is JSON-escaped, so quotes,
+	// backslashes and newlines in the value keep the body valid JSON. A
+	// placeholder outside a string, such as {"count": {{count}}}, is inserted as
 	// is, so it can carry a number, boolean or object; when its value is missing
-	// or null it becomes `null`, as in `{"count": null}`, so an optional parameter
-	// the agent leaves out keeps the body valid JSON; a template that is only one
+	// or null it becomes null, as in {"count": null}, so an optional parameter the
+	// agent leaves out keeps the body valid JSON; a template that is only one
 	// placeholder sends no body then. Other content types are filled in as is. The
 	// body is only this template: parameters are not added on their own. With an
-	// empty template a non-GET call sends no body, and a parameter that `url` and
-	// `headers` do not reference either never reaches the endpoint.
+	// empty template a non-GET call sends no body, and a parameter that url and
+	// headers do not reference either never reaches the endpoint.
 	BodyTemplate    Opt[string]                              `json:"body_template"`
 	Headers         Opt[[]AgentWebhookHeaderPayload]         `json:"headers"`
 	TimeoutSeconds  Opt[int]                                 `json:"timeout_seconds"`
@@ -7188,16 +7846,20 @@ type AgentToolCreatePayload struct {
 	ExpectsResponse Opt[bool]                                `json:"expects_response"`
 	ExecutionMode   Opt[AgentToolCreatePayloadExecutionMode] `json:"execution_mode"`
 	// What the caller hears as this tool starts, when the agent's own reply has
-	// not said anything yet. `auto` (the default for a new tool): the platform
+	// not said anything yet. auto (the default for a new tool): the platform
 	// decides for each call whether a line is worth saying, and the model writes
-	// the line when one is said. `static`: the agent says `message` as written
-	// (required, one language). `off`: nothing (what a tool created before this
+	// the line when one is said. static: the agent says message as written
+	// (required, one language). off: nothing (what a tool created before this
 	// field reads as). Applies to blocking webhook tools and to client tools with
-	// `expects_response: true`. It is stored but not used for other tools.
+	// expects_response: true. It is stored but not used for other tools.
 	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolCreatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -7306,11 +7968,15 @@ const (
 // AgentToolPreToolSpeech is an object of the Agent API.
 type AgentToolPreToolSpeech struct {
 	Mode AgentToolPreToolSpeechMode `json:"mode"`
-	// What to say. Required, and only used, when `mode` is `static`.
+	// What to say. Required, and only used, when mode is static.
 	Message Opt[string] `json:"message"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolPreToolSpeech) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolPreToolSpeech) RawJSON() json.RawMessage { return t.raw }
@@ -7340,11 +8006,15 @@ const (
 // AgentToolSigningSecret is an object of the Agent API.
 type AgentToolSigningSecret struct {
 	// The new signing secret. Store it now: it is never returned again.
-	Secret  string                        `json:"secret"`
+	Secret  string                        `json:"secret" fishaudio:"sensitive"`
 	Signing AgentWebhookToolSigningStatus `json:"signing"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolSigningSecret) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolSigningSecret) RawJSON() json.RawMessage { return t.raw }
@@ -7360,6 +8030,10 @@ func (t *AgentToolSigningSecret) UnmarshalJSON(data []byte) error {
 	type plain AgentToolSigningSecret
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentToolSigningSecret) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentToolSummary is an object of the Agent API.
 type AgentToolSummary struct {
@@ -7377,6 +8051,10 @@ type AgentToolSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolSummary) RawJSON() json.RawMessage { return t.raw }
@@ -7415,7 +8093,7 @@ const (
 )
 
 // Result of one real request to a webhook tool's endpoint. A failure to reach
-// your endpoint is reported in `error`, not as an HTTP error.
+// your endpoint is reported in error, not as an HTTP error.
 type AgentToolTestResult struct {
 	// HTTP status your endpoint returned; null when it was never reached.
 	StatusCode Opt[int] `json:"status_code"`
@@ -7423,11 +8101,11 @@ type AgentToolTestResult struct {
 	StatusText Opt[string] `json:"status_text"`
 	// Time from sending the request to the response, in milliseconds.
 	LatencyMs int `json:"latency_ms"`
-	// Response body as text, cut to a size limit (see `response_truncated`).
+	// Response body as text, cut to a size limit (see response_truncated).
 	ResponseBody Opt[string] `json:"response_body"`
 	// Response headers from your endpoint.
 	ResponseHeaders Opt[map[string]string] `json:"response_headers"`
-	// True when `response_body` was cut because the response was larger than the
+	// True when response_body was cut because the response was larger than the
 	// limit.
 	ResponseTruncated Opt[bool] `json:"response_truncated"`
 	// Short reason when the request could not be completed; null when your
@@ -7436,6 +8114,10 @@ type AgentToolTestResult struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolTestResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolTestResult) RawJSON() json.RawMessage { return t.raw }
@@ -7465,52 +8147,52 @@ const (
 type AgentToolUpdatePayload struct {
 	Name        Opt[string] `json:"name"`
 	Description Opt[string] `json:"description"`
-	// Older shape of `parameters`: each entry becomes a required string parameter.
-	// Mutually exclusive with `parameters` in one request. Reads return both,
-	// `arguments` being the string parameters of the schema.
+	// Older shape of parameters: each entry becomes a required string parameter.
+	// Mutually exclusive with parameters in one request. Reads return both,
+	// arguments being the string parameters of the schema.
 	Arguments Opt[[]AgentWebhookArgumentPayload] `json:"arguments"`
-	// Call parameters as a JSON Schema object (draft 2020-12): `type: object`
-	// (filled in when omitted), `properties`, `required`. Standard meaning
-	// throughout: `required` means the key must be present, `type: ["string",
-	// "null"]` allows null, `minLength: 1` makes a string non-empty, `enum` and
-	// `pattern` constrain the value, `default` fills a key the model left out.
-	// Mutually exclusive with `arguments` in one request. A tool created with
-	// `parameters` starts in `parameter_mode: strict`.
+	// Call parameters as a JSON Schema object (draft 2020-12): type: object
+	// (filled in when omitted), properties, required. Standard meaning throughout:
+	// required means the key must be present, type: ["string", "null"] allows
+	// null, minLength: 1 makes a string non-empty, enum and pattern constrain the
+	// value, default fills a key the model left out. Mutually exclusive with
+	// arguments in one request. A tool created with parameters starts in
+	// parameter_mode: strict.
 	Parameters Opt[map[string]any] `json:"parameters"`
-	// Whether the agent runtime checks each call's arguments against `parameters`
-	// before running the tool. `legacy` (the default for tools created with
-	// `arguments`, and every tool from before this field existed): no check, the
-	// model's arguments run as sent. `strict` (the default for tools created with
-	// `parameters`): a call that does not satisfy the schema is refused and the
+	// Whether the agent runtime checks each call's arguments against parameters
+	// before running the tool. legacy (the default for tools created with
+	// arguments, and every tool from before this field existed): no check, the
+	// model's arguments run as sent. strict (the default for tools created with
+	// parameters): a call that does not satisfy the schema is refused and the
 	// model is told to ask the caller for the missing information, and the LLM
 	// provider's constrained decoding is turned on where the model supports it
 	// (OpenAI models and a custom OpenAI-compatible endpoint receive the tool with
-	// `strict: true`, Gemini on the platform's native channel runs validated
-	// function calling). Changing `parameters` never changes the mode, and the
-	// mode can be changed on its own.
+	// strict: true, Gemini on the platform's native channel runs validated
+	// function calling). Changing parameters never changes the mode, and the mode
+	// can be changed on its own.
 	ParameterMode Opt[AgentToolUpdatePayloadParameterMode] `json:"parameter_mode"`
 	Method        Opt[AgentToolUpdatePayloadMethod]        `json:"method"`
 	URL           Opt[string]                              `json:"url"`
 	ContentType   Opt[string]                              `json:"content_type"`
-	// Request body sent for non-GET calls. `{{argument}}`, `{{system.*}}` and
-	// custom session variable placeholders are filled in at call time; a missing
-	// or null value becomes empty, except outside a JSON string, as described
-	// next. When the body's content type is JSON (the default `application/json`,
-	// any `+json` type, or a `Content-Type` header saying so), a placeholder
-	// inside a JSON string, such as `{"note": "{{note}}"}`, is JSON-escaped, so
-	// quotes, backslashes and newlines in the value keep the body valid JSON. A
-	// placeholder outside a string, such as `{"count": {{count}}}`, is inserted as
+	// Request body sent for non-GET calls. {{argument}}, {{system.*}} and custom
+	// session variable placeholders are filled in at call time; a missing or null
+	// value becomes empty, except outside a JSON string, as described next. When
+	// the body's content type is JSON (the default application/json, any +json
+	// type, or a Content-Type header saying so), a placeholder inside a JSON
+	// string, such as {"note": "{{note}}"}, is JSON-escaped, so quotes,
+	// backslashes and newlines in the value keep the body valid JSON. A
+	// placeholder outside a string, such as {"count": {{count}}}, is inserted as
 	// is, so it can carry a number, boolean or object; when its value is missing
-	// or null it becomes `null`, as in `{"count": null}`, so an optional parameter
-	// the agent leaves out keeps the body valid JSON; a template that is only one
+	// or null it becomes null, as in {"count": null}, so an optional parameter the
+	// agent leaves out keeps the body valid JSON; a template that is only one
 	// placeholder sends no body then. Other content types are filled in as is. The
 	// body is only this template: parameters are not added on their own. With an
-	// empty template a non-GET call sends no body, and a parameter that `url` and
-	// `headers` do not reference either never reaches the endpoint.
+	// empty template a non-GET call sends no body, and a parameter that url and
+	// headers do not reference either never reaches the endpoint.
 	BodyTemplate Opt[string] `json:"body_template"`
 	// Replaces the whole header list; a header left out is deleted. Send back what
 	// Get Tool returned, changed where you want: a write-only header read back
-	// with `value: null` keeps its stored value.
+	// with value: null keeps its stored value.
 	Headers         Opt[[]ToolHeaderInput]                   `json:"headers"`
 	TimeoutSeconds  Opt[int]                                 `json:"timeout_seconds"`
 	ErrorHandling   Opt[AgentToolUpdatePayloadErrorHandling] `json:"error_handling"`
@@ -7518,16 +8200,20 @@ type AgentToolUpdatePayload struct {
 	ExpectsResponse Opt[bool]                                `json:"expects_response"`
 	ExecutionMode   Opt[AgentToolUpdatePayloadExecutionMode] `json:"execution_mode"`
 	// What the caller hears as this tool starts, when the agent's own reply has
-	// not said anything yet. `auto` (the default for a new tool): the platform
+	// not said anything yet. auto (the default for a new tool): the platform
 	// decides for each call whether a line is worth saying, and the model writes
-	// the line when one is said. `static`: the agent says `message` as written
-	// (required, one language). `off`: nothing (what a tool created before this
+	// the line when one is said. static: the agent says message as written
+	// (required, one language). off: nothing (what a tool created before this
 	// field reads as). Applies to blocking webhook tools and to client tools with
-	// `expects_response: true`. It is stored but not used for other tools.
+	// expects_response: true. It is stored but not used for other tools.
 	PreToolSpeech Opt[AgentToolPreToolSpeech] `json:"pre_tool_speech"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolUpdatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -7586,9 +8272,9 @@ const (
 
 // AgentToolWarning is an object of the Agent API.
 type AgentToolWarning struct {
-	// `parameters_not_sent`: the tool sends a request body but has no
-	// `body_template`, and these parameters appear in neither `url` nor `headers`,
-	// so they never reach the endpoint.
+	// parameters_not_sent: the tool sends a request body but has no body_template,
+	// and these parameters appear in neither url nor headers, so they never reach
+	// the endpoint.
 	Code string `json:"code"`
 	// Names of the parameters the endpoint will not receive.
 	Parameters []string `json:"parameters"`
@@ -7596,6 +8282,10 @@ type AgentToolWarning struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolWarning) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolWarning) RawJSON() json.RawMessage { return t.raw }
@@ -7622,13 +8312,17 @@ type AgentToolsConfig struct {
 	SystemTools Opt[AgentSystemToolsConfig] `json:"system_tools"`
 	// Integration connections mounted on the agent. Each item is the snapshot
 	// taken when the connection was mounted: it carries no credentials and no live
-	// status, so read the connection (`connection_id`) for its current status. A
+	// status, so read the connection (connection_id) for its current status. A
 	// published version lists what was mounted when it was published. Read-only:
 	// config updates cannot change it.
 	Integrations Opt[[]AgentIntegration] `json:"integrations"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolsConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolsConfig) RawJSON() json.RawMessage { return t.raw }
@@ -7656,6 +8350,10 @@ type AgentToolsPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentToolsPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentToolsPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -7675,7 +8373,7 @@ func (t *AgentToolsPatch) UnmarshalJSON(data []byte) error {
 type AgentTransferDestination struct {
 	Type  Opt[AgentTransferDestinationType] `json:"type"`
 	Label Opt[string]                       `json:"label"`
-	// Destination in E.164, for type `phone`. Calls through a number bought on the
+	// Destination in E.164, for type phone. Calls through a number bought on the
 	// platform can only be transferred to the supported countries. A number in
 	// another country is dialed by your own carrier, so it needs an imported SIP
 	// number: any imported number for a cold transfer, one with termination
@@ -7683,26 +8381,25 @@ type AgentTransferDestination struct {
 	// is rejected. On a call through any other number the destination is left out,
 	// and the agent cannot transfer to it.
 	PhoneNumber Opt[string] `json:"phone_number"`
-	// Destination for type `sip`: the SIP address to transfer the call to, written
-	// `sip:user@host[:port][;transport=udp|tcp|tls]`, for example
-	// `sip:support@pbx.example.com`. The host must be a public domain name or IP
-	// address, and a `sips:` URI uses TLS. The URI holds only the address, in at
+	// Destination for type sip: the SIP address to transfer the call to, written
+	// sip:user@host[:port][;transport=udp|tcp|tls], for example
+	// sip:support@pbx.example.com. The host must be a public domain name or IP
+	// address, and a sips: URI uses TLS. The URI holds only the address, in at
 	// most 512 characters: a password, headers or any other parameter is rejected,
-	// so use `auth_username` and `auth_password` for credentials and `headers` for
-	// SIP headers. Dynamic variables are not supported in the URI.
+	// so use auth_username and auth_password for credentials and headers for SIP
+	// headers. Dynamic variables are not supported in the URI.
 	SIPURI Opt[string] `json:"sip_uri"`
 	// SIP destinations only: custom SIP headers sent with the transferred call, as
-	// an object of header names and values, up to 20. A name starts with `X-`
+	// an object of header names and values, up to 20. A name starts with X-
 	// followed by letters, digits and hyphens, at most 64 characters in all, or is
-	// `User-to-User`. Names are not case-sensitive and `X-Fish-` names are
-	// reserved for headers the platform adds itself. A value is 1 to 1024
-	// printable ASCII characters (128 for `User-to-User`) and can contain dynamic
-	// variables such as `{{customer_id}}`, filled in when the session starts. When
-	// a value cannot be filled in for a call, for example because a variable has
-	// no value and no default, the destination is left out of that call. A warm
-	// transfer sends the headers on the call the agent places to the destination.
-	// A cold transfer hands them to the caller's carrier, which decides whether to
-	// pass them on.
+	// User-to-User. Names are not case-sensitive and X-Fish- names are reserved
+	// for headers the platform adds itself. A value is 1 to 1024 printable ASCII
+	// characters (128 for User-to-User) and can contain dynamic variables such as
+	// {{customer_id}}, filled in when the session starts. When a value cannot be
+	// filled in for a call, for example because a variable has no value and no
+	// default, the destination is left out of that call. A warm transfer sends the
+	// headers on the call the agent places to the destination. A cold transfer
+	// hands them to the caller's carrier, which decides whether to pass them on.
 	Headers                   Opt[map[string]string]                   `json:"headers"`
 	Description               Opt[string]                              `json:"description"`
 	Mode                      Opt[AgentTransferDestinationMode]        `json:"mode"`
@@ -7711,37 +8408,36 @@ type AgentTransferDestination struct {
 	WarmBriefingSpeed         Opt[float64]                             `json:"warm_briefing_speed"`
 	WarmRingTimeoutSeconds    Opt[int]                                 `json:"warm_ring_timeout_seconds"`
 	WarmConfirmTimeoutSeconds Opt[int]                                 `json:"warm_confirm_timeout_seconds"`
-	// Applies to warm transfers whose warm_connect is `confirm` or `briefing`, and
-	// is ignored for cold transfers and `direct`. When true, once the destination
+	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
+	// ignored for cold transfers and direct. When true, once the destination
 	// answers, the agent stays silent until the other side speaks, then classifies
 	// the pickup. A person is briefed as usual. Voicemail or an IVR (phone menu)
 	// ends the transfer as failed. A hold queue or silence keeps the agent waiting
-	// until `warm_confirm_timeout_seconds` ends the attempt as unreachable. A
-	// failed transfer follows `on_failure`. Leave it off for destinations whose
-	// people are only reachable through a phone menu, because the menu stops the
-	// transfer.
+	// until warm_confirm_timeout_seconds ends the attempt as unreachable. A failed
+	// transfer follows on_failure. Leave it off for destinations whose people are
+	// only reachable through a phone menu, because the menu stops the transfer.
 	WarmHumanDetection Opt[bool] `json:"warm_human_detection"`
 	// Beta. Key presses on the call in which the agent reaches this destination,
 	// for a number that an automated phone menu answers before a person does.
-	// Applies to warm transfers whose warm_connect is `confirm` or `briefing`, and
-	// is ignored for cold transfers and `direct`. It has no effect while
+	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
+	// ignored for cold transfers and direct. It has no effect while
 	// warm_human_detection is true, because that setting ends the transfer when a
 	// phone menu answers. The time spent in the menu counts toward
-	// `warm_confirm_timeout_seconds`, so such a destination usually needs a longer
+	// warm_confirm_timeout_seconds, so such a destination usually needs a longer
 	// one. Absent means off. The list of destinations is replaced as a whole, so a
 	// destination sent without the field has it off.
 	WarmPressKeys Opt[AgentTransferPressKeys] `json:"warm_press_keys"`
-	// Compatibility option for warm transfers whose warm_connect is `confirm` or
-	// `briefing`, ignored for cold transfers and `direct`. Absent or true
+	// Compatibility option for warm transfers whose warm_connect is confirm or
+	// briefing, ignored for cold transfers and direct. Absent or true
 	// (recommended): on the call in which the agent briefs the destination, the
-	// agent uses the same turn-taking (response timing: `eagerness`,
-	// `response_wait_ms` and `response_max_wait_ms`), interruption
-	// (`interruption_sensitivity` and `interruption_ignore_phrases`) and language
-	// (`voice.speaking_language`) settings as on the call with the caller. False:
+	// agent uses the same turn-taking (response timing: eagerness,
+	// response_wait_ms and response_max_wait_ms), interruption
+	// (interruption_sensitivity and interruption_ignore_phrases) and language
+	// (voice.speaking_language) settings as on the call with the caller. False:
 	// that call keeps the older fixed behavior. Destinations that existed before
 	// this setting were set to false so their behavior did not change. Either way
 	// the destination can always interrupt the agent on that call, whatever
-	// `interruptible` is set to. A destination sent without the field keeps the
+	// interruptible is set to. A destination sent without the field keeps the
 	// value of the existing destination it replaces (same label, else a renamed
 	// one with the same phone number or SIP URI) and is true when it is new. Send
 	// true to switch a destination to the agent's settings.
@@ -7749,12 +8445,12 @@ type AgentTransferDestination struct {
 	OnFailure                    Opt[AgentTransferOnFailure]                   `json:"on_failure"`
 	AnnouncementMode             Opt[AgentTransferDestinationAnnouncementMode] `json:"announcement_mode"`
 	AnnouncementMessage          Opt[string]                                   `json:"announcement_message"`
-	// SIP destinations in `warm` mode only: the digest username the destination's
+	// SIP destinations in warm mode only: the digest username the destination's
 	// SIP server asks for. The agent places the call to a warm destination itself
 	// and answers the server's 401 or 407 challenge with this username and the
 	// stored password. A response that carries it means a password is stored. A
-	// `cold` destination sent with it is rejected: a cold transfer hands the call
-	// to the caller's carrier, which dials the destination and never has the
+	// cold destination sent with it is rejected: a cold transfer hands the call to
+	// the caller's carrier, which dials the destination and never has the
 	// credentials. Send null or an empty string to remove the credentials. A
 	// destination sent without the field keeps the credentials of the existing
 	// destination it replaces (same label, else a renamed one with the same SIP
@@ -7764,6 +8460,10 @@ type AgentTransferDestination struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferDestination) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferDestination) RawJSON() json.RawMessage { return t.raw }
@@ -7803,7 +8503,7 @@ const (
 type AgentTransferDestinationPatch struct {
 	Type  Opt[AgentTransferDestinationPatchType] `json:"type"`
 	Label Opt[string]                            `json:"label"`
-	// Destination in E.164, for type `phone`. Calls through a number bought on the
+	// Destination in E.164, for type phone. Calls through a number bought on the
 	// platform can only be transferred to the supported countries. A number in
 	// another country is dialed by your own carrier, so it needs an imported SIP
 	// number: any imported number for a cold transfer, one with termination
@@ -7811,26 +8511,25 @@ type AgentTransferDestinationPatch struct {
 	// is rejected. On a call through any other number the destination is left out,
 	// and the agent cannot transfer to it.
 	PhoneNumber Opt[string] `json:"phone_number"`
-	// Destination for type `sip`: the SIP address to transfer the call to, written
-	// `sip:user@host[:port][;transport=udp|tcp|tls]`, for example
-	// `sip:support@pbx.example.com`. The host must be a public domain name or IP
-	// address, and a `sips:` URI uses TLS. The URI holds only the address, in at
+	// Destination for type sip: the SIP address to transfer the call to, written
+	// sip:user@host[:port][;transport=udp|tcp|tls], for example
+	// sip:support@pbx.example.com. The host must be a public domain name or IP
+	// address, and a sips: URI uses TLS. The URI holds only the address, in at
 	// most 512 characters: a password, headers or any other parameter is rejected,
-	// so use `auth_username` and `auth_password` for credentials and `headers` for
-	// SIP headers. Dynamic variables are not supported in the URI.
+	// so use auth_username and auth_password for credentials and headers for SIP
+	// headers. Dynamic variables are not supported in the URI.
 	SIPURI Opt[string] `json:"sip_uri"`
 	// SIP destinations only: custom SIP headers sent with the transferred call, as
-	// an object of header names and values, up to 20. A name starts with `X-`
+	// an object of header names and values, up to 20. A name starts with X-
 	// followed by letters, digits and hyphens, at most 64 characters in all, or is
-	// `User-to-User`. Names are not case-sensitive and `X-Fish-` names are
-	// reserved for headers the platform adds itself. A value is 1 to 1024
-	// printable ASCII characters (128 for `User-to-User`) and can contain dynamic
-	// variables such as `{{customer_id}}`, filled in when the session starts. When
-	// a value cannot be filled in for a call, for example because a variable has
-	// no value and no default, the destination is left out of that call. A warm
-	// transfer sends the headers on the call the agent places to the destination.
-	// A cold transfer hands them to the caller's carrier, which decides whether to
-	// pass them on.
+	// User-to-User. Names are not case-sensitive and X-Fish- names are reserved
+	// for headers the platform adds itself. A value is 1 to 1024 printable ASCII
+	// characters (128 for User-to-User) and can contain dynamic variables such as
+	// {{customer_id}}, filled in when the session starts. When a value cannot be
+	// filled in for a call, for example because a variable has no value and no
+	// default, the destination is left out of that call. A warm transfer sends the
+	// headers on the call the agent places to the destination. A cold transfer
+	// hands them to the caller's carrier, which decides whether to pass them on.
 	Headers                   Opt[map[string]string]                        `json:"headers"`
 	Description               Opt[string]                                   `json:"description"`
 	Mode                      Opt[AgentTransferDestinationPatchMode]        `json:"mode"`
@@ -7839,37 +8538,36 @@ type AgentTransferDestinationPatch struct {
 	WarmBriefingSpeed         Opt[float64]                                  `json:"warm_briefing_speed"`
 	WarmRingTimeoutSeconds    Opt[int]                                      `json:"warm_ring_timeout_seconds"`
 	WarmConfirmTimeoutSeconds Opt[int]                                      `json:"warm_confirm_timeout_seconds"`
-	// Applies to warm transfers whose warm_connect is `confirm` or `briefing`, and
-	// is ignored for cold transfers and `direct`. When true, once the destination
+	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
+	// ignored for cold transfers and direct. When true, once the destination
 	// answers, the agent stays silent until the other side speaks, then classifies
 	// the pickup. A person is briefed as usual. Voicemail or an IVR (phone menu)
 	// ends the transfer as failed. A hold queue or silence keeps the agent waiting
-	// until `warm_confirm_timeout_seconds` ends the attempt as unreachable. A
-	// failed transfer follows `on_failure`. Leave it off for destinations whose
-	// people are only reachable through a phone menu, because the menu stops the
-	// transfer.
+	// until warm_confirm_timeout_seconds ends the attempt as unreachable. A failed
+	// transfer follows on_failure. Leave it off for destinations whose people are
+	// only reachable through a phone menu, because the menu stops the transfer.
 	WarmHumanDetection Opt[bool] `json:"warm_human_detection"`
 	// Beta. Key presses on the call in which the agent reaches this destination,
 	// for a number that an automated phone menu answers before a person does.
-	// Applies to warm transfers whose warm_connect is `confirm` or `briefing`, and
-	// is ignored for cold transfers and `direct`. It has no effect while
+	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
+	// ignored for cold transfers and direct. It has no effect while
 	// warm_human_detection is true, because that setting ends the transfer when a
 	// phone menu answers. The time spent in the menu counts toward
-	// `warm_confirm_timeout_seconds`, so such a destination usually needs a longer
+	// warm_confirm_timeout_seconds, so such a destination usually needs a longer
 	// one. Absent means off. The list of destinations is replaced as a whole, so a
 	// destination sent without the field has it off.
 	WarmPressKeys Opt[AgentTransferPressKeysPatch] `json:"warm_press_keys"`
-	// Compatibility option for warm transfers whose warm_connect is `confirm` or
-	// `briefing`, ignored for cold transfers and `direct`. Absent or true
+	// Compatibility option for warm transfers whose warm_connect is confirm or
+	// briefing, ignored for cold transfers and direct. Absent or true
 	// (recommended): on the call in which the agent briefs the destination, the
-	// agent uses the same turn-taking (response timing: `eagerness`,
-	// `response_wait_ms` and `response_max_wait_ms`), interruption
-	// (`interruption_sensitivity` and `interruption_ignore_phrases`) and language
-	// (`voice.speaking_language`) settings as on the call with the caller. False:
+	// agent uses the same turn-taking (response timing: eagerness,
+	// response_wait_ms and response_max_wait_ms), interruption
+	// (interruption_sensitivity and interruption_ignore_phrases) and language
+	// (voice.speaking_language) settings as on the call with the caller. False:
 	// that call keeps the older fixed behavior. Destinations that existed before
 	// this setting were set to false so their behavior did not change. Either way
 	// the destination can always interrupt the agent on that call, whatever
-	// `interruptible` is set to. A destination sent without the field keeps the
+	// interruptible is set to. A destination sent without the field keeps the
 	// value of the existing destination it replaces (same label, else a renamed
 	// one with the same phone number or SIP URI) and is true when it is new. Send
 	// true to switch a destination to the agent's settings.
@@ -7877,29 +8575,33 @@ type AgentTransferDestinationPatch struct {
 	OnFailure                    Opt[AgentTransferOnFailurePatch]                   `json:"on_failure"`
 	AnnouncementMode             Opt[AgentTransferDestinationPatchAnnouncementMode] `json:"announcement_mode"`
 	AnnouncementMessage          Opt[string]                                        `json:"announcement_message"`
-	// SIP destinations in `warm` mode only: the digest username the destination's
+	// SIP destinations in warm mode only: the digest username the destination's
 	// SIP server asks for. The agent places the call to a warm destination itself
 	// and answers the server's 401 or 407 challenge with this username and the
 	// stored password. A response that carries it means a password is stored. A
-	// `cold` destination sent with it is rejected: a cold transfer hands the call
-	// to the caller's carrier, which dials the destination and never has the
+	// cold destination sent with it is rejected: a cold transfer hands the call to
+	// the caller's carrier, which dials the destination and never has the
 	// credentials. Send null or an empty string to remove the credentials. A
 	// destination sent without the field keeps the credentials of the existing
 	// destination it replaces (same label, else a renamed one with the same SIP
 	// URI) while it stays a warm SIP destination on the same host and port, and
 	// loses them otherwise.
 	AuthUsername Opt[string] `json:"auth_username"`
-	// Write-only digest password that goes with `auth_username`. It is stored
+	// Write-only digest password that goes with auth_username. It is stored
 	// encrypted and no response ever returns it. Omit it, or send an empty string,
 	// to keep the password already stored for a destination with the same SIP host
-	// and port and the same `auth_username`. It is required when the destination
-	// is new or its host, port or username changed. Sending the password that is
+	// and port and the same auth_username. It is required when the destination is
+	// new or its host, port or username changed. Sending the password that is
 	// already stored changes nothing. A new password takes effect on calls once
 	// the agent is published.
 	AuthPassword Opt[string] `json:"auth_password"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferDestinationPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferDestinationPatch) RawJSON() json.RawMessage { return t.raw }
@@ -7981,6 +8683,10 @@ type AgentTransferOnFailure struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferOnFailure) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferOnFailure) RawJSON() json.RawMessage { return t.raw }
 
@@ -8013,6 +8719,10 @@ type AgentTransferOnFailurePatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferOnFailurePatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferOnFailurePatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -8040,14 +8750,14 @@ const (
 // AgentTransferPressKeys is an object of the Agent API.
 type AgentTransferPressKeys struct {
 	// When true, on the call to this destination the agent can press phone keys to
-	// get through the menu (`_press_keys`), and stay silent while the menu or a
-	// hold message plays (`_skip_turn`), before it briefs the person who answers.
-	// It works the same whether the caller's own call is inbound or outbound, and
-	// does not depend on `tools.system_tools.press_keys`.
+	// get through the menu (_press_keys), and stay silent while the menu or a hold
+	// message plays (_skip_turn), before it briefs the person who answers. It
+	// works the same whether the caller's own call is inbound or outbound, and
+	// does not depend on tools.system_tools.press_keys.
 	Enabled Opt[bool] `json:"enabled"`
 	// How to get through this number's phone menu, written for the agent, such as
-	// `Press 2 for billing, then enter extension 204.` Optional, at most 500
-	// characters. `{{variable}}` placeholders are filled in for each session.
+	// Press 2 for billing, then enter extension 204. Optional, at most 500
+	// characters. {{variable}} placeholders are filled in for each session.
 	// Without it the agent picks keys from the destination's label and description
 	// and from what the caller asked for. Used only while enabled is true, and
 	// kept when it is false.
@@ -8055,6 +8765,10 @@ type AgentTransferPressKeys struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferPressKeys) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferPressKeys) RawJSON() json.RawMessage { return t.raw }
@@ -8074,14 +8788,14 @@ func (t *AgentTransferPressKeys) UnmarshalJSON(data []byte) error {
 // AgentTransferPressKeysPatch is an object of the Agent API.
 type AgentTransferPressKeysPatch struct {
 	// When true, on the call to this destination the agent can press phone keys to
-	// get through the menu (`_press_keys`), and stay silent while the menu or a
-	// hold message plays (`_skip_turn`), before it briefs the person who answers.
-	// It works the same whether the caller's own call is inbound or outbound, and
-	// does not depend on `tools.system_tools.press_keys`.
+	// get through the menu (_press_keys), and stay silent while the menu or a hold
+	// message plays (_skip_turn), before it briefs the person who answers. It
+	// works the same whether the caller's own call is inbound or outbound, and
+	// does not depend on tools.system_tools.press_keys.
 	Enabled Opt[bool] `json:"enabled"`
 	// How to get through this number's phone menu, written for the agent, such as
-	// `Press 2 for billing, then enter extension 204.` Optional, at most 500
-	// characters. `{{variable}}` placeholders are filled in for each session.
+	// Press 2 for billing, then enter extension 204. Optional, at most 500
+	// characters. {{variable}} placeholders are filled in for each session.
 	// Without it the agent picks keys from the destination's label and description
 	// and from what the caller asked for. Used only while enabled is true, and
 	// kept when it is false.
@@ -8089,6 +8803,10 @@ type AgentTransferPressKeysPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTransferPressKeysPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTransferPressKeysPatch) RawJSON() json.RawMessage { return t.raw }
@@ -8107,18 +8825,22 @@ func (t *AgentTransferPressKeysPatch) UnmarshalJSON(data []byte) error {
 
 // AgentTurnDetector is an object of the Agent API.
 type AgentTurnDetector struct {
-	// The model that judges the end of the caller's turn. `fish` is Fish Audio's
+	// The model that judges the end of the caller's turn. fish is Fish Audio's
 	// turn detection model. It waits for the end of the caller's thought, so a
 	// caller who pauses between two sentences or between groups of digits is less
-	// often answered in the middle. `legacy` is the earlier model. It answers
-	// sooner after a sentence that sounds complete. The default is `fish`. An
-	// account whose agents ran the earlier model before this setting existed has
-	// `legacy` as its default, so they behave as they did. An agent that never set
-	// the model reads the default, and a new agent is created with it.
+	// often answered in the middle. legacy is the earlier model. It answers sooner
+	// after a sentence that sounds complete. The default is fish. An account whose
+	// agents ran the earlier model before this setting existed has legacy as its
+	// default, so they behave as they did. An agent that never set the model reads
+	// the default, and a new agent is created with it.
 	Model Opt[AgentTurnDetectorModel] `json:"model"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTurnDetector) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTurnDetector) RawJSON() json.RawMessage { return t.raw }
@@ -8146,18 +8868,22 @@ const (
 
 // AgentTurnDetectorPatch is an object of the Agent API.
 type AgentTurnDetectorPatch struct {
-	// The model that judges the end of the caller's turn. `fish` is Fish Audio's
+	// The model that judges the end of the caller's turn. fish is Fish Audio's
 	// turn detection model. It waits for the end of the caller's thought, so a
 	// caller who pauses between two sentences or between groups of digits is less
-	// often answered in the middle. `legacy` is the earlier model. It answers
-	// sooner after a sentence that sounds complete. The default is `fish`. An
-	// account whose agents ran the earlier model before this setting existed has
-	// `legacy` as its default, so they behave as they did. An agent that never set
-	// the model reads the default, and a new agent is created with it.
+	// often answered in the middle. legacy is the earlier model. It answers sooner
+	// after a sentence that sounds complete. The default is fish. An account whose
+	// agents ran the earlier model before this setting existed has legacy as its
+	// default, so they behave as they did. An agent that never set the model reads
+	// the default, and a new agent is created with it.
 	Model Opt[AgentTurnDetectorPatchModel] `json:"model"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentTurnDetectorPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentTurnDetectorPatch) RawJSON() json.RawMessage { return t.raw }
@@ -8209,6 +8935,10 @@ type AgentUpdatePayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentUpdatePayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -8246,7 +8976,7 @@ const (
 	AgentUpdatePayloadStatusArchived AgentUpdatePayloadStatus = "archived"
 )
 
-// Defaults for `{{name}}` placeholders and what a placeholder without a value
+// Defaults for {{name}} placeholders and what a placeholder without a value
 // does.
 type AgentVariablesConfig struct {
 	Defaults  Opt[map[string]any]                `json:"defaults"`
@@ -8254,6 +8984,10 @@ type AgentVariablesConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVariablesConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVariablesConfig) RawJSON() json.RawMessage { return t.raw }
@@ -8287,6 +9021,10 @@ type AgentVariablesPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVariablesPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVariablesPatch) RawJSON() json.RawMessage { return t.raw }
@@ -8330,6 +9068,10 @@ type AgentVersion struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVersion) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVersion) RawJSON() json.RawMessage { return t.raw }
 
@@ -8360,6 +9102,10 @@ type AgentVersionSummary struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVersionSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVersionSummary) RawJSON() json.RawMessage { return t.raw }
 
@@ -8376,13 +9122,17 @@ func (t *AgentVersionSummary) UnmarshalJSON(data []byte) error {
 }
 
 // Version label edit. Explicit null clears a label, an omitted field keeps it;
-// `{}` writes nothing.
+// {} writes nothing.
 type AgentVersionUpdatePayload struct {
 	VersionTitle       Opt[string] `json:"version_title"`
 	VersionDescription Opt[string] `json:"version_description"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVersionUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVersionUpdatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -8448,6 +9198,10 @@ type AgentVoiceConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVoiceConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVoiceConfig) RawJSON() json.RawMessage { return t.raw }
@@ -8601,6 +9355,10 @@ type AgentVoicePatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVoicePatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVoicePatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -8708,30 +9466,34 @@ const (
 type AgentVoicemailDetectionConfig struct {
 	// Whether the agent detects voicemail on outbound phone calls. Default false.
 	Enabled Opt[bool] `json:"enabled"`
-	// What the agent does when the call reaches voicemail. `hang_up` (default)
-	// ends the call without leaving a message. `leave_message` waits for the
-	// greeting to finish, leaves a message and then ends the call. `message_mode`
-	// sets how the message is made.
+	// What the agent does when the call reaches voicemail. hang_up (default) ends
+	// the call without leaving a message. leave_message waits for the greeting to
+	// finish, leaves a message and then ends the call. message_mode sets how the
+	// message is made.
 	Action Opt[AgentVoicemailDetectionConfigAction] `json:"action"`
-	// How the voicemail message is made. It only matters when `action` is
-	// `leave_message`. With `generated` the agent's model writes a short message
-	// when the voicemail is recognized, and follows what the system prompt says to
-	// leave on a voicemail if it says anything. With `fixed` the agent says
-	// `message` word for word. A `fixed` mode with an empty `message` leaves a
-	// generated message. Omitted means `generated`, and a read leaves the field
-	// out at `generated`.
+	// How the voicemail message is made. It only matters when action is
+	// leave_message. With generated the agent's model writes a short message when
+	// the voicemail is recognized, and follows what the system prompt says to
+	// leave on a voicemail if it says anything. With fixed the agent says message
+	// word for word. A fixed mode with an empty message leaves a generated
+	// message. Omitted means generated, and a read leaves the field out at
+	// generated.
 	MessageMode Opt[AgentVoicemailDetectionConfigMessageMode] `json:"message_mode"`
-	// The message the agent says word for word in the `fixed` message_mode, at
-	// most 2000 characters. A `message` sent without `message_mode: "fixed"` is
-	// stored but not said. `{{variable}}` placeholders are filled in for each
-	// call. On a call where one of them has no value, or where the text is blank
-	// once they are filled in, the agent hangs up without leaving a message. Kept
-	// when `message_mode` is `generated` or `action` is `hang_up`. "" clears it,
-	// and an empty message is left out of what a read returns.
+	// The message the agent says word for word in the fixed message_mode, at most
+	// 2000 characters. A message sent without message_mode: "fixed" is stored but
+	// not said. {{variable}} placeholders are filled in for each call. On a call
+	// where one of them has no value, or where the text is blank once they are
+	// filled in, the agent hangs up without leaving a message. Kept when
+	// message_mode is generated or action is hang_up. "" clears it, and an empty
+	// message is left out of what a read returns.
 	Message Opt[string] `json:"message"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVoicemailDetectionConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVoicemailDetectionConfig) RawJSON() json.RawMessage { return t.raw }
@@ -8770,30 +9532,34 @@ const (
 type AgentVoicemailDetectionPatch struct {
 	// Whether the agent detects voicemail on outbound phone calls. Default false.
 	Enabled Opt[bool] `json:"enabled"`
-	// What the agent does when the call reaches voicemail. `hang_up` (default)
-	// ends the call without leaving a message. `leave_message` waits for the
-	// greeting to finish, leaves a message and then ends the call. `message_mode`
-	// sets how the message is made.
+	// What the agent does when the call reaches voicemail. hang_up (default) ends
+	// the call without leaving a message. leave_message waits for the greeting to
+	// finish, leaves a message and then ends the call. message_mode sets how the
+	// message is made.
 	Action Opt[AgentVoicemailDetectionPatchAction] `json:"action"`
-	// How the voicemail message is made. It only matters when `action` is
-	// `leave_message`. With `generated` the agent's model writes a short message
-	// when the voicemail is recognized, and follows what the system prompt says to
-	// leave on a voicemail if it says anything. With `fixed` the agent says
-	// `message` word for word. A `fixed` mode with an empty `message` leaves a
-	// generated message. Omitted means `generated`, and a read leaves the field
-	// out at `generated`.
+	// How the voicemail message is made. It only matters when action is
+	// leave_message. With generated the agent's model writes a short message when
+	// the voicemail is recognized, and follows what the system prompt says to
+	// leave on a voicemail if it says anything. With fixed the agent says message
+	// word for word. A fixed mode with an empty message leaves a generated
+	// message. Omitted means generated, and a read leaves the field out at
+	// generated.
 	MessageMode Opt[AgentVoicemailDetectionPatchMessageMode] `json:"message_mode"`
-	// The message the agent says word for word in the `fixed` message_mode, at
-	// most 2000 characters. A `message` sent without `message_mode: "fixed"` is
-	// stored but not said. `{{variable}}` placeholders are filled in for each
-	// call. On a call where one of them has no value, or where the text is blank
-	// once they are filled in, the agent hangs up without leaving a message. Kept
-	// when `message_mode` is `generated` or `action` is `hang_up`. "" clears it,
-	// and an empty message is left out of what a read returns.
+	// The message the agent says word for word in the fixed message_mode, at most
+	// 2000 characters. A message sent without message_mode: "fixed" is stored but
+	// not said. {{variable}} placeholders are filled in for each call. On a call
+	// where one of them has no value, or where the text is blank once they are
+	// filled in, the agent hangs up without leaving a message. Kept when
+	// message_mode is generated or action is hang_up. "" clears it, and an empty
+	// message is left out of what a read returns.
 	Message Opt[string] `json:"message"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentVoicemailDetectionPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentVoicemailDetectionPatch) RawJSON() json.RawMessage { return t.raw }
@@ -8836,6 +9602,10 @@ type AgentWebhookArgumentPayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhookArgumentPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhookArgumentPayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -8859,6 +9629,10 @@ type AgentWebhookHeaderPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhookHeaderPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhookHeaderPayload) RawJSON() json.RawMessage { return t.raw }
@@ -8895,6 +9669,10 @@ type AgentWebhookMockResponsePayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhookMockResponsePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhookMockResponsePayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -8912,15 +9690,21 @@ func (t *AgentWebhookMockResponsePayload) UnmarshalJSON(data []byte) error {
 
 // AgentWebhookToolSigningSecretRotatePayload is an object of the Agent API.
 type AgentWebhookToolSigningSecretRotatePayload struct {
-	// The new signing secret. Omit it to have one generated (`whsec_` plus 256
+	// The new signing secret. Omit it to have one generated (whsec_ plus 256
 	// random bits), which is the recommended way.
 	Secret Opt[string] `json:"secret"`
 	// How long the replaced secret keeps signing next to the new one, as a second
-	// `v1`. Default 24 hours, at most 7 days. 0 switches at once. Ignored when
+	// v1. Default 24 hours, at most 7 days. 0 switches at once. Ignored when
 	// signing was off.
 	PreviousSecretExpiresInSeconds Opt[int] `json:"previous_secret_expires_in_seconds"`
 
 	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhookToolSigningSecretRotatePayload) Format(f fmt.State, verb rune) {
+	formatObject(f, verb, t)
 }
 
 // RawJSON returns the object as the API sent it, with every field.
@@ -8941,16 +9725,20 @@ func (t *AgentWebhookToolSigningSecretRotatePayload) UnmarshalJSON(data []byte) 
 // Request signing state of a webhook tool. Secret values never appear in
 // reads: the rotate call returns the new secret once.
 type AgentWebhookToolSigningStatus struct {
-	// Whether requests carry `X-Fish-Webhook-Signature` (HMAC-SHA256 over
-	// `{t}.{body}`, the post-call webhook scheme).
+	// Whether requests carry X-Fish-Webhook-Signature (HMAC-SHA256 over
+	// {t}.{body}, the post-call webhook scheme).
 	Enabled         Opt[bool]   `json:"enabled"`
 	SecretCreatedAt Opt[string] `json:"secret_created_at"`
-	// Set while the rotated-out secret still signs as a second `v1`; null once it
+	// Set while the rotated-out secret still signs as a second v1; null once it
 	// expired or was revoked.
 	PreviousSecretExpiresAt Opt[string] `json:"previous_secret_expires_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhookToolSigningStatus) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhookToolSigningStatus) RawJSON() json.RawMessage { return t.raw }
@@ -8974,6 +9762,10 @@ type AgentWebhooksConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhooksConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhooksConfig) RawJSON() json.RawMessage { return t.raw }
@@ -9006,6 +9798,10 @@ type AgentWebhooksPatch struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWebhooksPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWebhooksPatch) RawJSON() json.RawMessage { return t.raw }
 
@@ -9021,7 +9817,7 @@ func (t *AgentWebhooksPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// Display config for the embeddable `<fish-agent>` widget.
+// Display config for the embeddable <fish-agent> widget.
 //
 // Served without authentication for public agents; HTML attributes on the
 // embed tag override every field. Grows alongside the Builder widget tab
@@ -9034,6 +9830,10 @@ type AgentWidget struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentWidget) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t AgentWidget) RawJSON() json.RawMessage { return t.raw }
@@ -9052,16 +9852,20 @@ func (t *AgentWidget) UnmarshalJSON(data []byte) error {
 
 // AgentsCloneParams holds the parameters of agents.clone.
 type AgentsCloneParams struct {
-	// Name of the copy. Omitted, the copy is named `<source name> copy`.
+	// Name of the copy. Omitted, the copy is named <source name> copy.
 	Name Opt[string] `json:"name"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentsCloneParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // AgentsListParams holds the parameters of agents.list.
 type AgentsListParams struct {
 	// Case-insensitive match on name and description.
 	Search          Opt[string] `query:"search"`
 	IncludeArchived Opt[bool]   `query:"include_archived"`
-	// `live` = has a published version; `draft` = never published.
+	// live = has a published version; draft = never published.
 	PublicationState Opt[AgentsListParamsPublicationState] `query:"publication_state"`
 	Cursor           Opt[string]                           `query:"cursor"`
 	// 1-based page number (offset pagination). Returns total; mutually exclusive
@@ -9071,6 +9875,10 @@ type AgentsListParams struct {
 	IncludeTotal Opt[bool] `query:"include_total"`
 	PageSize     Opt[int]  `query:"page_size"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // AgentsListParamsPublicationState is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -9089,18 +9897,26 @@ type AgentsPublishParams struct {
 	// Optional longer note for audit and rollback context.
 	VersionDescription Opt[string] `json:"version_description"`
 	// Publish only while the draft has this config_hash. Otherwise 409 with reason
-	// `draft_changed` and nothing is written.
+	// draft_changed and nothing is written.
 	ExpectedConfigHash Opt[string] `json:"expected_config_hash"`
 	// Draft changes to apply before publishing, same shape as Update Draft Config.
 	// The write and the publish succeed or fail together.
 	Config Opt[AgentConfigPatch] `json:"config"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentsPublishParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // BackgroundSoundsCreateParams holds the parameters of
 // agents.background_sounds.create.
 type BackgroundSoundsCreateParams struct {
 	File File `form:"file"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t BackgroundSoundsCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // CallAnalyzedEvent is an object of the Agent API.
 type CallAnalyzedEvent struct {
@@ -9110,12 +9926,16 @@ type CallAnalyzedEvent struct {
 	EventID  string          `json:"event_id"`
 	Session  WebhookSession  `json:"session"`
 	Analysis WebhookAnalysis `json:"analysis"`
-	// The timeline of the call, as in `GET /v1/agent/sessions/{session_id}`. Null
+	// The timeline of the call, as in GET /v1/agent/sessions/{session_id}. Null
 	// when it could not be read.
 	Items Opt[[]AgentSessionItem] `json:"items"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CallAnalyzedEvent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t CallAnalyzedEvent) RawJSON() json.RawMessage { return t.raw }
@@ -9142,7 +9962,7 @@ type CallEndedEvent struct {
 	// duplicates.
 	EventID string         `json:"event_id"`
 	Session WebhookSession `json:"session"`
-	// The same value as `session.end_reason`. Null in the rare case it is not
+	// The same value as session.end_reason. Null in the rare case it is not
 	// settled at delivery time.
 	EndedReason Opt[CallEndedEventEndedReason] `json:"ended_reason"`
 	// Failures of your custom LLM endpoint during the session. Empty on platform
@@ -9151,6 +9971,10 @@ type CallEndedEvent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CallEndedEvent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t CallEndedEvent) RawJSON() json.RawMessage { return t.raw }
@@ -9199,6 +10023,10 @@ type CallInboundEvent struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CallInboundEvent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t CallInboundEvent) RawJSON() json.RawMessage { return t.raw }
 
@@ -9222,13 +10050,16 @@ type ConversationInitWebhook struct {
 	URL string `json:"url"`
 	// Whether a signing secret is configured; the value itself is never returned.
 	HasSecret Opt[bool] `json:"has_secret"`
-	// Set while a rotated-out secret still signs as a second `v1`; absent
-	// otherwise.
+	// Set while a rotated-out secret still signs as a second v1; absent otherwise.
 	PreviousSecretExpiresAt Opt[string]  `json:"previous_secret_expires_at"`
 	TimeoutSeconds          Opt[float64] `json:"timeout_seconds"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ConversationInitWebhook) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t ConversationInitWebhook) RawJSON() json.RawMessage { return t.raw }
@@ -9249,15 +10080,15 @@ func (t *ConversationInitWebhook) UnmarshalJSON(data []byte) error {
 type ConversationInitWebhookPayload struct {
 	URL string `json:"url"`
 	// Optional HMAC-SHA256 signing secret (X-Fish-Webhook-Signature). Write-only:
-	// reads report `has_secret` instead of the value. Omit it (or send null) to
-	// keep the secret already stored for the same url; send an empty string to
-	// remove it.
+	// reads report has_secret instead of the value. Omit it (or send null) to keep
+	// the secret already stored for the same url; send an empty string to remove
+	// it.
 	Secret Opt[string] `json:"secret"`
-	// Secret rotation. When `secret` replaces the stored secret, the replaced one
-	// keeps signing as a second `v1` for this many seconds (at most 7 days), so
-	// your endpoint can switch without dropping a delivery. Omit it to switch at
-	// once. With the secret kept, 0 ends an open rotation window and any other
-	// value is ignored. Takes effect after the next publish.
+	// Secret rotation. When secret replaces the stored secret, the replaced one
+	// keeps signing as a second v1 for this many seconds (at most 7 days), so your
+	// endpoint can switch without dropping a delivery. Omit it to switch at once.
+	// With the secret kept, 0 ends an open rotation window and any other value is
+	// ignored. Takes effect after the next publish.
 	KeepPreviousSecretForSeconds Opt[int] `json:"keep_previous_secret_for_seconds"`
 	// How long the platform waits for the endpoint before connecting the call
 	// without variables.
@@ -9265,6 +10096,10 @@ type ConversationInitWebhookPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ConversationInitWebhookPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t ConversationInitWebhookPayload) RawJSON() json.RawMessage { return t.raw }
@@ -9288,6 +10123,10 @@ type DependentAgent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DependentAgent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t DependentAgent) RawJSON() json.RawMessage { return t.raw }
@@ -9313,6 +10152,10 @@ type DeploymentsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DeploymentsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // InboundCall is an object of the Agent API.
 type InboundCall struct {
 	// E.164. An empty string when the caller's number is withheld.
@@ -9330,6 +10173,10 @@ type InboundCall struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t InboundCall) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t InboundCall) RawJSON() json.RawMessage { return t.raw }
@@ -9354,6 +10201,10 @@ type InboundCallResponse struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t InboundCallResponse) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t InboundCallResponse) RawJSON() json.RawMessage { return t.raw }
 
@@ -9374,15 +10225,19 @@ type IntegrationAttachPayload struct {
 	EnabledTools       Opt[[]string] `json:"enabled_tools"`
 	ConfirmBeforeWrite Opt[bool]     `json:"confirm_before_write"`
 	// What the caller hears as one of this attachment's tools starts, one setting
-	// for all of them. `auto` (the default for a new attachment): the platform
+	// for all of them. auto (the default for a new attachment): the platform
 	// decides for each call whether a line is worth saying, and the model writes
-	// the line when one is said. `off`: nothing (what an attachment made before
-	// this field reads as).
+	// the line when one is said. off: nothing (what an attachment made before this
+	// field reads as).
 	PreToolSpeech Opt[AgentIntegrationPreToolSpeech] `json:"pre_tool_speech"`
 	Settings      Opt[map[string]any]                `json:"settings"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationAttachPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationAttachPayload) RawJSON() json.RawMessage { return t.raw }
@@ -9421,6 +10276,10 @@ type IntegrationConnection struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationConnection) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationConnection) RawJSON() json.RawMessage { return t.raw }
 
@@ -9442,12 +10301,15 @@ type IntegrationConnectionCreate struct {
 	Name       Opt[string]         `json:"name"`
 	Credential string              `json:"credential"`
 	Options    Opt[map[string]any] `json:"options"`
-	// `calcom` or `calendly`. `google_calendar` connects through OAuth in the
-	// dashboard.
+	// calcom or calendly. google_calendar connects through OAuth in the dashboard.
 	ProviderKey string `json:"provider_key"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationConnectionCreate) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationConnectionCreate) RawJSON() json.RawMessage { return t.raw }
@@ -9475,14 +10337,18 @@ const (
 	IntegrationConnectionStatusCredentialInvalid IntegrationConnectionStatus = "credential_invalid"
 )
 
-// `name` and `settings` are both optional; send at least what you want to
-// change. Unknown fields are rejected.
+// name and settings are both optional; send at least what you want to change.
+// Unknown fields are rejected.
 type IntegrationConnectionUpdate struct {
 	Name     Opt[string]         `json:"name"`
 	Settings Opt[map[string]any] `json:"settings"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationConnectionUpdate) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationConnectionUpdate) RawJSON() json.RawMessage { return t.raw }
@@ -9506,6 +10372,10 @@ type IntegrationConnectionUsedByAgent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationConnectionUsedByAgent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationConnectionUsedByAgent) RawJSON() json.RawMessage { return t.raw }
@@ -9533,6 +10403,10 @@ type IntegrationCredential struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationCredential) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationCredential) RawJSON() json.RawMessage { return t.raw }
 
@@ -9557,6 +10431,10 @@ type IntegrationCredentialReplacePayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationCredentialReplacePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationCredentialReplacePayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -9574,7 +10452,7 @@ func (t *IntegrationCredentialReplacePayload) UnmarshalJSON(data []byte) error {
 
 // A provider-declared switch the dashboard renders without knowing the
 // provider: connect options are stored in connection settings, attachment
-// options in the agent attachment settings, both under `key`.
+// options in the agent attachment settings, both under key.
 type IntegrationOption struct {
 	Key         string                    `json:"key"`
 	Kind        IntegrationOptionKind     `json:"kind"`
@@ -9585,6 +10463,10 @@ type IntegrationOption struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationOption) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationOption) RawJSON() json.RawMessage { return t.raw }
@@ -9609,6 +10491,10 @@ type IntegrationOptionChoice struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationOptionChoice) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationOptionChoice) RawJSON() json.RawMessage { return t.raw }
@@ -9649,6 +10535,10 @@ type IntegrationProvider struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationProvider) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationProvider) RawJSON() json.RawMessage { return t.raw }
 
@@ -9674,6 +10564,10 @@ type IntegrationProviderTool struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationProviderTool) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t IntegrationProviderTool) RawJSON() json.RawMessage { return t.raw }
@@ -9702,7 +10596,7 @@ const (
 // IntegrationsConnectionsListParams holds the parameters of
 // agents.integrations.connections.list.
 type IntegrationsConnectionsListParams struct {
-	// Only connections of this provider, e.g. `calcom`.
+	// Only connections of this provider, e.g. calcom.
 	ProviderKey Opt[string] `query:"provider_key"`
 	Cursor      Opt[string] `query:"cursor"`
 	// 1-based page number; mutually exclusive with cursor.
@@ -9710,6 +10604,10 @@ type IntegrationsConnectionsListParams struct {
 	IncludeTotal Opt[bool] `query:"include_total"`
 	PageSize     Opt[int]  `query:"page_size"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t IntegrationsConnectionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeFolder is an object of the Agent API.
 type KnowledgeFolder struct {
@@ -9721,6 +10619,10 @@ type KnowledgeFolder struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeFolder) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t KnowledgeFolder) RawJSON() json.RawMessage { return t.raw }
@@ -9745,6 +10647,10 @@ type KnowledgeFolderPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeFolderPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t KnowledgeFolderPayload) RawJSON() json.RawMessage { return t.raw }
@@ -9771,6 +10677,10 @@ type KnowledgeFoldersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeFoldersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // KnowledgeSource is an object of the Agent API.
 type KnowledgeSource struct {
 	KnowledgeSourceID string      `json:"knowledge_source_id"`
@@ -9778,7 +10688,7 @@ type KnowledgeSource struct {
 	Name              string      `json:"name"`
 	Description       Opt[string] `json:"description"`
 	// The knowledge folder this source is in; null at the root. Folders are
-	// managed with `/v1/agent/knowledge-folders`.
+	// managed with /v1/agent/knowledge-folders.
 	FolderID   Opt[string] `json:"folder_id"`
 	FileName   string      `json:"file_name"`
 	SizeBytes  int         `json:"size_bytes"`
@@ -9793,6 +10703,10 @@ type KnowledgeSource struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeSource) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t KnowledgeSource) RawJSON() json.RawMessage { return t.raw }
@@ -9816,7 +10730,7 @@ type KnowledgeSourceSummary struct {
 	Name              string      `json:"name"`
 	Description       Opt[string] `json:"description"`
 	// The knowledge folder this source is in; null at the root. Folders are
-	// managed with `/v1/agent/knowledge-folders`.
+	// managed with /v1/agent/knowledge-folders.
 	FolderID   Opt[string] `json:"folder_id"`
 	FileName   string      `json:"file_name"`
 	SizeBytes  int         `json:"size_bytes"`
@@ -9829,6 +10743,10 @@ type KnowledgeSourceSummary struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeSourceSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t KnowledgeSourceSummary) RawJSON() json.RawMessage { return t.raw }
@@ -9852,31 +10770,34 @@ type KnowledgeSourcesCreateParams struct {
 	Name        Opt[string] `form:"name"`
 	Description Opt[string] `form:"description"`
 	// Put the source in this knowledge folder, which must be in the workspace the
-	// source is created in (your default workspace). Omit it, or send `root` (or
-	// an empty value), to create it outside any folder. 404 if the folder does not
-	// exist there. Not allowed together with `agent_id`: a private knowledge
-	// source cannot be in a folder (400).
+	// source is created in (your default workspace). Omit it, or send root (or an
+	// empty value), to create it outside any folder. 404 if the folder does not
+	// exist there. Not allowed together with agent_id: a private knowledge source
+	// cannot be in a folder (400).
 	FolderID Opt[string] `form:"folder_id"`
 	// Create the source as a private knowledge source of this agent, in the
 	// agent's own workspace: it is appended to the agent's draft
-	// `knowledge_base.knowledge_source_ids` and the draft's
-	// `knowledge_base.enabled` is turned on. It reaches the live agent only after
-	// the next publish. 404 if the agent does not exist in your team; 400 if the
-	// draft already holds the maximum of 100 knowledge sources (nothing is
-	// created). Omit it to create a shared knowledge source in your default
-	// workspace.
+	// knowledge_base.knowledge_source_ids and the draft's knowledge_base.enabled
+	// is turned on. It reaches the live agent only after the next publish. 404 if
+	// the agent does not exist in your team; 400 if the draft already holds the
+	// maximum of 100 knowledge sources (nothing is created). Omit it to create a
+	// shared knowledge source in your default workspace.
 	AgentID Opt[string] `form:"agent_id"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeSourcesCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeSourcesListParams holds the parameters of
 // agents.knowledge.sources.list.
 type KnowledgeSourcesListParams struct {
 	// Case-insensitive match on name and file name.
 	Search Opt[string] `query:"search"`
-	// Only sources in this knowledge folder. Omit it, or pass `root` (an empty
-	// value counts as omitted), to list every source across all workspaces, in a
-	// folder or not; sources outside any folder have a null `folder_id`. An
-	// unknown or deleted folder id gives an empty list. Combines with `search`.
+	// Only sources in this knowledge folder. Omit it, or pass root (an empty value
+	// counts as omitted), to list every source across all workspaces, in a folder
+	// or not; sources outside any folder have a null folder_id. An unknown or
+	// deleted folder id gives an empty list. Combines with search.
 	FolderID Opt[string] `query:"folder_id"`
 	Cursor   Opt[string] `query:"cursor"`
 	// 1-based page number; mutually exclusive with cursor.
@@ -9885,6 +10806,10 @@ type KnowledgeSourcesListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeSourcesListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // KnowledgeSourcesUpdateParams holds the parameters of
 // agents.knowledge.sources.update.
 type KnowledgeSourcesUpdateParams struct {
@@ -9892,12 +10817,16 @@ type KnowledgeSourcesUpdateParams struct {
 	Name        Opt[string] `form:"name"`
 	Description Opt[string] `form:"description"`
 	// Move the source into this knowledge folder, which must be in the source's
-	// own workspace. `root` (or an empty value) takes it out of its folder; omit
-	// to leave it where it is. Moving never creates a new revision. 404 if the
-	// folder does not exist there. A private knowledge source cannot be moved into
-	// a folder (400); `root` is accepted.
+	// own workspace. root (or an empty value) takes it out of its folder; omit to
+	// leave it where it is. Moving never creates a new revision. 404 if the folder
+	// does not exist there. A private knowledge source cannot be moved into a
+	// folder (400); root is accepted.
 	FolderID Opt[string] `form:"folder_id"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t KnowledgeSourcesUpdateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // LLMLongContextRates is an object of the Agent API.
 type LLMLongContextRates struct {
@@ -9908,6 +10837,10 @@ type LLMLongContextRates struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMLongContextRates) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMLongContextRates) RawJSON() json.RawMessage { return t.raw }
@@ -9936,6 +10869,10 @@ type LLMMessageTokenCost struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMMessageTokenCost) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMMessageTokenCost) RawJSON() json.RawMessage { return t.raw }
@@ -9982,6 +10919,10 @@ type LLMMessageUsage struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMMessageUsage) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMMessageUsage) RawJSON() json.RawMessage { return t.raw }
 
@@ -10019,7 +10960,7 @@ const (
 
 // LLMModel is an object of the Agent API.
 type LLMModel struct {
-	// The model id, as set in `llm.model` on an agent's config.
+	// The model id, as set in llm.model on an agent's config.
 	ID LLMModelID `json:"id"`
 	// Whether the conversation rate covers this model's tokens. When true, a
 	// conversation on the model has no LLM charge, and its rates apply where no
@@ -10028,7 +10969,7 @@ type LLMModel struct {
 	// What the model's tokens cost in USD per one million tokens, by token
 	// category, as decimal strings.
 	USDPerMillionTokens LLMTokenRates `json:"usd_per_million_tokens"`
-	// Rates that replace `usd_per_million_tokens` on a request with a long prompt.
+	// Rates that replace usd_per_million_tokens on a request with a long prompt.
 	// Null when the model has no such tier.
 	LongContext Opt[LLMLongContextRates] `json:"long_context"`
 	// A reference time to the model's first token on a voice turn, in
@@ -10036,15 +10977,19 @@ type LLMModel struct {
 	// of a call varies with its prompt and the time of day. Null when the model
 	// has no measurement.
 	ReferenceLatencyMs Opt[int] `json:"reference_latency_ms"`
-	// The longest `prompt.system_prompt` an agent on this model can save, in
+	// The longest prompt.system_prompt an agent on this model can save, in
 	// o200k_base tokens. A longer one is rejected with 422.
 	MaxSystemPromptTokens int `json:"max_system_prompt_tokens"`
-	// How the model judges `next_reply` and `simulation` tests, as the `judge` of
-	// a test or of a workspace's Tests settings. Null when it cannot judge them.
+	// How the model judges next_reply and simulation tests, as the judge of a test
+	// or of a workspace's Tests settings. Null when it cannot judge them.
 	TestJudge Opt[LLMTestJudge] `json:"test_judge"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMModel) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMModel) RawJSON() json.RawMessage { return t.raw }
@@ -10111,6 +11056,10 @@ type LLMTestJudge struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMTestJudge) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMTestJudge) RawJSON() json.RawMessage { return t.raw }
 
@@ -10134,6 +11083,10 @@ type LLMTestJudgeLevel struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMTestJudgeLevel) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMTestJudgeLevel) RawJSON() json.RawMessage { return t.raw }
@@ -10177,6 +11130,10 @@ type LLMTokenRates struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t LLMTokenRates) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t LLMTokenRates) RawJSON() json.RawMessage { return t.raw }
 
@@ -10199,6 +11156,10 @@ type PhoneCall struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneCall) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneCall) RawJSON() json.RawMessage { return t.raw }
@@ -10237,6 +11198,10 @@ type PhoneCallCreatePayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneCallCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneCallCreatePayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -10262,7 +11227,7 @@ type PhoneCallDialFinishedEvent struct {
 	DialStatus    PhoneCallDialFinishedEventDialStatus `json:"dial_status"`
 	DialSIPStatus Opt[int]                             `json:"dial_sip_status"`
 	DialSIPReason Opt[string]                          `json:"dial_sip_reason"`
-	// Answering-machine detection has been removed. `unknown` once the call is
+	// Answering-machine detection has been removed. unknown once the call is
 	// answered, null before.
 	//
 	// Deprecated: the API no longer uses it.
@@ -10270,6 +11235,10 @@ type PhoneCallDialFinishedEvent struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneCallDialFinishedEvent) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneCallDialFinishedEvent) RawJSON() json.RawMessage { return t.raw }
@@ -10320,79 +11289,82 @@ type PhoneNumber struct {
 	Label       Opt[string]         `json:"label"`
 	// Inbound calls route to this agent; unbound numbers ring busy.
 	AgentID Opt[string] `json:"agent_id"`
-	// Managed `twilio` numbers: the caller ID a transfer target sees, on cold and
-	// warm transfers alike. `agent_number` shows this number, `original_caller`
-	// shows the caller's own number (a warm transfer falls back to this number
-	// when the caller withholds theirs). `null` for imported `sip` numbers, whose
-	// carrier decides.
+	// Managed twilio numbers: the caller ID a transfer target sees, on cold and
+	// warm transfers alike. agent_number shows this number, original_caller shows
+	// the caller's own number (a warm transfer falls back to this number when the
+	// caller withholds theirs). null for imported sip numbers, whose carrier
+	// decides.
 	TransferCallerID Opt[PhoneNumberTransferCallerID] `json:"transfer_caller_id"`
-	// Deprecated, read `transfer_caller_id`. True when it is `original_caller`.
+	// Deprecated, read transfer_caller_id. True when it is original_caller.
 	//
 	// Deprecated: the API no longer uses it.
 	ColdTransferUseOriginalCaller Opt[bool] `json:"cold_transfer_use_original_caller"`
-	// Deprecated, read `caller_id_sync_status`. Whether the carrier has confirmed
-	// the original caller policy for cold transfers, `null` while unknown.
+	// Deprecated, read caller_id_sync_status. Whether the carrier has confirmed
+	// the original caller policy for cold transfers, null while unknown.
 	//
 	// Deprecated: the API no longer uses it.
 	ColdTransferUseOriginalCallerEffective Opt[bool] `json:"cold_transfer_use_original_caller_effective"`
-	// `synced` once the carrier confirmed the policy, `pending` while it is being
-	// applied, `error` when the last attempt failed (send `retry_caller_id_sync`),
-	// `carrier_managed` for imported `sip` numbers.
+	// synced once the carrier confirmed the policy, pending while it is being
+	// applied, error when the last attempt failed (send retry_caller_id_sync),
+	// carrier_managed for imported sip numbers.
 	CallerIDSyncStatus Opt[PhoneNumberCallerIDSyncStatus] `json:"caller_id_sync_status"`
 	// Why the last synchronization failed; empty otherwise.
 	CallerIDSyncError Opt[string]       `json:"caller_id_sync_error"`
 	Status            PhoneNumberStatus `json:"status"`
-	// Why the number is in `error`, `null` in every other status. `out_of_credit`
-	// means the API credit balance could not pay the number's daily fee, so the
-	// number is suspended and refuses calls. Top up API credit and it resumes by
-	// itself. A number left unpaid for 30 days is released. `provisioning_failed`
-	// means buying or importing the number did not finish and it cannot take
-	// calls. Release it, then buy or import the number again.
-	// `released_by_carrier` means the carrier took the number back, so it can no
-	// longer place or take calls, and its daily fee has stopped. Release it and
-	// buy another number. More values may be added, so treat an unknown one as a
-	// generic error.
+	// Why the number is in error, null in every other status. out_of_credit means
+	// the API credit balance could not pay the number's daily fee, so the number
+	// is suspended and refuses calls. Top up API credit and it resumes by itself.
+	// A number left unpaid for 30 days is released. provisioning_failed means
+	// buying or importing the number did not finish and it cannot take calls.
+	// Release it, then buy or import the number again. released_by_carrier means
+	// the carrier took the number back, so it can no longer place or take calls,
+	// and its daily fee has stopped. Release it and buy another number. More
+	// values may be added, so treat an unknown one as a generic error.
 	StatusReason Opt[PhoneNumberStatusReason] `json:"status_reason"`
-	// What failed when status is `error`; empty otherwise.
+	// What failed when status is error; empty otherwise.
 	StatusDetail Opt[string] `json:"status_detail"`
 	// Whether the number can place calls (outbound and warm-transfer consult
-	// legs): managed `twilio` always, imported `sip` only when a termination was
+	// legs): managed twilio always, imported sip only when a termination was
 	// configured.
 	SupportsOutbound Opt[bool] `json:"supports_outbound"`
-	// Imported `sip` numbers: the customer trunk's termination host.
+	// Imported sip numbers: the customer trunk's termination host.
 	TerminationURI Opt[string] `json:"termination_uri"`
-	// Imported `sip` numbers: the inbound digest username. Passwords are never
+	// Imported sip numbers: the inbound digest username. Passwords are never
 	// echoed.
 	InboundAuthUsername Opt[string] `json:"inbound_auth_username"`
-	// Imported `sip` numbers: allowed source IPs/CIDRs.
+	// Imported sip numbers: allowed source IPs/CIDRs.
 	InboundAllowedAddresses Opt[[]string] `json:"inbound_allowed_addresses"`
-	// Imported `sip` numbers: termination transport.
+	// Imported sip numbers: termination transport.
 	TerminationTransport Opt[string] `json:"termination_transport"`
-	// Imported `sip` numbers: the termination digest username. Passwords are never
+	// Imported sip numbers: the termination digest username. Passwords are never
 	// echoed.
 	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
-	// Imported `sip` numbers: custom SIP headers added to every outbound INVITE
+	// Imported sip numbers: custom SIP headers added to every outbound INVITE
 	// through the termination.
 	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
-	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
-	// WhatsApp settings). `null` for every other provider.
+	// whatsapp numbers: the phone number id at Meta (the one in the Meta app's
+	// WhatsApp settings). null for every other provider.
 	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
-	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
-	// belongs to. `null` for every other provider.
+	// whatsapp numbers: id of the WhatsApp account (WABA connection) this number
+	// belongs to. null for every other provider.
 	WhatsAppAccountID Opt[string] `json:"whatsapp_account_id"`
-	// `whatsapp` numbers: the four switches, all keys always present (a key never
+	// whatsapp numbers: the four switches, all keys always present (a key never
 	// set reads as its default: calling, messaging and typing indicator on, audio
-	// reply off). Change them with `PATCH
-	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
+	// reply off). Change them with PATCH
+	// /v1/agent/phone-numbers/{phone_number_id}. null for every other provider.
 	WhatsAppSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
-	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
-	// this address. `null` for other numbers.
+	// Imported sip numbers: point your trunk's origination (inbound calls) at this
+	// address. null for other numbers.
 	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
 	CreatedAt         string      `json:"created_at"`
 	UpdatedAt         string      `json:"updated_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumber) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneNumber) RawJSON() json.RawMessage { return t.raw }
@@ -10433,12 +11405,10 @@ const (
 
 // PhoneNumberPurchasePayload is an object of the Agent API.
 type PhoneNumberPurchasePayload struct {
-	// `twilio` buys from the managed inventory (supports call transfer); `sip`
-	// imports a number you already own at your carrier; see the `sip` request
-	// variant.
+	// twilio buys from the managed inventory (supports call transfer); sip imports
+	// a number you already own at your carrier; see the sip request variant.
 	Provider string `json:"provider"`
-	// E.164 number from `GET /v1/agent/available-phone-numbers`, e.g.
-	// +14155550123.
+	// E.164 number from GET /v1/agent/available-phone-numbers, e.g. +14155550123.
 	PhoneNumber string      `json:"phone_number"`
 	Label       Opt[string] `json:"label"`
 	// Bind an agent to answer inbound calls right away.
@@ -10446,6 +11416,10 @@ type PhoneNumberPurchasePayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumberPurchasePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneNumberPurchasePayload) RawJSON() json.RawMessage { return t.raw }
@@ -10496,70 +11470,73 @@ type PhoneNumberSummary struct {
 	Label       Opt[string]                `json:"label"`
 	// Inbound calls route to this agent; unbound numbers ring busy.
 	AgentID Opt[string] `json:"agent_id"`
-	// Managed `twilio` numbers: the caller ID a transfer target sees, on cold and
-	// warm transfers alike. `agent_number` shows this number, `original_caller`
-	// shows the caller's own number (a warm transfer falls back to this number
-	// when the caller withholds theirs). `null` for imported `sip` numbers, whose
-	// carrier decides.
+	// Managed twilio numbers: the caller ID a transfer target sees, on cold and
+	// warm transfers alike. agent_number shows this number, original_caller shows
+	// the caller's own number (a warm transfer falls back to this number when the
+	// caller withholds theirs). null for imported sip numbers, whose carrier
+	// decides.
 	TransferCallerID Opt[PhoneNumberSummaryTransferCallerID] `json:"transfer_caller_id"`
-	// `synced` once the carrier confirmed the policy, `pending` while it is being
-	// applied, `error` when the last attempt failed (send `retry_caller_id_sync`),
-	// `carrier_managed` for imported `sip` numbers.
+	// synced once the carrier confirmed the policy, pending while it is being
+	// applied, error when the last attempt failed (send retry_caller_id_sync),
+	// carrier_managed for imported sip numbers.
 	CallerIDSyncStatus Opt[PhoneNumberSummaryCallerIDSyncStatus] `json:"caller_id_sync_status"`
 	// Why the last synchronization failed; empty otherwise.
 	CallerIDSyncError Opt[string]              `json:"caller_id_sync_error"`
 	Status            PhoneNumberSummaryStatus `json:"status"`
-	// Why the number is in `error`, `null` in every other status. `out_of_credit`
-	// means the API credit balance could not pay the number's daily fee, so the
-	// number is suspended and refuses calls. Top up API credit and it resumes by
-	// itself. A number left unpaid for 30 days is released. `provisioning_failed`
-	// means buying or importing the number did not finish and it cannot take
-	// calls. Release it, then buy or import the number again.
-	// `released_by_carrier` means the carrier took the number back, so it can no
-	// longer place or take calls, and its daily fee has stopped. Release it and
-	// buy another number. More values may be added, so treat an unknown one as a
-	// generic error.
+	// Why the number is in error, null in every other status. out_of_credit means
+	// the API credit balance could not pay the number's daily fee, so the number
+	// is suspended and refuses calls. Top up API credit and it resumes by itself.
+	// A number left unpaid for 30 days is released. provisioning_failed means
+	// buying or importing the number did not finish and it cannot take calls.
+	// Release it, then buy or import the number again. released_by_carrier means
+	// the carrier took the number back, so it can no longer place or take calls,
+	// and its daily fee has stopped. Release it and buy another number. More
+	// values may be added, so treat an unknown one as a generic error.
 	StatusReason Opt[PhoneNumberSummaryStatusReason] `json:"status_reason"`
-	// What failed when status is `error`; empty otherwise.
+	// What failed when status is error; empty otherwise.
 	StatusDetail Opt[string] `json:"status_detail"`
 	// Whether the number can place calls (outbound and warm-transfer consult
-	// legs): managed `twilio` always, imported `sip` only when a termination was
+	// legs): managed twilio always, imported sip only when a termination was
 	// configured.
 	SupportsOutbound Opt[bool] `json:"supports_outbound"`
-	// Imported `sip` numbers: the customer trunk's termination host.
+	// Imported sip numbers: the customer trunk's termination host.
 	TerminationURI Opt[string] `json:"termination_uri"`
-	// Imported `sip` numbers: the inbound digest username. Passwords are never
+	// Imported sip numbers: the inbound digest username. Passwords are never
 	// echoed.
 	InboundAuthUsername Opt[string] `json:"inbound_auth_username"`
-	// Imported `sip` numbers: allowed source IPs/CIDRs.
+	// Imported sip numbers: allowed source IPs/CIDRs.
 	InboundAllowedAddresses Opt[[]string] `json:"inbound_allowed_addresses"`
-	// Imported `sip` numbers: termination transport.
+	// Imported sip numbers: termination transport.
 	TerminationTransport Opt[string] `json:"termination_transport"`
-	// Imported `sip` numbers: the termination digest username. Passwords are never
+	// Imported sip numbers: the termination digest username. Passwords are never
 	// echoed.
 	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
-	// Imported `sip` numbers: custom SIP headers added to every outbound INVITE
+	// Imported sip numbers: custom SIP headers added to every outbound INVITE
 	// through the termination.
 	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
-	// `whatsapp` numbers: the phone number id at Meta (the one in the Meta app's
-	// WhatsApp settings). `null` for every other provider.
+	// whatsapp numbers: the phone number id at Meta (the one in the Meta app's
+	// WhatsApp settings). null for every other provider.
 	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
-	// `whatsapp` numbers: id of the WhatsApp account (WABA connection) this number
-	// belongs to. `null` for every other provider.
+	// whatsapp numbers: id of the WhatsApp account (WABA connection) this number
+	// belongs to. null for every other provider.
 	WhatsAppAccountID Opt[string] `json:"whatsapp_account_id"`
-	// `whatsapp` numbers: the four switches, all keys always present (a key never
+	// whatsapp numbers: the four switches, all keys always present (a key never
 	// set reads as its default: calling, messaging and typing indicator on, audio
-	// reply off). Change them with `PATCH
-	// /v1/agent/phone-numbers/{phone_number_id}`. `null` for every other provider.
+	// reply off). Change them with PATCH
+	// /v1/agent/phone-numbers/{phone_number_id}. null for every other provider.
 	WhatsAppSettings Opt[WhatsAppSettings] `json:"whatsapp_settings"`
-	// Imported `sip` numbers: point your trunk's origination (inbound calls) at
-	// this address. `null` for other numbers.
+	// Imported sip numbers: point your trunk's origination (inbound calls) at this
+	// address. null for other numbers.
 	SIPOriginationURI Opt[string] `json:"sip_origination_uri"`
 	CreatedAt         string      `json:"created_at"`
 	UpdatedAt         string      `json:"updated_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumberSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneNumberSummary) RawJSON() json.RawMessage { return t.raw }
@@ -10643,25 +11620,29 @@ type PhoneNumberUpdatePayload struct {
 	// Agent that answers this number's inbound calls. Explicit null unbinds; omit
 	// the field to keep the current binding.
 	AgentID Opt[string] `json:"agent_id"`
-	// Managed `twilio` numbers only: the caller ID a transfer target sees,
-	// `agent_number` (this number) or `original_caller` (the caller's own number).
+	// Managed twilio numbers only: the caller ID a transfer target sees,
+	// agent_number (this number) or original_caller (the caller's own number).
 	// Applies to cold and warm transfers. It is a number setting, not agent
 	// config: no publish is needed and agent rollbacks leave it alone. Warm
 	// transfers follow it from the next call, cold transfers once
-	// `caller_id_sync_status` is `synced`. The deprecated boolean
-	// `cold_transfer_use_original_caller` is still accepted in its place.
+	// caller_id_sync_status is synced. The deprecated boolean
+	// cold_transfer_use_original_caller is still accepted in its place.
 	TransferCallerID Opt[PhoneNumberUpdatePayloadTransferCallerID] `json:"transfer_caller_id"`
 	// Re-apply the current caller ID policy after a failed synchronization.
 	RetryCallerIDSync Opt[bool] `json:"retry_caller_id_sync"`
-	// `whatsapp` numbers only: a partial object of switches (`calling_enabled`,
-	// `messaging_enabled`, `audio_reply_enabled`, `typing_indicator_enabled`).
-	// Keys you send change, keys you omit or send as `null` stay. Turning calling
-	// on or off is also applied at Meta. The field itself cannot be `null`; omit
-	// it to change no switch.
+	// whatsapp numbers only: a partial object of switches (calling_enabled,
+	// messaging_enabled, audio_reply_enabled, typing_indicator_enabled). Keys you
+	// send change, keys you omit or send as null stay. Turning calling on or off
+	// is also applied at Meta. The field itself cannot be null; omit it to change
+	// no switch.
 	WhatsAppSettings Opt[WhatsAppSettingsPayload] `json:"whatsapp_settings"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumberUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PhoneNumberUpdatePayload) RawJSON() json.RawMessage { return t.raw }
@@ -10690,18 +11671,22 @@ const (
 // PhoneNumbersAvailableListParams holds the parameters of
 // agents.phone_numbers.available.list.
 type PhoneNumbersAvailableListParams struct {
-	// ISO 3166-1 alpha-2 country code; `US` or `CA`.
+	// ISO 3166-1 alpha-2 country code; US or CA.
 	CountryCode Opt[string] `query:"country_code"`
 	// Restrict to one area code, e.g. 415.
 	AreaCode Opt[string] `query:"area_code"`
-	// The managed inventory is US/CA local numbers only; `toll_free` currently
+	// The managed inventory is US/CA local numbers only; toll_free currently
 	// returns 400.
 	NumberType Opt[PhoneNumbersAvailableListParamsNumberType] `query:"number_type"`
-	// Inventory to search. Only the managed `twilio` inventory (call-transfer
+	// Inventory to search. Only the managed twilio inventory (call-transfer
 	// support) is available; the parameter is kept so importing your own numbers
 	// can extend it later.
 	Provider Opt[string] `query:"provider"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumbersAvailableListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // PhoneNumbersAvailableListParamsNumberType is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -10731,17 +11716,24 @@ type PhoneNumbersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PhoneNumbersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // PostCallWebhook is an object of the Agent API.
 type PostCallWebhook struct {
 	URL string `json:"url"`
 	// Whether a signing secret is configured; the value itself is never returned.
 	HasSecret Opt[bool] `json:"has_secret"`
-	// Set while a rotated-out secret still signs as a second `v1`; absent
-	// otherwise.
+	// Set while a rotated-out secret still signs as a second v1; absent otherwise.
 	PreviousSecretExpiresAt Opt[string] `json:"previous_secret_expires_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PostCallWebhook) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PostCallWebhook) RawJSON() json.RawMessage { return t.raw }
@@ -10762,19 +11754,23 @@ func (t *PostCallWebhook) UnmarshalJSON(data []byte) error {
 type PostCallWebhookPayload struct {
 	URL string `json:"url"`
 	// Optional HMAC-SHA256 signing secret (X-Fish-Webhook-Signature). Write-only:
-	// reads report `has_secret` instead of the value. Omit it (or send null) to
-	// keep the secret already stored for the same url; send an empty string to
-	// remove it.
+	// reads report has_secret instead of the value. Omit it (or send null) to keep
+	// the secret already stored for the same url; send an empty string to remove
+	// it.
 	Secret Opt[string] `json:"secret"`
-	// Secret rotation. When `secret` replaces the stored secret, the replaced one
-	// keeps signing as a second `v1` for this many seconds (at most 7 days), so
-	// your endpoint can switch without dropping a delivery. Omit it to switch at
-	// once. With the secret kept, 0 ends an open rotation window and any other
-	// value is ignored. Takes effect after the next publish.
+	// Secret rotation. When secret replaces the stored secret, the replaced one
+	// keeps signing as a second v1 for this many seconds (at most 7 days), so your
+	// endpoint can switch without dropping a delivery. Omit it to switch at once.
+	// With the secret kept, 0 ends an open rotation window and any other value is
+	// ignored. Takes effect after the next publish.
 	KeepPreviousSecretForSeconds Opt[int] `json:"keep_previous_secret_for_seconds"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PostCallWebhookPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PostCallWebhookPayload) RawJSON() json.RawMessage { return t.raw }
@@ -10793,15 +11789,19 @@ func (t *PostCallWebhookPayload) UnmarshalJSON(data []byte) error {
 
 // PressKeysPatch is an object of the Agent API.
 type PressKeysPatch struct {
-	// When true, the agent gets two tools on outbound phone calls. `_press_keys`
-	// presses phone keys to get through an automated phone menu, and `_skip_turn`
+	// When true, the agent gets two tools on outbound phone calls. _press_keys
+	// presses phone keys to get through an automated phone menu, and _skip_turn
 	// stays silent for a turn while a menu or a hold message plays. An agent test
-	// on the `phone_outbound` channel has them as well. Inbound calls and web and
+	// on the phone_outbound channel has them as well. Inbound calls and web and
 	// API sessions ignore it.
 	Enabled Opt[bool] `json:"enabled"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t PressKeysPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t PressKeysPatch) RawJSON() json.RawMessage { return t.raw }
@@ -10820,8 +11820,8 @@ func (t *PressKeysPatch) UnmarshalJSON(data []byte) error {
 
 // Full desired trunk config for PUT /v1/agent/phone-numbers/{id}/sip-config.
 // Send the complete configuration; leaving a password empty beside a set
-// username keeps the stored one. `termination_headers` replaces the whole
-// header map (send `{}` to remove all custom headers).
+// username keeps the stored one. termination_headers replaces the whole header
+// map (send {} to remove all custom headers).
 type SIPNumberConfigPayload struct {
 	InboundAuthUsername     Opt[string]                                     `json:"inbound_auth_username"`
 	InboundAuthPassword     Opt[string]                                     `json:"inbound_auth_password"`
@@ -10834,6 +11834,10 @@ type SIPNumberConfigPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SIPNumberConfigPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t SIPNumberConfigPayload) RawJSON() json.RawMessage { return t.raw }
@@ -10861,10 +11865,10 @@ const (
 	SIPNumberConfigPayloadTerminationTransportTLS  SIPNumberConfigPayloadTerminationTransport = "tls"
 )
 
-// The `sip` variant of POST /v1/agent/phone-numbers: import a number that
-// stays at your carrier. Point your trunk's origination at our SIP host, give
+// The sip variant of POST /v1/agent/phone-numbers: import a number that stays
+// at your carrier. Point your trunk's origination at our SIP host, give
 // inbound at least one authentication factor (digest and/or source CIDRs), and
-// optionally a termination host + credentials (plus custom `X-` headers for
+// optionally a termination host + credentials (plus custom X- headers for
 // every outbound INVITE) so the number can place calls. Nothing is rented:
 // carrier charges stay on your account, and imported numbers carry no
 // telephony charges at all: no monthly fee, no phone surcharge, no transfer
@@ -10885,6 +11889,10 @@ type SIPNumberImportPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SIPNumberImportPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t SIPNumberImportPayload) RawJSON() json.RawMessage { return t.raw }
@@ -10917,10 +11925,14 @@ const (
 
 // SessionsGetParams holds the parameters of agents.sessions.get.
 type SessionsGetParams struct {
-	// Comma-separated extra sections to return. Allowed values: `turns` (per-turn
-	// latency; without it `turns` is null). Any other value answers 400.
+	// Comma-separated extra sections to return. Allowed values: turns (per-turn
+	// latency; without it turns is null). Any other value answers 400.
 	Include Opt[string] `query:"include"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SessionsGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // SessionsListParams holds the parameters of agents.sessions.list.
 type SessionsListParams struct {
@@ -10937,7 +11949,7 @@ type SessionsListParams struct {
 	// Comma-separated filter on how the conversation went
 	// (active/resolved/escalated/missed/error); a session matches when it is any
 	// of the listed ones. Combines with the other filters: a session must match
-	// all of them. Each row reports its own `conversation_status`.
+	// all of them. Each row reports its own conversation_status.
 	ConversationStatus Opt[string] `query:"conversation_status"`
 	// Filter by call direction (inbound/outbound). Sessions predating the field
 	// count as inbound.
@@ -10964,6 +11976,10 @@ type SessionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SessionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // SystemToolsPatch is an object of the Agent API.
 type SystemToolsPatch struct {
 	HangUpCall                Opt[bool]                                   `json:"hang_up_call"`
@@ -10977,6 +11993,10 @@ type SystemToolsPatch struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SystemToolsPatch) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t SystemToolsPatch) RawJSON() json.RawMessage { return t.raw }
@@ -11003,8 +12023,8 @@ const (
 	SystemToolsPatchHangUpCallFarewellModeOff       SystemToolsPatchHangUpCallFarewellMode = "off"
 )
 
-// A template's config in the shape of the body of `PATCH
-// /v1/agent/agents/{agent_id}/config`. Only the settings the template sets are
+// A template's config in the shape of the body of PATCH
+// /v1/agent/agents/{agent_id}/config. Only the settings the template sets are
 // present.
 type TemplateConfig struct {
 	Prompt        Opt[AgentPromptPatch]        `json:"prompt"`
@@ -11026,6 +12046,10 @@ type TemplateConfig struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TemplateConfig) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t TemplateConfig) RawJSON() json.RawMessage { return t.raw }
@@ -11053,6 +12077,10 @@ type TestFolder struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestFolder) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t TestFolder) RawJSON() json.RawMessage { return t.raw }
 
@@ -11077,6 +12105,10 @@ type TestFolderPayload struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestFolderPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t TestFolderPayload) RawJSON() json.RawMessage { return t.raw }
 
@@ -11095,37 +12127,49 @@ func (t *TestFolderPayload) UnmarshalJSON(data []byte) error {
 // TestsBatchesCreateParams holds the parameters of
 // agents.tests.batches.create.
 type TestsBatchesCreateParams struct {
-	// Set to `true` to run every test attached to the agent. `false` is not
-	// accepted. Cannot be combined with `test_ids` or `folder_id`.
+	// Set to true to run every test attached to the agent. false is not accepted.
+	// Cannot be combined with test_ids or folder_id.
 	All Opt[bool] `json:"all"`
 	// Run only these tests, which must be attached to the agent. Cannot be
-	// combined with `all` or `folder_id`.
+	// combined with all or folder_id.
 	TestIDs Opt[[]string] `json:"test_ids"`
 	// Run only the tests of this test folder that are attached to the agent.
-	// Cannot be combined with `all` or `test_ids`.
+	// Cannot be combined with all or test_ids.
 	FolderID Opt[string] `json:"folder_id"`
 	// Run every selected test this many times in this batch, in place of each
 	// test's own repeat count.
 	RepeatCount Opt[int] `json:"repeat_count"`
 	// A name for the batch, shown in the run history. 1 to 120 characters after
 	// leading and trailing whitespace is removed. Left out or null, the batch has
-	// no name. It does not select tests and goes with any of `all`, `test_ids` and
-	// `folder_id`.
+	// no name. It does not select tests and goes with any of all, test_ids and
+	// folder_id.
 	Name Opt[string] `json:"name"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsBatchesCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // TestsBatchesGetParams holds the parameters of agents.tests.batches.get.
 type TestsBatchesGetParams struct {
-	// false leaves the runs out. `runs` is then an empty list and the answer is
-	// the counts alone, which is all a poll needs.
+	// false leaves the runs out. runs is then an empty list and the answer is the
+	// counts alone, which is all a poll needs.
 	IncludeRuns Opt[bool] `query:"include_runs"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsBatchesGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsBatchesListParams holds the parameters of agents.tests.batches.list.
 type TestsBatchesListParams struct {
 	Cursor   Opt[string] `query:"cursor"`
 	PageSize Opt[int]    `query:"page_size"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsBatchesListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsFoldersListParams holds the parameters of agents.tests.folders.list.
 type TestsFoldersListParams struct {
@@ -11136,13 +12180,17 @@ type TestsFoldersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsFoldersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // TestsListParams holds the parameters of agents.tests.list.
 type TestsListParams struct {
 	// Case-insensitive match on name.
 	Search Opt[string] `query:"search"`
 	// Only tests attached to this agent.
 	AgentID Opt[string] `query:"agent_id"`
-	// Only tests in this test folder. `root` or an empty value does not filter. An
+	// Only tests in this test folder. root or an empty value does not filter. An
 	// id that is not a folder lists nothing.
 	FolderID Opt[string]                  `query:"folder_id"`
 	TestType Opt[TestsListParamsTestType] `query:"test_type"`
@@ -11152,6 +12200,10 @@ type TestsListParams struct {
 	IncludeTotal Opt[bool] `query:"include_total"`
 	PageSize     Opt[int]  `query:"page_size"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsListParamsTestType is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -11176,6 +12228,10 @@ type TestsRunsListParams struct {
 	IncludeTotal Opt[bool] `query:"include_total"`
 	PageSize     Opt[int]  `query:"page_size"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsRunsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsRunsListParamsStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -11207,6 +12263,10 @@ type TestsSettingsGetParams struct {
 	WorkspaceID Opt[string] `query:"workspace_id"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsSettingsGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // TestsSettingsUpdateParams holds the parameters of
 // agents.tests.settings.update.
 type TestsSettingsUpdateParams struct {
@@ -11216,6 +12276,10 @@ type TestsSettingsUpdateParams struct {
 	// Null goes back to the platform default. Left out, unchanged.
 	Judge Opt[AgentTestJudge] `json:"judge"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t TestsSettingsUpdateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // ToolHeader is an object of the Agent API.
 type ToolHeader struct {
@@ -11233,6 +12297,10 @@ type ToolHeader struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ToolHeader) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t ToolHeader) RawJSON() json.RawMessage { return t.raw }
 
@@ -11248,26 +12316,30 @@ func (t *ToolHeader) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// A header on the PATCH request: same as the create payload except that
-// `value` may be null.
+// A header on the PATCH request: same as the create payload except that value
+// may be null.
 type ToolHeaderInput struct {
 	Name string `json:"name"`
 	// Header value, always present. A string sets the value (up to 4000
-	// characters, may contain `{{variables}}`); an empty string clears it; null
+	// characters, may contain {{variables}}); an empty string clears it; null
 	// keeps the value already stored for the header with the same name
-	// (case-insensitive) and kind, so a header read back from Get Tool with
-	// `value: null` can be sent back unchanged. null is accepted only for
-	// write-only headers: the credential kinds (authorization_bearer /
-	// authorization_basic) and custom headers whose name looks like a credential
-	// (containing auth, token, secret, password, cookie, signature, credential,
-	// bearer, jwt, api-key or a standalone key). Returns 422 when null is sent for
-	// any other header, when the same name appears twice alongside a null, or when
-	// no stored header has that name and kind.
+	// (case-insensitive) and kind, so a header read back from Get Tool with value:
+	// null can be sent back unchanged. null is accepted only for write-only
+	// headers: the credential kinds (authorization_bearer / authorization_basic)
+	// and custom headers whose name looks like a credential (containing auth,
+	// token, secret, password, cookie, signature, credential, bearer, jwt, api-key
+	// or a standalone key). Returns 422 when null is sent for any other header,
+	// when the same name appears twice alongside a null, or when no stored header
+	// has that name and kind.
 	Value Opt[string]              `json:"value"`
 	Kind  Opt[ToolHeaderInputKind] `json:"kind"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ToolHeaderInput) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t ToolHeaderInput) RawJSON() json.RawMessage { return t.raw }
@@ -11317,12 +12389,20 @@ type ToolsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ToolsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // ToolsTestParams holds the parameters of agents.tools.test.
 type ToolsTestParams struct {
 	// Values for the tool's arguments, as the agent would supply them during a
 	// call. Omit for none.
 	Arguments Opt[map[string]any] `json:"arguments"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t ToolsTestParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // VersionsListParams holds the parameters of agents.versions.list.
 type VersionsListParams struct {
@@ -11333,14 +12413,22 @@ type VersionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t VersionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // VersionsRollbackParams holds the parameters of agents.versions.rollback.
 type VersionsRollbackParams struct {
 	// Switch only while this is the live version number. Otherwise 409 with reason
-	// `live_changed` and nothing is written.
+	// live_changed and nothing is written.
 	ExpectedLiveVersion Opt[int] `json:"expected_live_version"`
 	// Why the live version is moving. Kept on the deployment record.
 	Reason Opt[string] `json:"reason"`
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t VersionsRollbackParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // WebhookAnalysis is an object of the Agent API.
 type WebhookAnalysis struct {
@@ -11351,12 +12439,16 @@ type WebhookAnalysis struct {
 	Error                Opt[string]                           `json:"error"`
 	TranscriptIncomplete bool                                  `json:"transcript_incomplete"`
 	// The analysis reached its output length limit. Completed entries are kept;
-	// unreached data fields are null and unreached criteria are `unknown`.
+	// unreached data fields are null and unreached criteria are unknown.
 	OutputLimitReached bool        `json:"output_limit_reached"`
 	FinishedAt         Opt[string] `json:"finished_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WebhookAnalysis) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t WebhookAnalysis) RawJSON() json.RawMessage { return t.raw }
@@ -11400,6 +12492,12 @@ type WebhookPayload struct {
 
 // RawJSON returns the object as the API sent it.
 func (u WebhookPayload) RawJSON() json.RawMessage { return u.raw }
+
+// Format prints the member that is set, or the "event" of a member this
+// version of the SDK does not know; never RawJSON.
+func (u WebhookPayload) Format(f fmt.State, verb rune) {
+	formatUnion(f, verb, u, "event", u.OfCallEnded, u.OfCallAnalyzed, u.OfPhoneCallDialFinished, u.OfCallInbound)
+}
 
 // MarshalJSON writes the member that is set, or else the object as the API
 // sent it, for a member this version of the SDK does not know. A member it
@@ -11470,7 +12568,7 @@ type WebhookSession struct {
 	CallSid          string    `json:"call_sid"`
 	// Reserved. Always null today.
 	BatchCallID Opt[string] `json:"batch_call_id"`
-	// UTC with a `Z` suffix. The sessions API writes the same instant with an
+	// UTC with a Z suffix. The sessions API writes the same instant with an
 	// offset.
 	StartedAt       Opt[string]                 `json:"started_at"`
 	EndedAt         Opt[string]                 `json:"ended_at"`
@@ -11480,7 +12578,7 @@ type WebhookSession struct {
 	AgentName       string                      `json:"agent_name"`
 	ConfigHash      string                      `json:"config_hash"`
 	KeypadMenu      Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
-	// Use `session_id`.
+	// Use session_id.
 	//
 	// Deprecated: the API no longer uses it.
 	ID string `json:"id"`
@@ -11488,17 +12586,21 @@ type WebhookSession struct {
 	//
 	// Deprecated: the API no longer uses it.
 	BranchID string `json:"branch_id"`
-	// Use `started_at`.
+	// Use started_at.
 	//
 	// Deprecated: the API no longer uses it.
 	ConversationStartedAt Opt[string] `json:"conversation_started_at"`
-	// Use `ended_at`.
+	// Use ended_at.
 	//
 	// Deprecated: the API no longer uses it.
 	ConversationEndedAt Opt[string] `json:"conversation_ended_at"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WebhookSession) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t WebhookSession) RawJSON() json.RawMessage { return t.raw }
@@ -11600,20 +12702,20 @@ type WhatsAppAccount struct {
 	MetaAppID string `json:"meta_app_id"`
 	// The business's verified name at Meta; empty if Meta has none.
 	DisplayName string `json:"display_name"`
-	// `error` means the credentials stopped working (for example the access token
-	// was revoked); `status_detail` says why. Connecting another number of the
-	// same WABA with fresh credentials brings it back to `active`.
+	// error means the credentials stopped working (for example the access token
+	// was revoked); status_detail says why. Connecting another number of the same
+	// WABA with fresh credentials brings it back to active.
 	Status WhatsAppAccountStatus `json:"status"`
-	// Why the account is in `error`; empty otherwise.
+	// Why the account is in error; empty otherwise.
 	StatusDetail string `json:"status_detail"`
 	// The callback URL to enter in your Meta app's WhatsApp webhook settings.
-	// Empty (`""`) when this deployment has no public origin configured.
+	// Empty ("") when this deployment has no public origin configured.
 	WebhookCallbackURL string `json:"webhook_callback_url"`
 	// The verify token to enter next to the callback URL in your Meta app's
 	// webhook settings. Not a secret of the platform: it is the handshake value
 	// Meta sends back.
 	WebhookVerifyToken string `json:"webhook_verify_token"`
-	// When Meta's webhook handshake last succeeded. `null` until you have entered
+	// When Meta's webhook handshake last succeeded. null until you have entered
 	// the callback URL and verify token in Meta and Meta has verified them; calls
 	// cannot reach your agent before that.
 	WebhookVerifiedAt Opt[string] `json:"webhook_verified_at"`
@@ -11623,6 +12725,10 @@ type WhatsAppAccount struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WhatsAppAccount) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t WhatsAppAccount) RawJSON() json.RawMessage { return t.raw }
@@ -11651,8 +12757,8 @@ type WhatsAppAccountConnectPayload struct {
 	// Meta's id of the phone number to connect.
 	PhoneNumberID string `json:"phone_number_id"`
 	// System User access token issued for your Meta app, with the
-	// `whatsapp_business_management` and `whatsapp_business_messaging`
-	// permissions. Write-only: stored encrypted, never returned.
+	// whatsapp_business_management and whatsapp_business_messaging permissions.
+	// Write-only: stored encrypted, never returned.
 	AccessToken string `json:"access_token"`
 	// Label of the number. Defaults to the verified business name.
 	Label Opt[string] `json:"label"`
@@ -11665,6 +12771,10 @@ type WhatsAppAccountConnectPayload struct {
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WhatsAppAccountConnectPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t WhatsAppAccountConnectPayload) RawJSON() json.RawMessage { return t.raw }
@@ -11706,6 +12816,10 @@ type WhatsAppSettings struct {
 	raw json.RawMessage
 }
 
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WhatsAppSettings) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // RawJSON returns the object as the API sent it, with every field.
 func (t WhatsAppSettings) RawJSON() json.RawMessage { return t.raw }
 
@@ -11722,20 +12836,24 @@ func (t *WhatsAppSettings) UnmarshalJSON(data []byte) error {
 }
 
 // Partial update of a WhatsApp number's switches: a key you send changes, a
-// key you omit (or send as `null`) keeps its value.
+// key you omit (or send as null) keeps its value.
 type WhatsAppSettingsPayload struct {
 	// Turn calling on or off. Also applied at Meta, so it can fail with 502 or
-	// 503, and returns 409 while the WhatsApp account is not `active`.
+	// 503, and returns 409 while the WhatsApp account is not active.
 	CallingEnabled Opt[bool] `json:"calling_enabled"`
 	// Turn text-message replies on or off.
 	MessagingEnabled Opt[bool] `json:"messaging_enabled"`
-	// Reply with voice notes (`true`) or text (`false`).
+	// Reply with voice notes (true) or text (false).
 	AudioReplyEnabled Opt[bool] `json:"audio_reply_enabled"`
 	// Show or hide the typing indicator.
 	TypingIndicatorEnabled Opt[bool] `json:"typing_indicator_enabled"`
 
 	raw json.RawMessage
 }
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t WhatsAppSettingsPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // RawJSON returns the object as the API sent it, with every field.
 func (t WhatsAppSettingsPayload) RawJSON() json.RawMessage { return t.raw }

@@ -28,12 +28,12 @@ func (s AgentsTemplatesService) Format(f fmt.State, _ rune) {
 // List the agent templates the platform has published, ordered by their
 // position in the console's gallery, then by key. Templates are the same for
 // every team. Each carries its name, description and tags in every UI language
-// it has, and the conversation languages it has content in. Read one with `GET
-// /v1/agent/templates/{key}` for the rest.
+// it has, and the conversation languages it has content in. Read one with GET
+// /v1/agent/templates/{key} for the rest.
 //
 // Unlike the other lists, this one is not paginated: the templates are a small
 // set the platform maintains, and the response has no cursor. Every published
-// template is in `templates`.
+// template is in templates.
 func (s *AgentsTemplatesService) List(ctx context.Context, opts ...RequestOptions) (*Page[AgentTemplateSummary], error) {
 	return list[AgentTemplateSummary](ctx, s.client, &operation{
 		method: "GET",
@@ -49,8 +49,8 @@ func (s *AgentsTemplatesService) List(ctx context.Context, opts ...RequestOption
 // config and the simulation tests an agent made from it has. Nothing is chosen
 // for the caller, no language is asked for.
 //
-// Each `config` is in the shape of the body of `PATCH
-// /v1/agent/agents/{agent_id}/config` and holds only the settings the template
+// Each config is in the shape of the body of PATCH
+// /v1/agent/agents/{agent_id}/config and holds only the settings the template
 // sets. Settings that request does not take are not in it. A key that is not a
 // template, or not published, is a 404.
 func (s *AgentsTemplatesService) Get(ctx context.Context, key string, opts ...RequestOptions) (*AgentTemplate, error) {

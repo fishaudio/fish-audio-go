@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 )
 
@@ -134,4 +135,18 @@ func optGet(v reflect.Value) (reflect.Value, bool) {
 	}
 	out := v.MethodByName("Get").Call(nil)
 	return out[0], out[1].Bool()
+}
+
+// Format prints the value through fmt, so a struct of the Agent API inside
+// is printed by its own Format method; a null Opt prints as null, and an
+// absent one as <absent>.
+func (o Opt[T]) Format(f fmt.State, verb rune) {
+	switch o.state {
+	case optValue:
+		_, _ = fmt.Fprintf(f, fmt.FormatString(f, verb), o.value)
+	case optNull:
+		writeString(f, "null")
+	default:
+		writeString(f, "<absent>")
+	}
 }
