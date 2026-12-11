@@ -844,6 +844,10 @@ func (t *AgentConfig) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentConfig) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentConfigPatch is an object of the Agent API.
 type AgentConfigPatch struct {
 	Prompt        Opt[AgentPromptPatch]        `json:"prompt"`
@@ -884,6 +888,10 @@ func (t *AgentConfigPatch) UnmarshalJSON(data []byte) error {
 	type plain AgentConfigPatch
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentConfigPatch) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // Facts the platform tells the agent on its own, one switch per fact. The same
 // mechanism as a guardrail with the opposite sign: a guardrail is a prompt
@@ -1018,6 +1026,12 @@ func (t *AgentConversationConfig) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentConversationConfig) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // AgentConversationConfigEagerness is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentConversationConfigEagerness string
@@ -1133,6 +1147,10 @@ func (t *AgentConversationPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentConversationPatch) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentConversationPatchEagerness is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentConversationPatchEagerness string
@@ -1211,6 +1229,10 @@ func (t *AgentCreatePayload) UnmarshalJSON(data []byte) error {
 	type plain AgentCreatePayload
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentCreatePayload) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // The template to start a new agent from. The server lays the template's
 // config for one conversation language under the request's config, and records
@@ -2087,6 +2109,10 @@ func (t *AgentLLMConfigRedacted) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMConfigRedacted) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentLLMConfigRedactedModel is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentLLMConfigRedactedModel string
@@ -2136,11 +2162,11 @@ type AgentLLMCustomConfig struct {
 	// Sent to your endpoint as the Authorization bearer token; write-only, reads
 	// return null. Required when introducing custom; omit to keep the stored key
 	// when updating.
-	APIKey Opt[string] `json:"api_key"`
+	APIKey Opt[string] `json:"api_key" fishaudio:"sensitive"`
 	// Extra headers sent on every request to your endpoint, such as
 	// x-vercel-protection-bypass. Reads return the stored map. Omit to keep the
 	// stored headers, {} clears them.
-	Headers Opt[map[string]string] `json:"headers"`
+	Headers Opt[map[string]string] `json:"headers" fishaudio:"sensitive"`
 
 	raw json.RawMessage
 }
@@ -2164,13 +2190,17 @@ func (t *AgentLLMCustomConfig) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMCustomConfig) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // Read entity: the stored api_key never leaves the collection. The headers
 // read back as stored, like the non-credential headers of a webhook tool.
 type AgentLLMCustomConfigRedacted struct {
 	BaseURL string                 `json:"base_url"`
 	Model   string                 `json:"model"`
 	APIKey  Opt[any]               `json:"api_key"`
-	Headers Opt[map[string]string] `json:"headers"`
+	Headers Opt[map[string]string] `json:"headers" fishaudio:"sensitive"`
 
 	raw json.RawMessage
 }
@@ -2192,6 +2222,12 @@ func (t AgentLLMCustomConfigRedacted) MarshalJSON() ([]byte, error) {
 func (t *AgentLLMCustomConfigRedacted) UnmarshalJSON(data []byte) error {
 	type plain AgentLLMCustomConfigRedacted
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMCustomConfigRedacted) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // Write model: full base_url policy + caps; stored values come only from here.
@@ -2259,6 +2295,10 @@ func (t *AgentLLMFallback) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMFallback) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentLLMFallbackMode is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentLLMFallbackMode string
@@ -2309,6 +2349,10 @@ func (t *AgentLLMFallbackModel) UnmarshalJSON(data []byte) error {
 	type plain AgentLLMFallbackModel
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMFallbackModel) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentLLMFallbackModelModel is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -2466,6 +2510,12 @@ func (t *AgentLLMFallbackModelRedacted) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMFallbackModelRedacted) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // AgentLLMFallbackModelRedactedModel is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentLLMFallbackModelRedactedModel string
@@ -2576,6 +2626,12 @@ func (t *AgentLLMFallbackRedacted) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMFallbackRedacted) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // AgentLLMFallbackRedactedMode is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentLLMFallbackRedactedMode string
@@ -2674,6 +2730,10 @@ func (t *AgentLLMPatch) UnmarshalJSON(data []byte) error {
 	type plain AgentLLMPatch
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentLLMPatch) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentLLMPatchModel is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -3186,6 +3246,10 @@ func (t *AgentPublishResult) UnmarshalJSON(data []byte) error {
 	type plain AgentPublishResult
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentPublishResult) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // Silence follow-ups. The defaults are the legacy values, what the runtime did
 // before the object existed, so a stored config without it keeps that
@@ -5450,6 +5514,10 @@ func (t *AgentTemplate) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentTemplate) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentTemplateCardText is an object of the Agent API.
 type AgentTemplateCardText struct {
 	Name        string   `json:"name"`
@@ -5508,6 +5576,10 @@ func (t *AgentTemplateContent) UnmarshalJSON(data []byte) error {
 	type plain AgentTemplateContent
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentTemplateContent) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentTemplateDirection is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -7791,6 +7863,10 @@ func (t *AgentTool) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentTool) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // Console payload minus the folder concept (folders are console-only).
 type AgentToolCreatePayload struct {
 	Name        string                              `json:"name"`
@@ -8104,7 +8180,7 @@ type AgentToolTestResult struct {
 	// Response body as text, cut to a size limit (see response_truncated).
 	ResponseBody Opt[string] `json:"response_body"`
 	// Response headers from your endpoint.
-	ResponseHeaders Opt[map[string]string] `json:"response_headers"`
+	ResponseHeaders Opt[map[string]string] `json:"response_headers" fishaudio:"sensitive"`
 	// True when response_body was cut because the response was larger than the
 	// limit.
 	ResponseTruncated Opt[bool] `json:"response_truncated"`
@@ -8133,6 +8209,10 @@ func (t *AgentToolTestResult) UnmarshalJSON(data []byte) error {
 	type plain AgentToolTestResult
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentToolTestResult) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentToolToolType is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -8400,7 +8480,7 @@ type AgentTransferDestination struct {
 	// default, the destination is left out of that call. A warm transfer sends the
 	// headers on the call the agent places to the destination. A cold transfer
 	// hands them to the caller's carrier, which decides whether to pass them on.
-	Headers                   Opt[map[string]string]                   `json:"headers"`
+	Headers                   Opt[map[string]string]                   `json:"headers" fishaudio:"sensitive"`
 	Description               Opt[string]                              `json:"description"`
 	Mode                      Opt[AgentTransferDestinationMode]        `json:"mode"`
 	WarmConnect               Opt[AgentTransferDestinationWarmConnect] `json:"warm_connect"`
@@ -8480,6 +8560,12 @@ func (t *AgentTransferDestination) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentTransferDestination) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // AgentTransferDestinationAnnouncementMode is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentTransferDestinationAnnouncementMode string
@@ -8530,7 +8616,7 @@ type AgentTransferDestinationPatch struct {
 	// default, the destination is left out of that call. A warm transfer sends the
 	// headers on the call the agent places to the destination. A cold transfer
 	// hands them to the caller's carrier, which decides whether to pass them on.
-	Headers                   Opt[map[string]string]                        `json:"headers"`
+	Headers                   Opt[map[string]string]                        `json:"headers" fishaudio:"sensitive"`
 	Description               Opt[string]                                   `json:"description"`
 	Mode                      Opt[AgentTransferDestinationPatchMode]        `json:"mode"`
 	WarmConnect               Opt[AgentTransferDestinationPatchWarmConnect] `json:"warm_connect"`
@@ -8594,7 +8680,7 @@ type AgentTransferDestinationPatch struct {
 	// new or its host, port or username changed. Sending the password that is
 	// already stored changes nothing. A new password takes effect on calls once
 	// the agent is published.
-	AuthPassword Opt[string] `json:"auth_password"`
+	AuthPassword Opt[string] `json:"auth_password" fishaudio:"sensitive"`
 
 	raw json.RawMessage
 }
@@ -8616,6 +8702,12 @@ func (t AgentTransferDestinationPatch) MarshalJSON() ([]byte, error) {
 func (t *AgentTransferDestinationPatch) UnmarshalJSON(data []byte) error {
 	type plain AgentTransferDestinationPatch
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentTransferDestinationPatch) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentTransferDestinationPatchAnnouncementMode is a value the API knows; it may also send or accept a value
@@ -9086,6 +9178,10 @@ func (t *AgentVersion) UnmarshalJSON(data []byte) error {
 	type plain AgentVersion
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentVersion) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentVersionSummary is an object of the Agent API.
 type AgentVersionSummary struct {
@@ -9817,6 +9913,10 @@ func (t *AgentWebhooksPatch) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentWebhooksPatch) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // Display config for the embeddable <fish-agent> widget.
 //
 // Served without authentication for public agents; HTML attributes on the
@@ -9907,6 +10007,10 @@ type AgentsPublishParams struct {
 // Format prints the exported fields, as fmt would, with a credential the API
 // sent shown as [redacted]; RawJSON and MarshalJSON still have it.
 func (t AgentsPublishParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentsPublishParams) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // BackgroundSoundsCreateParams holds the parameters of
 // agents.background_sounds.create.
@@ -10083,7 +10187,7 @@ type ConversationInitWebhookPayload struct {
 	// reads report has_secret instead of the value. Omit it (or send null) to keep
 	// the secret already stored for the same url; send an empty string to remove
 	// it.
-	Secret Opt[string] `json:"secret"`
+	Secret Opt[string] `json:"secret" fishaudio:"sensitive"`
 	// Secret rotation. When secret replaces the stored secret, the replaced one
 	// keeps signing as a second v1 for this many seconds (at most 7 days), so your
 	// endpoint can switch without dropping a delivery. Omit it to switch at once.
@@ -10114,6 +10218,12 @@ func (t ConversationInitWebhookPayload) MarshalJSON() ([]byte, error) {
 func (t *ConversationInitWebhookPayload) UnmarshalJSON(data []byte) error {
 	type plain ConversationInitWebhookPayload
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t ConversationInitWebhookPayload) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // DependentAgent is an object of the Agent API.
@@ -11341,7 +11451,7 @@ type PhoneNumber struct {
 	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
 	// Imported sip numbers: custom SIP headers added to every outbound INVITE
 	// through the termination.
-	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
+	TerminationHeaders Opt[map[string]string] `json:"termination_headers" fishaudio:"sensitive"`
 	// whatsapp numbers: the phone number id at Meta (the one in the Meta app's
 	// WhatsApp settings). null for every other provider.
 	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
@@ -11380,6 +11490,10 @@ func (t *PhoneNumber) UnmarshalJSON(data []byte) error {
 	type plain PhoneNumber
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t PhoneNumber) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // PhoneNumberCallerIDSyncStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -11513,7 +11627,7 @@ type PhoneNumberSummary struct {
 	TerminationAuthUsername Opt[string] `json:"termination_auth_username"`
 	// Imported sip numbers: custom SIP headers added to every outbound INVITE
 	// through the termination.
-	TerminationHeaders Opt[map[string]string] `json:"termination_headers"`
+	TerminationHeaders Opt[map[string]string] `json:"termination_headers" fishaudio:"sensitive"`
 	// whatsapp numbers: the phone number id at Meta (the one in the Meta app's
 	// WhatsApp settings). null for every other provider.
 	WhatsAppPhoneNumberID Opt[string] `json:"whatsapp_phone_number_id"`
@@ -11552,6 +11666,10 @@ func (t *PhoneNumberSummary) UnmarshalJSON(data []byte) error {
 	type plain PhoneNumberSummary
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t PhoneNumberSummary) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // PhoneNumberSummaryCallerIDSyncStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
@@ -11757,7 +11875,7 @@ type PostCallWebhookPayload struct {
 	// reads report has_secret instead of the value. Omit it (or send null) to keep
 	// the secret already stored for the same url; send an empty string to remove
 	// it.
-	Secret Opt[string] `json:"secret"`
+	Secret Opt[string] `json:"secret" fishaudio:"sensitive"`
 	// Secret rotation. When secret replaces the stored secret, the replaced one
 	// keeps signing as a second v1 for this many seconds (at most 7 days), so your
 	// endpoint can switch without dropping a delivery. Omit it to switch at once.
@@ -11786,6 +11904,10 @@ func (t *PostCallWebhookPayload) UnmarshalJSON(data []byte) error {
 	type plain PostCallWebhookPayload
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t PostCallWebhookPayload) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // PressKeysPatch is an object of the Agent API.
 type PressKeysPatch struct {
@@ -12066,6 +12188,10 @@ func (t *TemplateConfig) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t TemplateConfig) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // TestFolder is an object of the Agent API.
 type TestFolder struct {
 	FolderID    string `json:"folder_id"`
@@ -12289,7 +12415,7 @@ type ToolHeader struct {
 	// (authorization_bearer / authorization_basic) and custom headers whose name
 	// looks like a credential (containing auth, token, secret, password, cookie,
 	// signature, credential, bearer, jwt, api-key or a standalone key).
-	Value Opt[string] `json:"value"`
+	Value Opt[string] `json:"value" fishaudio:"sensitive"`
 	// Whether a write-only header has a stored value; the value itself is never
 	// returned.
 	HasSecret Opt[bool] `json:"has_secret"`
@@ -12315,6 +12441,10 @@ func (t *ToolHeader) UnmarshalJSON(data []byte) error {
 	type plain ToolHeader
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t ToolHeader) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // A header on the PATCH request: same as the create payload except that value
 // may be null.
@@ -12714,7 +12844,7 @@ type WhatsAppAccount struct {
 	// The verify token to enter next to the callback URL in your Meta app's
 	// webhook settings. Not a secret of the platform: it is the handshake value
 	// Meta sends back.
-	WebhookVerifyToken string `json:"webhook_verify_token"`
+	WebhookVerifyToken string `json:"webhook_verify_token" fishaudio:"sensitive"`
 	// When Meta's webhook handshake last succeeded. null until you have entered
 	// the callback URL and verify token in Meta and Meta has verified them; calls
 	// cannot reach your agent before that.
@@ -12744,6 +12874,10 @@ func (t *WhatsAppAccount) UnmarshalJSON(data []byte) error {
 	type plain WhatsAppAccount
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t WhatsAppAccount) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // WhatsAppAccountConnectPayload is an object of the Agent API.
 type WhatsAppAccountConnectPayload struct {
