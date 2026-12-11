@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -434,7 +435,32 @@ func TestLostNote_NotedKeepsNetError(t *testing.T) {
 	if !errors.As(n, &netErr) || netErr != n || !netErr.Timeout() {
 		t.Errorf("a noted *net.OpError: errors.As net.Error %v, Timeout %v", netErr, netErr != nil && netErr.Timeout())
 	}
+	//nolint:staticcheck // Temporary is checked to answer as the wrapped error does
+	if netErr.Temporary() != inner.Temporary() {
+		t.Errorf("Temporary %v, want %v", netErr.Temporary(), inner.Temporary())
+	}
 	if !errors.Is(n, context.DeadlineExceeded) || errors.Unwrap(n) != error(inner) || n.Error() != inner.Error()+". n" {
 		t.Errorf("noted %q does not wrap %q", n, inner)
+	}
+}
+
+// withNote leaves an error that is not a *url.Error itself as it is.
+func TestLostNote_WithNoteLeavesOtherErrors(t *testing.T) {
+	w := &writeNote{ctx: context.Background(), method: "PATCH", path: "/model/{voice_id}", note: updated}
+	w.written.Store(true)
+	wrapped := fmt.Errorf("x: %w", &url.Error{Op: "Patch", URL: "u", Err: io.EOF})
+	if got := w.withNote(wrapped); got != wrapped {
+		t.Errorf("withNote changed %v to %v", wrapped, got)
+	}
+	if got := w.withNote(io.EOF); got != io.EOF {
+		t.Errorf("withNote changed io.EOF to %v", got)
+	}
+}
+
+// Voices.Delete still reports a request it cannot build.
+func TestLostNote_VoicesDeleteBadBaseURL(t *testing.T) {
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL("http://bad\x7fhost"))
+	if err := client.Voices.Delete(context.Background(), "v1"); err == nil || !strings.Contains(err.Error(), "failed to create request") {
+		t.Errorf("err = %v, want the request that cannot be built", err)
 	}
 }
