@@ -88,7 +88,7 @@ func TestAgents_AWriteIsSentOnce(t *testing.T) {
 			if err == nil || rec.n() != 1 {
 				t.Fatalf("err %v after %d requests, want an error after 1", err, rec.n())
 			}
-			if name == "lost connection" && !strings.Contains(err.Error(), "may have processed") {
+			if name == "lost connection" && !strings.HasSuffix(err.Error(), ". "+createAgentNote) {
 				t.Errorf("error %q does not warn that the write may have happened", err)
 			}
 		})

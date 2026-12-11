@@ -116,9 +116,9 @@ func (w *audioWatch) end() (fired bool) {
 // doAudio sends an HTTP TTS request. With the default configuration
 // (c.audioLimit > 0) it applies the limit described at the top of this file;
 // otherwise it sends through c.httpClient exactly as doRequest does.
-func (c *Client) doAudio(req *http.Request) (*http.Response, error) {
+func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, error) {
 	if c.audioLimit <= 0 {
-		return c.send(c.httpClient, req)
+		return c.send(c.httpClient, req, note)
 	}
 	ctx, w := newAudioWatch(req.Context(), c.audioLimit)
 	w.begin()
@@ -128,7 +128,7 @@ func (c *Client) doAudio(req *http.Request) (*http.Response, error) {
 			err = timeoutURLError(err, req, &audioTimeoutError{limit: c.audioLimit})
 		}
 		w.cancel(context.Canceled)
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, fmt.Errorf("request failed: %w%s", err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		// The error body is read in the same wait; the status error wins,
@@ -141,7 +141,7 @@ func (c *Client) doAudio(req *http.Request) (*http.Response, error) {
 	if w.end() {
 		_ = resp.Body.Close()
 		w.cancel(context.Canceled)
-		return nil, fmt.Errorf("request failed: %w", timeoutURLError(nil, req, &audioTimeoutError{limit: c.audioLimit}))
+		return nil, fmt.Errorf("request failed: %w%s", timeoutURLError(nil, req, &audioTimeoutError{limit: c.audioLimit}), note.text())
 	}
 	resp.Body = &audioBody{rc: resp.Body, w: w}
 	return resp, nil

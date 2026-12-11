@@ -197,7 +197,8 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.client.doAudio(httpReq)
+	httpReq, note := traceWrite(httpReq, "/v1/tts", billedAudio)
+	resp, err := s.client.doAudio(httpReq, note)
 	if err != nil {
 		return nil, err
 	}

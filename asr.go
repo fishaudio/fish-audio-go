@@ -233,9 +233,10 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	}
 
 	// Execute request
+	req, note := traceWrite(req, "/v1/asr", billedTranscript)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, fmt.Errorf("request failed: %w%s", err, note.text())
 	}
 	defer func() { _ = resp.Body.Close() }()
 
