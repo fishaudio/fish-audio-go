@@ -196,7 +196,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	if err != nil {
 		return nil, err
 	}
-	return c.send(c.httpClient, req)
+	return c.send(c.httpClient, req, nil)
 }
 
 // newRequest builds an authenticated request. The body is sent as JSON, or
@@ -255,10 +255,11 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 }
 
 // send sends req with hc and turns an HTTP error status into an error.
-func (c *Client) send(hc *http.Client, req *http.Request) (*http.Response, error) {
+// note is the writeNote of a write, nil for a read.
+func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, fmt.Errorf("request failed: %w%s", err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		return nil, c.responseError(resp)

@@ -413,7 +413,7 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 	}
 	check := ""
 	if a.mayHaveReached && op.retry != retryRead {
-		check = ". The API may have processed the request: check before you send it again"
+		check = a.lostNote()
 	}
 	var netErr net.Error
 	if attemptCtx.Err() != nil || (errors.As(err, &netErr) && netErr.Timeout()) {

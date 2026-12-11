@@ -273,9 +273,10 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 		return nil, err
 	}
 
+	req, note := traceWrite(req, "/model", created("voice", "voices"))
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, note.withNote(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -321,9 +322,10 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 		return err
 	}
 
+	req, note := traceWrite(req, "/model/{voice_id}", updated)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return err
+		return note.withNote(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -341,7 +343,12 @@ func (s *VoicesService) Delete(ctx context.Context, voiceID string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := s.client.doRequest(ctx, http.MethodDelete, path, nil, nil)
+	req, err := s.client.newRequest(ctx, http.MethodDelete, path, nil, nil)
+	if err != nil {
+		return err
+	}
+	req, note := traceWrite(req, "/model/{voice_id}", deleted)
+	resp, err := s.client.send(s.client.httpClient, req, note)
 	if err != nil {
 		return err
 	}
