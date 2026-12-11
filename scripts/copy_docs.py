@@ -31,6 +31,82 @@ PAGES = [
 ]
 
 
+# The groups of the Agent types page, in the order of the Agents API reference,
+# with the name prefixes of their types. A type goes to the group of its longest
+# matching prefix; a type no prefix matches goes to Shared.
+TYPE_GROUPS = [
+    ("Agents", ["Agent", "DependentAgent", "Versions", "Deployments"]),
+    ("Templates", ["AgentTemplate", "AgentCreateTemplate", "Template"]),
+    ("Sessions", ["AgentSession", "Sessions"]),
+    ("Analysis", ["AgentAnalysis", "AgentSessionAnalysis"]),
+    (
+        "Tools",
+        ["AgentTool", "AgentSystemTools", "AgentWebhook", "SystemTools", "Tool"],
+    ),
+    ("Transfers", ["AgentTransfer"]),
+    ("Tests", ["AgentTest", "Test", "LLMTestJudge"]),
+    ("Knowledge base", ["AgentKnowledge", "Knowledge"]),
+    ("Background sounds", ["AgentBackgroundSound", "BackgroundSounds"]),
+    ("LLM", ["AgentLLM", "AgentCustomLLM", "LLM"]),
+    ("Voices", ["AgentVoiceConfig", "AgentVoicePatch", "AgentASR", "AgentTurnDetector"]),
+    (
+        "Phone numbers and calls",
+        [
+            "Phone",
+            "SIP",
+            "AgentKeypad",
+            "AgentPressKeys",
+            "PressKeys",
+            "AgentOutbound",
+            "AgentVoicemail",
+        ],
+    ),
+    ("Integrations", ["AgentIntegration", "Integration", "WhatsApp"]),
+    (
+        "Webhooks",
+        [
+            "Webhook",
+            "AgentWebhooks",
+            "Call",
+            "PhoneCallDialFinishedEvent",
+            "InboundCall",
+            "ConversationInit",
+            "PostCall",
+        ],
+    ),
+    ("Shared", []),
+]
+
+
+def type_group(name: str) -> str:
+    """The group of a type on the Agent types page, by longest name prefix."""
+    best, length = "Shared", 0
+    for group, prefixes in TYPE_GROUPS:
+        for prefix in prefixes:
+            if name.startswith(prefix) and len(prefix) > length:
+                best, length = group, len(prefix)
+    return best
+
+
+def grouped_types(sections: list[str]) -> list[str]:
+    """
+    The declarations of the Agent types page under one h2 per group.
+
+    Each type goes one heading level down, under its group; its anchor stays as
+    it is, so links to it keep working.
+    """
+    by_group: dict[str, list[str]] = {group: [] for group, _ in TYPE_GROUPS}
+    for text in sections:
+        name = re.match(r'<a id="([^"]+)"></a>', text).group(1)
+        text = re.sub(r"^(#{2,5}) ", r"#\1 ", text, flags=re.M)
+        by_group[type_group(name)].append(text)
+    parts: list[str] = []
+    for group, texts in by_group.items():
+        if texts:
+            parts.append(f"## {group}")
+            parts.extend(texts)
+    return parts
+
 def page_of_file(name: str) -> str:
     """The page of a declaration of the root package, by its source file."""
     if name == "agents_types.go":
@@ -76,11 +152,12 @@ def clean(content: str) -> str:
         content,
         flags=re.DOTALL,
     )
-    # MarshalJSON, UnmarshalJSON and RawJSON are the same on every Agent API
-    # type (about 250 of them). As bold lines instead of headings they stay on
-    # the page, with their anchors, but leave "On this page" to the types.
+    # MarshalJSON, UnmarshalJSON, RawJSON, Format and LogValue are the same on
+    # every Agent API type (about 250 of them). As bold lines instead of
+    # headings they stay on the page, with their anchors, but leave "On this
+    # page" to the types.
     content = re.sub(
-        r"^### (func \\\(\\?\*?\w+\\\) (?:MarshalJSON|UnmarshalJSON|RawJSON))$",
+        r"^### (func \\\(\\?\*?\w+\\\) (?:MarshalJSON|UnmarshalJSON|RawJSON|Format|LogValue))$",
         r"**\1**",
         content,
         flags=re.M,
@@ -167,7 +244,10 @@ def build_pages(content: str, root_names: dict[str, str]) -> dict[str, str]:
             if groups[page][block]:
                 parts.append(f"## {block}")
                 parts.extend(groups[page][block])
-        parts.extend(groups[page][""])
+        if page == "agent-types":
+            parts.extend(grouped_types(groups[page][""]))
+        else:
+            parts.extend(groups[page][""])
         pages[page] = "\n\n".join(parts) + "\n"
     return pages
 
