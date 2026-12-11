@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.8.0](https://github.com/fishaudio/fish-audio-go/compare/v1.7.1...v1.8.0) (2026-12-11)
+
+
+### Features
+
+* **agents:** the Agent API: a method for each of its 92 operations, Opt[T] for optional and nullable fields, pages, file uploads, Client.Request and Tests.Batches.Wait ([ac8547f](https://github.com/fishaudio/fish-audio-go/commit/ac8547fcf6886e0a972590ac55539ac4a1739a39))
+* **errors:** a 409 is a ConflictError; errors.As with *APIError still matches it, so only a type assertion on *APIError changes ([ac8547f](https://github.com/fishaudio/fish-audio-go/commit/ac8547fcf6886e0a972590ac55539ac4a1739a39))
+* **errors:** APIError has Reason, Errors, RetryAfter and RequestID; RequestOptions has AdditionalBodyParams, MaxRetries and IdempotencyKey ([ac8547f](https://github.com/fishaudio/fish-audio-go/commit/ac8547fcf6886e0a972590ac55539ac4a1739a39))
+* **webhooks:** verify webhooks, inbound-call requests and webhook-tool requests ([ac8547f](https://github.com/fishaudio/fish-audio-go/commit/ac8547fcf6886e0a972590ac55539ac4a1739a39))
+
+
+### Bug Fixes
+
+* **client:** surrounding whitespace is trimmed from the API key, and with no key no Authorization header is sent ([ac8547f](https://github.com/fishaudio/fish-audio-go/commit/ac8547fcf6886e0a972590ac55539ac4a1739a39))
+
 ## [1.7.1](https://github.com/fishaudio/fish-audio-go/compare/v1.7.0...v1.7.1) (2026-12-10)
 
 
