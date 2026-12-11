@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/url"
 	"strings"
@@ -37,6 +38,11 @@ func (p *Page[T]) RawJSON() json.RawMessage { return p.raw }
 // Format prints the exported fields, as fmt would, each item by its own
 // Format method; never RawJSON, which may hold a credential an item has.
 func (p Page[T]) Format(f fmt.State, verb rune) { formatObject(f, verb, p) }
+
+// LogValue gives log/slog the text %+v prints, each item by its own Format
+// method; slog would otherwise write the items through MarshalJSON, with any
+// credential an item has.
+func (p Page[T]) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", p)) }
 
 // pageList is what the pages of one list share: how to ask for the next one.
 type pageList[T any] struct {

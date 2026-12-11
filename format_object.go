@@ -78,10 +78,22 @@ func formatUnion(f fmt.State, verb rune, union any, key string, members ...any) 
 	case sharp:
 		writeString(f, "{"+key+":"+strconv.Quote(tag)+"}")
 	case verb == 'v' && f.Flag('+'):
-		writeString(f, "{"+key+":"+tag+"}")
+		writeString(f, "{"+key+":"+printableTag(tag)+"}")
 	default:
-		writeString(f, "{"+tag+"}")
+		writeString(f, "{"+printableTag(tag)+"}")
 	}
+}
+
+// printableTag returns a tag as the API sent it when every character in it
+// prints, and else quoted, so a newline or other control character in a tag
+// never reaches the output as itself.
+func printableTag(tag string) string {
+	for _, r := range tag {
+		if !strconv.IsPrint(r) {
+			return strconv.Quote(tag)
+		}
+	}
+	return tag
 }
 
 // holdsValue reports whether a field holds a value to hide: an Opt with a

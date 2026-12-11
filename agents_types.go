@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 )
 
 // Agent is an object of the Agent API.
@@ -791,6 +792,12 @@ func (t AgentBackgroundSoundPreview) MarshalJSON() ([]byte, error) {
 func (t *AgentBackgroundSoundPreview) UnmarshalJSON(data []byte) error {
 	type plain AgentBackgroundSoundPreview
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentBackgroundSoundPreview) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentConfig is an object of the Agent API.
@@ -4338,6 +4345,12 @@ func (t *AgentSessionListenToken) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionListenToken) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
+
 // One transcript message; system messages never surface here.
 type AgentSessionMessageItem struct {
 	ID                  Opt[string]                  `json:"id"`
@@ -4583,6 +4596,10 @@ func (t *AgentSessionRecording) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionRecording) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+
 // AgentSessionRecordingStatus is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentSessionRecordingStatus string
@@ -4625,6 +4642,12 @@ func (t AgentSessionRecordingTrack) MarshalJSON() ([]byte, error) {
 func (t *AgentSessionRecordingTrack) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionRecordingTrack
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionRecordingTrack) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentSessionRecordingTrackRole is a value the API knows; it may also send or accept a value
@@ -4929,6 +4952,10 @@ func (t *AgentSessionToken) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionToken
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionToken) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // Tool invocation, mirroring the realtime tool.started event; call_id matches
 // the SDK event's callId, so live UIs and history line up.
@@ -5285,6 +5312,12 @@ func (t AgentSessionTransferRecording) MarshalJSON() ([]byte, error) {
 func (t *AgentSessionTransferRecording) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionTransferRecording
 	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentSessionTransferRecording) LogValue() slog.Value {
+	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
 // AgentSessionTransferRecordingStatus is a value the API knows; it may also send or accept a value
@@ -7997,6 +8030,10 @@ func (t *AgentToolSigningSecret) UnmarshalJSON(data []byte) error {
 	type plain AgentToolSigningSecret
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
+
+// LogValue gives log/slog the text %+v prints, with each credential shown as
+// [redacted]; slog would otherwise write the object through MarshalJSON.
+func (t AgentToolSigningSecret) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // AgentToolSummary is an object of the Agent API.
 type AgentToolSummary struct {
