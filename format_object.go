@@ -15,7 +15,9 @@ const redacted = "[redacted]"
 // every credential in it. A field tagged fishaudio:"sensitive" (a signed URL,
 // a token, a secret) is shown as [redacted] when it holds a value, and a map
 // of header values so tagged shows each name with [redacted]; the value stays
-// in the field, and MarshalJSON writes it.
+// in the field, and MarshalJSON writes it. A credential placed in a URL's
+// query (a tool's URL, a custom LLM's BaseURL) is printed with the URL, and a
+// tool test's ResponseBody is printed as received.
 //
 // Each field is printed through fmt, so a struct, Opt or union inside the
 // object, or in a slice or map of it, is printed by its own Format method.
