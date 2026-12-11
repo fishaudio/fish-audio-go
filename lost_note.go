@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -237,8 +238,19 @@ func (w *writeNote) withNote(err error) error {
 		return err
 	}
 	cp := *ue
-	cp.Err = &notedError{err: ue.Err, note: note}
+	cp.Err = noted(ue.Err, note)
 	return &cp
+}
+
+// noted returns err with note added to its message. The wrapper has
+// Timeout and Temporary only when err is a net.Error, so that it answers
+// errors.As and url.Error's methods of the same names as err did.
+func noted(err error, note string) error {
+	n := notedError{err: err, note: note}
+	if _, ok := err.(net.Error); ok {
+		return &notedNetError{n}
+	}
+	return &n
 }
 
 // notedError is an error with a note added to its message.
@@ -250,14 +262,10 @@ type notedError struct {
 func (e *notedError) Error() string { return e.err.Error() + e.note }
 func (e *notedError) Unwrap() error { return e.err }
 
-// Timeout and Temporary keep url.Error's methods of the same name, which
-// look at its Err, as they were.
-func (e *notedError) Timeout() bool {
-	t, ok := e.err.(interface{ Timeout() bool })
-	return ok && t.Timeout()
-}
+// notedNetError is a notedError of a net.Error.
+type notedNetError struct{ notedError }
 
-func (e *notedError) Temporary() bool {
-	t, ok := e.err.(interface{ Temporary() bool })
-	return ok && t.Temporary()
-}
+func (e *notedNetError) Timeout() bool { return e.err.(net.Error).Timeout() }
+
+// Temporary keeps the wrapped error's answer; url.Error.Temporary asks it.
+func (e *notedNetError) Temporary() bool { return e.err.(net.Error).Temporary() } //nolint:staticcheck // kept as the wrapped error has it

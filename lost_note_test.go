@@ -421,3 +421,20 @@ func TestLostNote_TLSHandshakeHasNone(t *testing.T) {
 	_, err = client.Agents.Create(context.Background(), &AgentCreatePayload{Name: "x"})
 	wantNoNote(t, err)
 }
+
+// The wrapper of a voice write's *url.Error answers errors.As for net.Error
+// exactly when the error it wraps does.
+func TestLostNote_NotedKeepsNetError(t *testing.T) {
+	var netErr net.Error
+	if errors.As(noted(io.EOF, ". n"), &netErr) {
+		t.Error("a noted io.EOF is a net.Error")
+	}
+	inner := &net.OpError{Op: "read", Err: context.DeadlineExceeded}
+	n := noted(inner, ". n")
+	if !errors.As(n, &netErr) || netErr != n || !netErr.Timeout() {
+		t.Errorf("a noted *net.OpError: errors.As net.Error %v, Timeout %v", netErr, netErr != nil && netErr.Timeout())
+	}
+	if !errors.Is(n, context.DeadlineExceeded) || errors.Unwrap(n) != error(inner) || n.Error() != inner.Error()+". n" {
+		t.Errorf("noted %q does not wrap %q", n, inner)
+	}
+}
