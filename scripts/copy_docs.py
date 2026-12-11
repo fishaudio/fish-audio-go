@@ -2,6 +2,11 @@
 """
 Script to copy generated Go documentation to the docs repository.
 
+gomarkdoc writes the root package and the webhooks package into one Markdown
+file. As one page that is too long to use, so this script splits it into the
+pages below, by the source file each declaration comes from, and writes them to
+api-reference/sdk/go/ in the docs repository.
+
 Usage:
     python scripts/copy_docs.py <sdk_root> <docs_root>
 
@@ -14,18 +19,161 @@ import argparse
 import re
 from pathlib import Path
 
+DOCS_PATH = "/api-reference/sdk/go"
 
-FRONTMATTER = """---
-title: "API Reference"
-description: "Complete reference for Fish Audio Go SDK"
-icon: "book"
----
+# (file name, title, description), in the order of the navigation in docs.json.
+PAGES = [
+    ("client", "Client", "The Go client, text-to-speech, speech-to-text, voices and account"),
+    ("agents", "Agents", "The Agent API services and their methods"),
+    ("agent-types", "Agent types", "The parameters and results of the Agent API"),
+    ("webhooks", "Webhooks", "Verify the requests Fish Audio sends to your server"),
+    ("errors", "Errors", "The errors the Go SDK returns"),
+]
 
-"""
+
+def page_of_file(name: str) -> str:
+    """The page of a declaration of the root package, by its source file."""
+    if name == "agents_types.go":
+        return "agent-types"
+    if name.startswith(("agents_", "agent_")) or name in (
+        "batch_wait.go",
+        "opt.go",
+        "page.go",
+        "page_iter.go",
+    ):
+        return "agents"
+    if name == "errors.go":
+        return "errors"
+    return "client"
+
+
+def declaration_files(package_dir: Path) -> dict[str, str]:
+    """Map each exported top-level name of a package to its source file."""
+    names: dict[str, str] = {}
+    for path in sorted(package_dir.glob("*.go")):
+        if path.name.endswith("_test.go"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"^(?:type|func|const|var) ([A-Z]\w*)", text, re.M):
+            names[m.group(1)] = path.name
+        for block in re.finditer(r"^(?:type|const|var) \((.*?)^\)", text, re.M | re.S):
+            for m in re.finditer(r"^\t([A-Z]\w*)\b", block.group(1), re.M):
+                names[m.group(1)] = path.name
+    return names
+
+
+def clean(content: str) -> str:
+    """Make gomarkdoc's Markdown valid MDX and drop what the pages do not need."""
+    # HTML comments are not valid MDX.
+    content = re.sub(r"<!--.*?-->", "", content, flags=re.DOTALL)
+    # The Index lists every declaration again; the sidebar does that.
+    content = re.sub(r"## Index\n.*?(?=\n## )", "", content, flags=re.DOTALL)
+    # The Format method of a service only keeps the API key out of %v. Every
+    # service has one, and it is not something to call.
+    content = re.sub(
+        r'<a name="\w+Service\.Format"></a>\n### func \\\(\w+Service\\\) Format\n.*?(?=\n<a name=|\n## |\Z)',
+        "",
+        content,
+        flags=re.DOTALL,
+    )
+    # MarshalJSON, UnmarshalJSON and RawJSON are the same on every Agent API
+    # type (about 250 of them). As bold lines instead of headings they stay on
+    # the page, with their anchors, but leave "On this page" to the types.
+    content = re.sub(
+        r"^### (func \\\(\\?\*?\w+\\\) (?:MarshalJSON|UnmarshalJSON|RawJSON))$",
+        r"**\1**",
+        content,
+        flags=re.M,
+    )
+    # Anchors as ids, the form the other reference pages use.
+    content = re.sub(r'<a name="([^"]+)"></a>', r'<a id="\1"></a>', content)
+    return content
+
+
+def split_sections(body: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """
+    Split a package's Markdown into its header and its declarations.
+
+    Returns the header (title, import and package documentation) and a list of
+    (name, block, text) in order: block is "Constants" or "Variables" for a
+    constant or variable declaration and "" for a function or a type with its
+    methods.
+    """
+    first = re.search(r"\n## (?:Constants|Variables|func |type )", body)
+    if not first:
+        return body, []
+    header, rest = body[: first.start() + 1], body[first.start() + 1 :]
+    sections: list[tuple[str, str, str]] = []
+    top = r'\n(?=<a id="[^"]+"></a>\n## (?:func|type) |## Constants\n|## Variables\n)'
+    for chunk in re.split(top, "\n" + rest):
+        heading = re.match(r"## (Constants|Variables)\n", chunk)
+        if heading:
+            # One declaration after another, each starting with its anchor.
+            for part in re.split(r'\n(?=<a id=")', chunk[heading.end() :]):
+                m = re.match(r'\s*<a id="([^"]+)"></a>', part)
+                if m:
+                    sections.append((m.group(1), heading.group(1), part.strip("\n")))
+            continue
+        m = re.match(r'<a id="([^"]+)"></a>', chunk)
+        if m:
+            sections.append((m.group(1), "", chunk.strip("\n")))
+    return header, sections
+
+
+def link_targets(pages: dict[str, str]) -> dict[str, str]:
+    """Map each anchor id to the page it is on."""
+    where: dict[str, str] = {}
+    for page, text in pages.items():
+        for anchor in re.findall(r'<a id="([^"]+)"></a>', text):
+            where.setdefault(anchor, page)
+    return where
+
+
+def fix_links(page: str, text: str, where: dict[str, str]) -> str:
+    """Point an in-page link whose target is on another page at that page."""
+
+    def target(m: re.Match) -> str:
+        anchor = m.group(2)
+        other = where.get(anchor)
+        if other is None or other == page:
+            return m.group(0)
+        return f"{m.group(1)}{DOCS_PATH}/{other}#{anchor}{m.group(3)}"
+
+    return re.sub(r"(\]\(<?)#([^)>\s]+)(>?\))", target, text)
+
+
+def build_pages(content: str, root_names: dict[str, str]) -> dict[str, str]:
+    """Split the cleaned gomarkdoc output into the text of each page."""
+    root, _, webhooks = content.partition("\n# webhooks\n")
+    root_header, sections = split_sections(root)
+    import_line = re.search(r"```go\nimport .*?\n```\n", root_header).group(0)
+
+    groups: dict[str, dict[str, list[str]]] = {
+        name: {"Constants": [], "Variables": [], "": []} for name, _, _ in PAGES
+    }
+    for name, block, text in sections:
+        if name not in root_names:
+            print(f"Warning: no source file for {name}, put on the client page")
+        groups[page_of_file(root_names.get(name, ""))][block].append(text)
+
+    pages: dict[str, str] = {}
+    for page, _, _ in PAGES:
+        if page == "webhooks":
+            pages[page] = "# webhooks\n" + webhooks
+            continue
+        head = root_header if page == "client" else f"# fishaudio\n\n{import_line}\n"
+        parts = [head.strip("\n")]
+        for block in ("Constants", "Variables"):
+            if groups[page][block]:
+                parts.append(f"## {block}")
+                parts.extend(groups[page][block])
+        parts.extend(groups[page][""])
+        pages[page] = "\n\n".join(parts) + "\n"
+    return pages
 
 
 def copy_docs(sdk_root: Path, docs_root: Path) -> None:
-    """Copy generated documentation to the docs repository."""
+    """Split the generated documentation into pages in the docs repository."""
     source_file = sdk_root / "build" / "docs" / "fishaudio.md"
 
     if not source_file.exists():
@@ -34,22 +182,27 @@ def copy_docs(sdk_root: Path, docs_root: Path) -> None:
 
     dest_dir = docs_root / "api-reference" / "sdk" / "go"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest_file = dest_dir / "api-reference.mdx"
 
     print(f"Reading {source_file}")
-    content = source_file.read_text(encoding="utf-8")
+    content = clean(source_file.read_text(encoding="utf-8"))
+    pages = build_pages(content, declaration_files(sdk_root))
+    where = link_targets(pages)
 
-    # Remove HTML comments that cause MDX parsing errors
-    content = re.sub(r"<!--.*?-->", "", content, flags=re.DOTALL)
+    written = set()
+    for page, title, description in PAGES:
+        text = fix_links(page, pages[page], where)
+        frontmatter = f'---\ntitle: "{title}"\ndescription: "{description}"\n---\n\n'
+        dest_file = dest_dir / f"{page}.mdx"
+        print(f"Writing to {dest_file}")
+        dest_file.write_text(frontmatter + text, encoding="utf-8")
+        written.add(dest_file.name)
 
-    # Remove the Index section (## Index ... until next ##)
-    content = re.sub(r"## Index\n.*?(?=\n## )", "", content, flags=re.DOTALL)
-
-    # Add frontmatter
-    content = FRONTMATTER + content
-
-    print(f"Writing to {dest_file}")
-    dest_file.write_text(content, encoding="utf-8")
+    # The directory holds only generated pages: drop one that is no longer made
+    # (the single api-reference.mdx of before).
+    for stale in dest_dir.glob("*.mdx"):
+        if stale.name not in written:
+            print(f"Removing {stale}")
+            stale.unlink()
 
     print("Documentation copy completed successfully!")
 
