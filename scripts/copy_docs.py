@@ -152,19 +152,26 @@ def clean(content: str) -> str:
         content,
         flags=re.DOTALL,
     )
-    # MarshalJSON, UnmarshalJSON, RawJSON, Format and LogValue are the same on
-    # every Agent API type (about 250 of them). As bold lines instead of
-    # headings they stay on the page, with their anchors, but leave "On this
-    # page" to the types.
-    content = re.sub(
-        r"^### (func \\\(\\?\*?\w+\\\) (?:MarshalJSON|UnmarshalJSON|RawJSON|Format|LogValue))$",
+    # MarshalJSON, UnmarshalJSON and RawJSON are the same on every Agent API
+    # type. As bold lines instead of headings they stay on the page, with
+    # their anchors, but leave "On this page" to the types.
+    content = demote_methods(content, ("MarshalJSON", "UnmarshalJSON", "RawJSON"))
+    # Anchors as ids, the form the other reference pages use.
+    content = re.sub(r'<a name="([^"]+)"></a>', r'<a id="\1"></a>', content)
+    return content
+
+
+def demote_methods(content: str, names: tuple[str, ...]) -> str:
+    """Turn the method headings with these names into bold lines.
+
+    A method is an h3, or an h4 once its type sits under a group heading.
+    """
+    return re.sub(
+        r"^#{3,4} (func \\\(\\?\*?\w+\\\) (?:" + "|".join(names) + r"))$",
         r"**\1**",
         content,
         flags=re.M,
     )
-    # Anchors as ids, the form the other reference pages use.
-    content = re.sub(r'<a name="([^"]+)"></a>', r'<a id="\1"></a>', content)
-    return content
 
 
 def split_sections(body: str) -> tuple[str, list[tuple[str, str, str]]]:
@@ -245,7 +252,13 @@ def build_pages(content: str, root_names: dict[str, str]) -> dict[str, str]:
                 parts.append(f"## {block}")
                 parts.extend(groups[page][block])
         if page == "agent-types":
-            parts.extend(grouped_types(groups[page][""]))
+            # Format and LogValue are on every Agent API type too; only on
+            # this page do they leave "On this page". Elsewhere (Client.Format,
+            # Page.LogValue) they stay headings, with their heading links.
+            parts.extend(
+                demote_methods(text, ("Format", "LogValue"))
+                for text in grouped_types(groups[page][""])
+            )
         else:
             parts.extend(groups[page][""])
         pages[page] = "\n\n".join(parts) + "\n"
