@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.2](https://github.com/fishaudio/fish-audio-go/compare/v1.8.1...v1.8.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **agents:** header values in responses are masked ([#83](https://github.com/fishaudio/fish-audio-go/issues/83)) ([78587e8](https://github.com/fishaudio/fish-audio-go/commit/78587e8f20a2faff394443274e909ffb5c4a8883))
+
 ## [1.8.1](https://github.com/fishaudio/fish-audio-go/compare/v1.8.0...v1.8.1) (2026-12-11)
 
 
