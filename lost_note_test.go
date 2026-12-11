@@ -25,9 +25,9 @@ const (
 	createVoiceNote = "The API may have created the voice: list your voices before you create it again, or you may get two."
 	updateNote      = "The API may have applied the change; sending it again is safe."
 	deleteNote      = "It may already be deleted; sending it again is safe, and returns 404 if it was."
-	audioNote       = "The API may have generated the audio; sending it again is safe, but it is billed again."
-	transcriptNote  = "The API may have transcribed the audio; sending it again is safe, but it is billed again."
-	keyedNote       = "Send it again with the same idempotency key: the API places the call once per key."
+	audioNote       = "The API may have generated the audio; sending it again is safe, but may bill it twice."
+	transcriptNote  = "The API may have transcribed the audio; sending it again is safe, but may bill it twice."
+	keyedNote       = "Send it again with the same idempotency key within 24 hours: the API places the call once per key in that time."
 )
 
 // dropAfterRequest reads the whole request, then closes the connection

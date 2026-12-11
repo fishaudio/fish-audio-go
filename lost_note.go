@@ -49,10 +49,10 @@ var (
 	updated = lostNote{kind: noteUpdate}
 	// deleted: the first answers 2xx, the second 404.
 	deleted = lostNote{kind: noteDelete}
-	// billedAudio and billedTranscript: TTS and ASR, done and billed again.
+	// billedAudio and billedTranscript: TTS and ASR, which a resend may bill twice.
 	billedAudio      = lostNote{kind: noteBilledAudio}
 	billedTranscript = lostNote{kind: noteBilledTranscript}
-	// keyed: placed once per Idempotency-Key.
+	// keyed: placed once per Idempotency-Key within 24 hours.
 	keyed = lostNote{kind: noteKeyed}
 	// other: anything else, and anything not tested against the API.
 	other = lostNote{kind: noteOther}
@@ -74,12 +74,12 @@ func (n lostNote) sentence(method, path string, callerKey bool) string {
 	case noteDelete:
 		return "It may already be deleted; sending it again is safe, and returns 404 if it was."
 	case noteBilledAudio:
-		return "The API may have generated the audio; sending it again is safe, but it is billed again."
+		return "The API may have generated the audio; sending it again is safe, but may bill it twice."
 	case noteBilledTranscript:
-		return "The API may have transcribed the audio; sending it again is safe, but it is billed again."
+		return "The API may have transcribed the audio; sending it again is safe, but may bill it twice."
 	case noteKeyed:
 		if callerKey {
-			return "Send it again with the same idempotency key: the API places the call once per key."
+			return "Send it again with the same idempotency key within 24 hours: the API places the call once per key in that time."
 		}
 	}
 	return fmt.Sprintf("The API may have processed %s %s: check before you send it again.", method, path)
