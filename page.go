@@ -34,6 +34,10 @@ type Page[T any] struct {
 // RawJSON returns the page as the API sent it, with every field.
 func (p *Page[T]) RawJSON() json.RawMessage { return p.raw }
 
+// Format prints the exported fields, as fmt would, each item by its own
+// Format method; never RawJSON, which may hold a credential an item has.
+func (p Page[T]) Format(f fmt.State, verb rune) { formatObject(f, verb, p) }
+
 // pageList is what the pages of one list share: how to ask for the next one.
 type pageList[T any] struct {
 	ctx    context.Context

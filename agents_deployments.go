@@ -27,10 +27,10 @@ func (s AgentsDeploymentsService) Format(f fmt.State, _ rune) {
 //
 // Every change of the agent's live version, newest first: each publish that
 // created a version and each rollback. Use it to see what was live when, and
-// who or what moved it (`source`: `console`, `api`, or `unknown` for changes
-// from before deployments were recorded).
+// who or what moved it (source: console, api, or unknown for changes from
+// before deployments were recorded).
 //
-// Paginate with `cursor` (from `next_cursor`) or `page`; the two are mutually
+// Paginate with cursor (from next_cursor) or page; the two are mutually
 // exclusive.
 func (s *AgentsDeploymentsService) List(ctx context.Context, agentID string, params *DeploymentsListParams, opts ...RequestOptions) (*Page[AgentDeployment], error) {
 	return list[AgentDeployment](ctx, s.client, &operation{

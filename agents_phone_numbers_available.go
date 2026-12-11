@@ -25,8 +25,8 @@ func (s AgentsPhoneNumbersAvailableService) Format(f fmt.State, _ rune) {
 
 // List sends GET /v1/agent/available-phone-numbers.
 //
-// Search the purchasable number inventory. Buy an entry with `POST
-// /v1/agent/phone-numbers`; availability is not a reservation, so a listed
+// Search the purchasable number inventory. Buy an entry with POST
+// /v1/agent/phone-numbers; availability is not a reservation, so a listed
 // number can still be claimed by someone else first.
 func (s *AgentsPhoneNumbersAvailableService) List(ctx context.Context, params *PhoneNumbersAvailableListParams, opts ...RequestOptions) (*Page[map[string]any], error) {
 	return list[map[string]any](ctx, s.client, &operation{

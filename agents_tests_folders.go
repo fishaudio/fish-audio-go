@@ -28,11 +28,11 @@ func (s AgentsTestsFoldersService) Format(f fmt.State, _ rune) {
 // List your team's test folders across all workspaces, newest first. A folder
 // holds tests, one level deep, and is shared by every agent of its workspace.
 // Folder names are unique per workspace, so two workspaces can each have a
-// "Billing" folder. Tell them apart by `workspace_id`. Paginate with `cursor`
-// (follow `next_cursor` while `has_more` is true) or with `page` for offset
-// pagination with a `total` count. The two are mutually exclusive. To list the
-// tests in a folder, call `GET /v1/agent/tests?folder_id=<folder_id>`, and
-// pass `include_total=true` there for a count.
+// "Billing" folder. Tell them apart by workspace_id. Paginate with cursor
+// (follow next_cursor while has_more is true) or with page for offset
+// pagination with a total count. The two are mutually exclusive. To list the
+// tests in a folder, call GET /v1/agent/tests?folder_id=<folder_id>, and pass
+// include_total=true there for a count.
 func (s *AgentsTestsFoldersService) List(ctx context.Context, params *TestsFoldersListParams, opts ...RequestOptions) (*Page[TestFolder], error) {
 	return list[TestFolder](ctx, s.client, &operation{
 		method: "GET",
@@ -46,7 +46,7 @@ func (s *AgentsTestsFoldersService) List(ctx context.Context, params *TestsFolde
 //
 // Create a folder in the API key owner's default workspace. Returns 409 if
 // that workspace already has a folder with the same name (compared exactly,
-// case-sensitive). Put tests in it by passing `folder_id` when you create or
+// case-sensitive). Put tests in it by passing folder_id when you create or
 // update them. A test is in one folder at most.
 func (s *AgentsTestsFoldersService) Create(ctx context.Context, params *TestFolderPayload, opts ...RequestOptions) (*TestFolder, error) {
 	var out TestFolder
@@ -84,8 +84,8 @@ func (s *AgentsTestsFoldersService) Update(ctx context.Context, folderID string,
 // Delete sends DELETE /v1/agent/test-folders/{folder_id}.
 //
 // Delete a folder, empty or not. The tests inside it are not deleted. They are
-// taken out of the folder (`folder_id` becomes null) and stay attached to
-// their agents.
+// taken out of the folder (folder_id becomes null) and stay attached to their
+// agents.
 func (s *AgentsTestsFoldersService) Delete(ctx context.Context, folderID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",

@@ -29,14 +29,14 @@ func (s AgentsCallsService) Format(f fmt.State, _ rune) {
 // US, Canada or Japan destinations, and a domestic trunk 0 after +81 (e.g.
 // +81080...) is accepted and normalized to E.164 (+8180...). Imported SIP
 // numbers dial through their own termination and may attach custom INVITE
-// headers with `sip_headers`. Returns immediately with the session queued for
-// dialing. Subscribe to the `phone_call.dial_finished` webhook or poll `GET
-// /v1/agent/sessions/{session_id}` for the dial outcome and the leg's
-// `sip_call_id`. Ringing is never billed: metering starts when the callee
+// headers with sip_headers. Returns immediately with the session queued for
+// dialing. Subscribe to the phone_call.dial_finished webhook or poll GET
+// /v1/agent/sessions/{session_id} for the dial outcome and the leg's
+// sip_call_id. Ringing is never billed: metering starts when the callee
 // answers.
 //
-// Errors carry a machine-readable `reason` (e.g. `destination_not_allowed`,
-// `insufficient_credit`, `concurrency_limit_exceeded`).
+// Errors carry a machine-readable reason (e.g. destination_not_allowed,
+// insufficient_credit, concurrency_limit_exceeded).
 func (s *AgentsCallsService) Create(ctx context.Context, params *PhoneCallCreatePayload, opts ...RequestOptions) (*PhoneCall, error) {
 	var out PhoneCall
 	if err := s.client.sendOp(ctx, &operation{

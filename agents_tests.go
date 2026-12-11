@@ -35,11 +35,11 @@ func (s AgentsTestsService) Format(f fmt.State, _ rune) {
 
 // List sends GET /v1/agent/tests.
 //
-// List your team's tests, newest first. Filter with `agent_id` to see the
-// tests attached to one agent, and with `folder_id` to see the tests in one
-// test folder. Tests outside any folder have a null `folder_id`. Paginate with
-// `cursor` (follow `next_cursor` while `has_more` is true) or with `page` for
-// offset pagination with a `total` count. The two are mutually exclusive.
+// List your team's tests, newest first. Filter with agent_id to see the tests
+// attached to one agent, and with folder_id to see the tests in one test
+// folder. Tests outside any folder have a null folder_id. Paginate with cursor
+// (follow next_cursor while has_more is true) or with page for offset
+// pagination with a total count. The two are mutually exclusive.
 func (s *AgentsTestsService) List(ctx context.Context, params *TestsListParams, opts ...RequestOptions) (*Page[AgentTestSummary], error) {
 	return list[AgentTestSummary](ctx, s.client, &operation{
 		method: "GET",
@@ -51,20 +51,20 @@ func (s *AgentsTestsService) List(ctx context.Context, params *TestsListParams, 
 
 // Create sends POST /v1/agent/tests.
 //
-// Create a test: `next_reply` judges the agent's next reply against an
-// expectation, `tool` checks the tool the agent calls next, and `simulation`
-// lets a simulated user hold a whole conversation that is scored against
-// success conditions. Pass `agent_ids` to attach the test right away.
-// `channel` sets the channel a `next_reply` or `tool` test plays.
+// Create a test: next_reply judges the agent's next reply against an
+// expectation, tool checks the tool the agent calls next, and simulation lets
+// a simulated user hold a whole conversation that is scored against success
+// conditions. Pass agent_ids to attach the test right away. channel sets the
+// channel a next_reply or tool test plays.
 //
-// The body of `GET /v1/agent/tests/{test_id}` posts back as is, so tests can
-// be exported and imported. Tool references use your workspace's tool ids
-// (list them with `GET /v1/agent/agents/{agent_id}/test-tools`), so an export
-// imports cleanly within the same team and needs its tool ids remapped
-// elsewhere. System tools go by their tool name, the same in every team.
-// `folder_id` puts the test in a test folder of the workspace it is created
-// in. An id that is no folder there, as in an export from another team, is
-// ignored and the test is created outside any folder.
+// The body of GET /v1/agent/tests/{test_id} posts back as is, so tests can be
+// exported and imported. Tool references use your workspace's tool ids (list
+// them with GET /v1/agent/agents/{agent_id}/test-tools), so an export imports
+// cleanly within the same team and needs its tool ids remapped elsewhere.
+// System tools go by their tool name, the same in every team. folder_id puts
+// the test in a test folder of the workspace it is created in. An id that is
+// no folder there, as in an export from another team, is ignored and the test
+// is created outside any folder.
 func (s *AgentsTestsService) Create(ctx context.Context, params *AgentTestCreatePayload, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
 	if err := s.client.sendOp(ctx, &operation{
@@ -82,7 +82,7 @@ func (s *AgentsTestsService) Create(ctx context.Context, params *AgentTestCreate
 // Get sends GET /v1/agent/tests/{test_id}.
 //
 // Fetch one test's full definition. The body is also the export format: post
-// it to `POST /v1/agent/tests` to create a copy.
+// it to POST /v1/agent/tests to create a copy.
 func (s *AgentsTestsService) Get(ctx context.Context, testID string, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
 	if err := s.client.sendOp(ctx, &operation{
@@ -99,11 +99,11 @@ func (s *AgentsTestsService) Get(ctx context.Context, testID string, opts ...Req
 // Update sends PATCH /v1/agent/tests/{test_id}.
 //
 // Patch test fields. Omitted fields keep their value and null is rejected,
-// except `referenced_tool: null`, which turns a `tool` test into a check that
-// the agent calls no tool at all, and `folder_id: null`, which takes the test
-// out of its folder. A request that only sends `folder_id` moves the test and
-// leaves its `updated_at`. Attach and detach agents with `PUT` and `DELETE
-// /v1/agent/agents/{agent_id}/tests/{test_id}`.
+// except referenced_tool: null, which turns a tool test into a check that the
+// agent calls no tool at all, and folder_id: null, which takes the test out of
+// its folder. A request that only sends folder_id moves the test and leaves
+// its updated_at. Attach and detach agents with PUT and DELETE
+// /v1/agent/agents/{agent_id}/tests/{test_id}.
 func (s *AgentsTestsService) Update(ctx context.Context, testID string, params *AgentTestUpdatePayload, opts ...RequestOptions) (*AgentTest, error) {
 	var out AgentTest
 	if err := s.client.sendOp(ctx, &operation{

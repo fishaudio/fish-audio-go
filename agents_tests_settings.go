@@ -26,8 +26,8 @@ func (s AgentsTestsSettingsService) Format(f fmt.State, _ rune) {
 // Get sends GET /v1/agent/test-settings.
 //
 // Get the Tests settings of a workspace, the defaults every test in it uses
-// unless the test sets its own. `judge` judges the Single Turn and Simulation
-// tests without a `judge` of their own.
+// unless the test sets its own. judge judges the Single Turn and Simulation
+// tests without a judge of their own.
 func (s *AgentsTestsSettingsService) Get(ctx context.Context, params *TestsSettingsGetParams, opts ...RequestOptions) (*AgentTestSettings, error) {
 	var out AgentTestSettings
 	if err := s.client.sendOp(ctx, &operation{

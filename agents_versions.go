@@ -26,7 +26,7 @@ func (s AgentsVersionsService) Format(f fmt.State, _ rune) {
 
 // List sends GET /v1/agent/agents/{agent_id}/versions.
 //
-// The publish history, newest first. The version with `is_live: true` is what
+// The publish history, newest first. The version with is_live: true is what
 // new sessions run; after a rollback it is not necessarily the highest
 // version_number. Compare a version's config_hash with the draft's to detect
 // unpublished changes. A version published before a change in how the hash is
@@ -48,7 +48,7 @@ func (s *AgentsVersionsService) List(ctx context.Context, agentID string, params
 // One published version with its full frozen configuration snapshot —
 // including the current live version. Secrets inside the snapshot are redacted
 // the same way as the draft config. The snapshot equals the draft it froze,
-// except `config.updated_at`, which is the publish time.
+// except config.updated_at, which is the publish time.
 func (s *AgentsVersionsService) Get(ctx context.Context, agentID string, versionNumber int, opts ...RequestOptions) (*AgentVersion, error) {
 	var out AgentVersion
 	if err := s.client.sendOp(ctx, &operation{
@@ -65,9 +65,9 @@ func (s *AgentsVersionsService) Get(ctx context.Context, agentID string, version
 // Update sends PATCH /v1/agent/agents/{agent_id}/versions/{version_number}.
 //
 // Change the title and description of a published version, including the live
-// one. Only the labels change: the frozen configuration and its `config_hash`
-// stay as they were. An explicit `null` clears a label, an omitted field keeps
-// its value, and `{}` changes nothing.
+// one. Only the labels change: the frozen configuration and its config_hash
+// stay as they were. An explicit null clears a label, an omitted field keeps
+// its value, and {} changes nothing.
 func (s *AgentsVersionsService) Update(ctx context.Context, agentID string, versionNumber int, params *AgentVersionUpdatePayload, opts ...RequestOptions) (*AgentVersionSummary, error) {
 	var out AgentVersionSummary
 	if err := s.client.sendOp(ctx, &operation{
@@ -91,7 +91,7 @@ func (s *AgentsVersionsService) Update(ctx context.Context, agentID string, vers
 // switches back to the latest version after a rollback.
 //
 // Nothing is created and the draft is not touched: it keeps its current
-// content, including unpublished edits (`GET /config` shows a `config_hash`
+// content, including unpublished edits (GET /config shows a config_hash
 // different from the live version's if they differ). Sessions in progress keep
 // the version they started on; new sessions and incoming calls use the target
 // at once. Agent-level settings (name, description, public access, allowed
@@ -101,21 +101,21 @@ func (s *AgentsVersionsService) Update(ctx context.Context, agentID string, vers
 // Publishing after a rollback publishes the draft: if it differs from the live
 // version, a new version is created with the next version_number.
 //
-// The response is `version` (the live version, `is_live: true`),
-// `previous_version_number` and `changed`. If the target is already live,
-// nothing is written and `changed` is `false`. Every change is recorded: see
-// List Deployments.
+// The response is version (the live version, is_live: true),
+// previous_version_number and changed. If the target is already live, nothing
+// is written and changed is false. Every change is recorded: see List
+// Deployments.
 //
-// The body is optional: - `expected_live_version` switches only while that is
+// The body is optional: - expected_live_version switches only while that is
 // the live version number. Take it from List Agent Versions. Otherwise the
-// call returns 409 with `reason: "live_changed"` and `live_version_number`.
-// Nothing is written. - `reason` is stored on the deployment record.
+// call returns 409 with reason: "live_changed" and live_version_number.
+// Nothing is written. - reason is stored on the deployment record.
 //
-// 409 with `reason: "missing_references"` means the target version uses
+// 409 with reason: "missing_references" means the target version uses
 // something that no longer exists: a knowledge source's pinned revision or an
 // integration connection (deleted). A deleted knowledge source does not block
-// the rollback: the version keeps using it until the next publish. `missing`
-// lists each as `{type, id}`. Restore it or choose another version; the live
+// the rollback: the version keeps using it until the next publish. missing
+// lists each as {type, id}. Restore it or choose another version; the live
 // version stays.
 func (s *AgentsVersionsService) Rollback(ctx context.Context, agentID string, versionNumber int, params *VersionsRollbackParams, opts ...RequestOptions) (*AgentRollbackResult, error) {
 	var out AgentRollbackResult

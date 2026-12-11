@@ -27,12 +27,12 @@ func (s AgentsKnowledgeFoldersService) Format(f fmt.State, _ rune) {
 //
 // List your team's knowledge folders across all workspaces, newest first.
 // Folder names are unique per workspace, so two workspaces can each have a
-// "Support" folder: tell them apart by `workspace_id`. Paginate with `cursor`
-// (follow `next_cursor` while `has_more` is true) or with `page` for offset
-// pagination with a `total` count — the two are mutually exclusive. To list
-// the sources in a folder, call `GET
-// /v1/agent/knowledge-sources?folder_id=<folder_id>`; pass
-// `include_total=true` there for a count.
+// "Support" folder: tell them apart by workspace_id. Paginate with cursor
+// (follow next_cursor while has_more is true) or with page for offset
+// pagination with a total count — the two are mutually exclusive. To list the
+// sources in a folder, call GET
+// /v1/agent/knowledge-sources?folder_id=<folder_id>; pass include_total=true
+// there for a count.
 func (s *AgentsKnowledgeFoldersService) List(ctx context.Context, params *KnowledgeFoldersListParams, opts ...RequestOptions) (*Page[KnowledgeFolder], error) {
 	return list[KnowledgeFolder](ctx, s.client, &operation{
 		method: "GET",
@@ -46,7 +46,7 @@ func (s *AgentsKnowledgeFoldersService) List(ctx context.Context, params *Knowle
 //
 // Create a folder in the API key owner's default workspace. Returns 409 if
 // that workspace already has a folder with the same name (compared exactly,
-// case-sensitive). Put knowledge sources in it by passing `folder_id` when you
+// case-sensitive). Put knowledge sources in it by passing folder_id when you
 // create or update them.
 func (s *AgentsKnowledgeFoldersService) Create(ctx context.Context, params *KnowledgeFolderPayload, opts ...RequestOptions) (*KnowledgeFolder, error) {
 	var out KnowledgeFolder
@@ -84,7 +84,7 @@ func (s *AgentsKnowledgeFoldersService) Update(ctx context.Context, folderID str
 // Delete sends DELETE /v1/agent/knowledge-folders/{folder_id}.
 //
 // Delete a folder, empty or not. The knowledge sources inside it are not
-// deleted: they are taken out of the folder (`folder_id` becomes null).
+// deleted: they are taken out of the folder (folder_id becomes null).
 func (s *AgentsKnowledgeFoldersService) Delete(ctx context.Context, folderID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
