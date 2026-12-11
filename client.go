@@ -102,6 +102,9 @@ type Client struct {
 	timeout    time.Duration
 	timeoutSet bool
 	httpClient *http.Client
+	// agentHTTP is the client of client.Agents; see agentHTTPClient.
+	agentHTTP  *http.Client
+	maxRetries int
 
 	// audioClient and audioLimit serve HTTP text to speech in the default
 	// configuration (no WithTimeout, and no caller client with its own
@@ -116,6 +119,8 @@ type Client struct {
 	ASR     *ASRService
 	Voices  *VoicesService
 	Account *AccountService
+	// Agents is the Agent API: agents, sessions, calls, tools and the rest.
+	Agents *AgentsService
 }
 
 // NewClient creates a new Fish Audio API client.
@@ -123,18 +128,23 @@ type Client struct {
 // If no API key is provided via WithAPIKey, it will fall back to the FISH_API_KEY environment variable.
 func NewClient(opts ...ClientOption) *Client {
 	c := &Client{
-		baseURL: DefaultBaseURL,
-		timeout: DefaultTimeout,
+		baseURL:    DefaultBaseURL,
+		timeout:    DefaultTimeout,
+		maxRetries: defaultMaxRetries,
 	}
 
 	for _, opt := range opts {
 		opt(c)
 	}
 
-	// Fall back to env var if no API key was set via options
+	// Fall back to env var if no API key was set via options. Whitespace
+	// around the key, such as the newline at the end of a secret file, is
+	// not part of it; a key of only spaces is still a key given, and does
+	// not fall back.
 	if c.apiKey == "" {
 		c.apiKey = os.Getenv("FISH_API_KEY")
 	}
+	c.apiKey = strings.TrimSpace(c.apiKey)
 
 	defaultPolicy := !c.timeoutSet && (c.httpClient == nil || c.httpClient.Timeout <= 0)
 	switch {
@@ -164,6 +174,8 @@ func NewClient(opts ...ClientOption) *Client {
 	c.ASR = &ASRService{client: c}
 	c.Voices = &VoicesService{client: c}
 	c.Account = &AccountService{client: c}
+	c.agentHTTP = agentHTTPClient(c.httpClient)
+	c.Agents = newAgentsService(c)
 
 	return c
 }
@@ -215,7 +227,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	}
 
 	// Set headers
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -337,4 +349,12 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		b.Buffer.Write(p[:min(room, len(p))])
 	}
 	return len(p), nil
+}
+
+// setAuthorization sends the API key. Without a key no Authorization header
+// is sent: the API's public endpoints, such as an agent's widget, take none.
+func setAuthorization(h http.Header, apiKey string) {
+	if apiKey != "" {
+		h.Set("Authorization", "Bearer "+apiKey)
+	}
 }

@@ -2,7 +2,7 @@
 
 Every feature of the SDK with working examples. The [README](https://github.com/fishaudio/fish-audio-go#readme) is the short version, and the [package reference](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) lists every type and method. Package: [pkg.go.dev](https://pkg.go.dev/github.com/fishaudio/fish-audio-go) · [GitHub](https://github.com/fishaudio/fish-audio-go).
 
-**Contents:** [Installation](#installation) · [Authentication](#authentication) · [Quick start](#quick-start) · [Text-to-speech](#text-to-speech) · [Speech-to-text](#speech-to-text) · [Realtime speech-to-text](#realtime-speech-to-text) · [Real-time streaming](#real-time-streaming) · [Voice cloning](#voice-cloning) · [Resource clients](#resource-clients) · [Timeouts and long audio](#timeouts-and-long-audio) · [Error handling](#error-handling) · [Tracing](#tracing)
+**Contents:** [Installation](#installation) · [Authentication](#authentication) · [Quick start](#quick-start) · [Text-to-speech](#text-to-speech) · [Speech-to-text](#speech-to-text) · [Realtime speech-to-text](#realtime-speech-to-text) · [Real-time streaming](#real-time-streaming) · [Voice cloning](#voice-cloning) · [Voice agents](#voice-agents) · [Resource clients](#resource-clients) · [Timeouts and long audio](#timeouts-and-long-audio) · [Error handling](#error-handling) · [Tracing](#tracing)
 
 ## Installation
 
@@ -461,6 +461,259 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 
 [Learn more](https://docs.fish.audio/features/voice-cloning)
 
+## Voice agents
+
+`client.Agents` manages [voice agents](https://docs.fish.audio/agents/concepts): it creates and publishes them, starts sessions, reads conversations, runs tests, and more. Package `webhooks` checks that a webhook really comes from Fish Audio. This program does the first steps end to end; it then runs a web server, so it keeps running:
+
+<!-- example: skip runs a web server and creates an agent that stays -->
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+
+	fishaudio "github.com/fishaudio/fish-audio-go"
+	"github.com/fishaudio/fish-audio-go/webhooks"
+)
+
+func main() {
+	ctx := context.Background()
+	client := fishaudio.NewClient() // reads FISH_API_KEY
+
+	// 1. Create an agent. Config has the fields of its configuration, such
+	// as the prompt and the voice; see docs.fish.audio/agents/build/configuration.
+	agent, err := client.Agents.Create(ctx, &fishaudio.AgentCreatePayload{
+		Name:        "Front desk",
+		Description: fishaudio.Value("Answers questions about opening hours"),
+		Avatar: fishaudio.Value(fishaudio.AgentAvatar{
+			OfOrb: &fishaudio.AgentOrbAvatar{Color1: "#2563eb", Color2: "#22d3ee"},
+		}),
+		Config: fishaudio.Value(fishaudio.AgentConfigPatch{
+			Prompt: fishaudio.Value(fishaudio.AgentPromptPatch{
+				SystemPrompt: fishaudio.Value("You answer questions about our opening hours. Be brief."),
+			}),
+		}),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 2. Update it. An update sends only the fields you set:
+	agent, err = client.Agents.Update(ctx, agent.AgentID, &fishaudio.AgentUpdatePayload{
+		Name:   fishaudio.Value("Front desk (EN)"),       // set a value
+		Avatar: fishaudio.Null[fishaudio.AgentAvatar](), // set null: back to the default avatar
+		// Description is left out: unchanged.
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 3. Publish it and start a session. In your app, a route of your server
+	// does this when a user starts a call, and returns session as JSON: the
+	// web SDK joins with its Token at its LivekitURL.
+	if _, err := client.Agents.Publish(ctx, agent.AgentID, nil); err != nil {
+		log.Fatal(err)
+	}
+	session, err := client.Agents.Sessions.Create(ctx, &fishaudio.AgentSessionCreatePayload{AgentID: agent.AgentID})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("agent", agent.AgentID, "session", session.SessionID)
+
+	// 4. Receive the agent's webhooks.
+	http.HandleFunc("/fish/webhooks", handleWebhook)
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+func handleWebhook(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // read at most 10 MiB before the check
+	body, err := io.ReadAll(r.Body)                  // the raw body: the signature covers its bytes
+	if err != nil {
+		http.Error(w, "cannot read the body", http.StatusBadRequest)
+		return
+	}
+	event, err := webhooks.Unwrap(body, r.Header, os.Getenv("FISH_WEBHOOK_SECRET"))
+	var forged *webhooks.SignatureError
+	var malformed *webhooks.PayloadError
+	switch {
+	case errors.As(err, &forged):
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	case errors.As(err, &malformed):
+		http.Error(w, "bad payload", http.StatusBadRequest)
+		return
+	case err != nil:
+		// Such as a missing secret: our fault, and a 5xx makes the platform
+		// send the webhook again.
+		log.Print(err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if ended := event.Payload.OfCallEnded; ended != nil {
+		reason, _ := ended.EndedReason.Get()
+		log.Printf("call %s ended: %s", ended.Session.SessionID, reason)
+	}
+	// Other events: event.Kind names them, event.Payload.RawJSON() has them.
+	w.WriteHeader(http.StatusNoContent)
+}
+```
+
+Run it with `FISH_API_KEY` set and `FISH_WEBHOOK_SECRET` set to a secret you choose. Then add `https://<your server>/fish/webhooks` with that secret to the agent's [webhooks](https://docs.fish.audio/agents/monitor/webhooks#configure-the-endpoint): on its **Webhooks** page in the console, or in `webhooks.post_call` of its configuration with `client.Agents.Config.Update`, and publish again: sessions started after that send their webhooks. Delete the agent with `client.Agents.Delete(ctx, agentID)` when you are done.
+
+`client.Agents.Get` returns the agent; `client.Agents.Config.Get` returns its configuration (the prompt, the voice and the rest), and `client.Agents.Config.Update` changes the draft, which `Publish` puts live.
+
+Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoint/agent/create-agent) has a method, named as in the Python and JavaScript SDKs: `agents.sessions.create` is `client.Agents.Sessions.Create`, `agents.tests.batches.get` is `client.Agents.Tests.Batches.Get`. IDs in the path come first, then the parameters, then optional `RequestOptions`.
+
+### Optional fields: `Opt[T]`
+
+A field the API may leave out, or that may be null, is an `Opt[T]`. In a request, it has three states, which an update needs:
+
+| You write | Sent | Means, in an update |
+| --- | --- | --- |
+| nothing (the zero value) | the field is left out | leave it unchanged |
+| `fishaudio.Value(v)` | `"field": v` | set it to `v` |
+| `fishaudio.Null[T]()` | `"field": null` | clear it, where the API documents what null does |
+
+The API decides what null does for each field. For an agent's `Avatar`, null goes back to the default avatar, as in the program above. For its `Description`, the API ignores null today: send `fishaudio.Value("")` to clear it.
+
+`Value` takes its type from its argument, so a field of an enum type needs a typed constant, such as `fishaudio.Value(fishaudio.AgentsListParamsPublicationStateLive)`, not a string. A required field is a plain Go type, such as `Name string`.
+
+In a response, read an `Opt` with `Get`, which also says whether it was there, or with `Or` and a default:
+
+<!-- example: skip needs the id of one of your agents -->
+```go
+agent, err := client.Agents.Get(ctx, agentID)
+if err != nil {
+	log.Fatal(err)
+}
+if description, ok := agent.Description.Get(); ok {
+	fmt.Println(description)
+}
+fmt.Println(agent.Description.Or("(no description)"))
+fmt.Println(agent.Description.IsNull()) // true when the API sent null
+```
+
+Every response type also has `RawJSON()`, the object as the API sent it, with fields and values this version of the SDK does not know. A value of an unexpected type does not fail the call: that field is left at its zero value (or absent), and `RawJSON()` still has it.
+
+A field that holds one of several kinds of object, such as an agent's avatar or an item of a session, has one pointer field per kind, and the one that is set is the kind the API sent: `avatar.OfOrb`, `avatar.OfImage`. A kind this version does not know leaves them all nil, with the object in `RawJSON()`.
+
+### Lists and pages
+
+A list returns its first page. `Items` holds that page; `Iter` goes on through the next pages as you read:
+
+```go
+page, err := client.Agents.List(ctx, nil)
+if err != nil {
+	log.Fatal(err)
+}
+it := page.Iter()
+for it.Next() {
+	fmt.Println(it.Current().AgentID, it.Current().Name)
+}
+if err := it.Err(); err != nil {
+	log.Fatal(err)
+}
+```
+
+With Go 1.23 or later, `page.All()` works with `range`. Your own `go.mod` must then say `go 1.23` or later, or the file that uses it must start with `//go:build go1.23`:
+
+<!-- example: skip needs go 1.23 in the caller's go.mod -->
+```go
+for agent, err := range page.All() {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(agent.AgentID, agent.Name)
+}
+```
+
+`page.NextPage(ctx)` asks for one page at a time and returns nil after the last. The SDK stops when the API says there are no more pages, and when a cursor comes back that it already asked for.
+
+### Files
+
+A knowledge source or a background sound is uploaded as a `fishaudio.File`. A file named `.md`, `.markdown`, `.txt` or `.text` is sent as text unless you set `ContentType`; the API refuses a text file sent as binary. The SDK reads the file whole before it sends the request.
+
+With `AgentID`, the source belongs to that agent and is added to its draft: publish to put it live. Without it, the source is shared in your workspace and no agent uses it yet.
+
+<!-- example: skip uploads a file of yours to an agent of yours -->
+```go
+f, err := os.Open("faq.md")
+if err != nil {
+	log.Fatal(err)
+}
+defer f.Close()
+source, err := client.Agents.Knowledge.Sources.Create(ctx, &fishaudio.KnowledgeSourcesCreateParams{
+	Source:  fishaudio.File{Name: "faq.md", Content: f},
+	AgentID: fishaudio.Value(agentID),
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(source.KnowledgeSourceID)
+```
+
+### Webhooks, inbound calls and tool requests
+
+`webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON.
+
+A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the body its template makes, so check it with `webhooks.Verify(body, header, secret)`, which returns the body to decode into your own type.
+
+Both need the raw body as it arrived: the signature covers its exact bytes, so a body that was decoded and encoded again does not match. They return a `*webhooks.SignatureError` when the request is not proven to come from Fish Audio (answer 401) and a `*webhooks.PayloadError` when the signature is right but the body is not what they read. While you rotate a secret, pass both. An empty secret is refused, so pass only the ones that are set:
+
+```go
+var secrets []string
+for _, name := range []string{"FISH_WEBHOOK_SECRET", "FISH_WEBHOOK_SECRET_OLD"} {
+	if secret := os.Getenv(name); secret != "" {
+		secrets = append(secrets, secret)
+	}
+}
+event, err := webhooks.Unwrap(body, r.Header, secrets...)
+```
+
+### Test batches
+
+`client.Agents.Tests.Batches.Wait` waits until every run of a batch has finished. A finished batch is not a passed one: compare `Passed` with `RunCount`. The agent needs [tests](https://docs.fish.audio/agents/test/agent-tests) first, and test runs are billed.
+
+<!-- example: skip runs the billed tests of an agent of yours -->
+```go
+batch, err := client.Agents.Tests.Batches.Create(ctx, agentID, &fishaudio.TestsBatchesCreateParams{All: fishaudio.Value(true)})
+if err != nil {
+	log.Fatal(err)
+}
+batch, err = client.Agents.Tests.Batches.Wait(ctx, agentID, batch.BatchID)
+if err != nil {
+	log.Fatal(err) // a *fishaudio.BatchTimeoutError after 30 minutes, or at ctx's deadline
+}
+fmt.Printf("%d of %d passed\n", batch.Passed, batch.RunCount)
+```
+
+### Retries, timeouts and errors
+
+The SDK sends a read again on 408, 429, 5xx and a lost connection, twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. A write is sent once: when its connection is lost after the request went out, the error says the API may have processed it, so check before you send it again. `client.Agents.Calls.Create`, which dials a phone, is sent again with one `Idempotency-Key`, so a retry never dials twice; pass `RequestOptions{IdempotencyKey: fishaudio.Value(key)}` to keep the key across your own retries.
+
+Set the number of retries with `fishaudio.WithMaxRetries(n)` on the client or `RequestOptions{MaxRetries: fishaudio.Value(n)}` on a call. Each attempt has its own time limit: the client's (`WithTimeout`), or `RequestOptions.Timeout` for one call; a timeout is not sent again. A 409 is a `*fishaudio.ConflictError`, and every `APIError` has the API's `Reason`, the fields that failed validation in `Errors`, and `RequestID`.
+
+### Operations without a method
+
+`client.Request` calls an operation of the API that this version of the SDK has no method for yet, with the client's key, retries (for a GET) and errors. It returns the status, headers and body bytes, so it also works for audio. Escape an id you put in the path with `url.PathEscape`:
+
+```go
+resp, err := client.Request(ctx, "GET", "/v1/agent/llm-models", nil)
+if err != nil {
+	log.Fatal(err)
+}
+var models map[string]any
+if err := resp.JSON(&models); err != nil {
+	log.Fatal(err)
+}
+```
+
 ## Resource Clients
 
 | Resource         | Description      | Key Methods                              |
@@ -469,6 +722,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 | `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
+| `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
 
@@ -549,6 +803,7 @@ if err != nil {
 | 402 | `*PaymentRequiredError` (no API credit for the model, or the key reached its spend limit) |
 | 403 | `*PermissionError` |
 | 404 | `*NotFoundError` |
+| 409 | `*ConflictError` |
 | 422 | `*ValidationError` |
 | 429 | `*RateLimitError` |
 | 500 and above | `*ServerError` |

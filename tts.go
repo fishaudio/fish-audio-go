@@ -1099,13 +1099,14 @@ func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
 			header[k] = append([]string(nil), v...)
 		}
 	}
-	authorization := "Bearer " + apiKey
+	// Without a key and without the caller's, no Authorization is sent.
+	authorization, authorized := "Bearer "+apiKey, apiKey != ""
 	// With two spellings, the last value in key order, so every run sends
 	// the same one.
 	sort.Strings(authorizationKeys)
 	for _, k := range authorizationKeys {
 		if v := extra[k]; len(v) > 0 {
-			authorization = v[len(v)-1]
+			authorization, authorized = v[len(v)-1], true
 		}
 	}
 	// Every value the caller gave, in key order, so that two spellings of
@@ -1115,7 +1116,9 @@ func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
 	for _, k := range userAgentKeys {
 		callerUserAgent = append(callerUserAgent, extra[k]...)
 	}
-	header.Set("Authorization", authorization)
+	if authorized {
+		header.Set("Authorization", authorization)
+	}
 	// Without this, the handshake would carry Go's default Go-http-client/1.1.
 	header.Set("User-Agent", userAgentWith(strings.Join(callerUserAgent, " ")))
 	if model != "" {

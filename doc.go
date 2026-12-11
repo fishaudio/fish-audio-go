@@ -1,5 +1,5 @@
 // Package fishaudio is the official Go library for the Fish Audio API:
-// text-to-speech, speech-to-text and voice cloning.
+// text-to-speech, speech-to-text, voice cloning and voice agents.
 //
 // Create a client (it reads the API key from FISH_API_KEY) and generate audio:
 //
@@ -18,8 +18,9 @@
 // Model: fishaudio.ModelS3ProFree, the same model at $0 under fair-use limits.
 //
 // The services are client.TTS (text-to-speech, also over a WebSocket),
-// client.ASR (speech-to-text, also realtime), client.Voices (voice models)
-// and client.Account (API credit).
+// client.ASR (speech-to-text, also realtime), client.Voices (voice models),
+// client.Account (API credit) and client.Agents (voice agents; package
+// webhooks checks the requests they send to your server).
 //
 // An HTTP error response, including a refused WebSocket connection, is an
 // *APIError, or a typed error such as *PaymentRequiredError that wraps it.

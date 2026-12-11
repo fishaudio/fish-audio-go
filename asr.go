@@ -225,7 +225,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+s.client.apiKey)
+	setAuthorization(req.Header, s.client.apiKey)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("User-Agent", userAgent)
 	if params.Model != "" {

@@ -1,0 +1,192 @@
+// Code generated from the Fish Audio API specification. DO NOT EDIT.
+
+package fishaudio
+
+import (
+	"context"
+	"fmt"
+)
+
+// AgentsSessionsService is client.Agents.Sessions.
+type AgentsSessionsService struct {
+	client *Client
+}
+
+func newAgentsSessionsService(c *Client) *AgentsSessionsService {
+	return &AgentsSessionsService{
+		client: c,
+	}
+}
+
+// Format prints the service without the client's API key.
+func (s AgentsSessionsService) Format(f fmt.State, _ rune) {
+	formatService(f, "AgentsSessionsService", s.client)
+}
+
+// List sends GET /v1/agent/sessions.
+//
+// List your team's sessions, newest first. Filter by agent, status,
+// conversation status, end reason, rejection reason, caller number, SIP
+// Call-ID, end user ID, call_sid, or creation time. Paginate with `cursor`
+// (recommended; follow `next_cursor` while `has_more` is true) or with `page`
+// for offset pagination with a `total` count. The two are mutually exclusive.
+func (s *AgentsSessionsService) List(ctx context.Context, params *SessionsListParams, opts ...RequestOptions) (*Page[AgentSessionSummary], error) {
+	return list[AgentSessionSummary](ctx, s.client, &operation{
+		method: "GET",
+		path:   "/v1/agent/sessions",
+		params: params,
+		retry:  retryRead,
+	}, "sessions", opts)
+}
+
+// Create sends POST /v1/agent/sessions.
+//
+// Start a conversation session with an agent and receive a join token for the
+// session transport (currently LiveKit WebRTC). Authenticate with an API key
+// to start sessions with any agent in your team; without credentials only
+// agents published as public are reachable, and when the agent restricts
+// origins the request `Origin` must match its allowed origins.
+//
+// This call only issues the join token. The conversation starts when a client
+// (the web SDK or the widget) joins with it, so create a session when a user
+// starts a call, one per call. A session that no client joins before
+// `expires_at` ends as `failed`.
+//
+// `language` (and `overrides.language`) accepts `en`, `ja`, `zh`, `ko`, `es`,
+// `fr`, `de`, `pt`, `it`, `nl`; anything else is 422. Omit it to use the
+// agent's configured speaking language.
+//
+// `overrides.asr.model` picks the speech recognition model for this session,
+// nested like the agent config's `asr` section and with the same values as
+// `asr.model`. It needs an API key.
+//
+// `overrides.llm.fallback` replaces the agent's `llm.fallback` for this
+// session, with the same shape and rules; each `custom` model needs its
+// `api_key`. It needs an API key and `llm.fallback` in the agent's
+// `overrides_allowed`.
+//
+// When every concurrent line of your team is in use the answer is 429 with
+// `code: concurrency_limit_exceeded`, a `retry_after` in seconds and a
+// `Retry-After` header. The limit of a pay as you go team grows with its total
+// top-ups, and burst admits sessions above it.
+func (s *AgentsSessionsService) Create(ctx context.Context, params *AgentSessionCreatePayload, opts ...RequestOptions) (*AgentSessionToken, error) {
+	var out AgentSessionToken
+	if err := s.client.sendOp(ctx, &operation{
+		method: "POST",
+		path:   "/v1/agent/sessions",
+		params: params,
+		body:   "json",
+		retry:  retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Get sends GET /v1/agent/sessions/{session_id}.
+//
+// Fetch one session's full detail: status, timing, and the conversation
+// timeline (transcript turns interleaved with tool calls, in order). Add
+// `include=turns` for each turn's latency; it is not returned by default.
+func (s *AgentsSessionsService) Get(ctx context.Context, sessionID string, params *SessionsGetParams, opts ...RequestOptions) (*AgentSession, error) {
+	var out AgentSession
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "GET",
+		path:       "/v1/agent/sessions/{session_id}",
+		pathParams: []string{sessionID},
+		params:     params,
+		retry:      retryRead,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// End sends POST /v1/agent/sessions/{session_id}/end.
+//
+// Hang up a live session: the agent disconnects and the call terminates. The
+// session record, transcript, and recording are retained and stay readable.
+func (s *AgentsSessionsService) End(ctx context.Context, sessionID string, opts ...RequestOptions) error {
+	return s.client.sendOp(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/sessions/{session_id}/end",
+		pathParams: []string{sessionID},
+		retry:      retryNever,
+		noContent:  true,
+	}, opts, nil)
+}
+
+// Listen sends POST /v1/agent/sessions/{session_id}/listen.
+//
+// Issue short-lived, hidden, subscribe-only LiveKit credentials to monitor an
+// active phone or web session in real time. The observer cannot publish audio
+// or data and is hidden from the caller and agent. Returns 409 if the session
+// is not currently active.
+func (s *AgentsSessionsService) Listen(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionListenToken, error) {
+	var out AgentSessionListenToken
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/sessions/{session_id}/listen",
+		pathParams: []string{sessionID},
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetRecording sends GET /v1/agent/sessions/{session_id}/recording.
+//
+// Return time-limited download URLs for the session's audio recording, one per
+// speaker track (agent and user are recorded separately).
+func (s *AgentsSessionsService) GetRecording(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionRecording, error) {
+	var out AgentSessionRecording
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "GET",
+		path:       "/v1/agent/sessions/{session_id}/recording",
+		pathParams: []string{sessionID},
+		retry:      retryRead,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RerunAnalysis sends POST /v1/agent/sessions/{session_id}/analysis/rerun.
+//
+// Run the session's post-call analysis again when the first run did not give
+// you a usable result. There is no request body.
+//
+// Only an analysis that ended in `error` or `skipped`, one that finished on a
+// transcript that was still incomplete, or one that is stuck can be rerun. An
+// analysis is stuck when it has been `queued` for more than 5 minutes, or
+// `running` for more than 15 minutes (its processing lease has expired). Any
+// other analysis returns 409. A session whose content has been deleted under
+// the data retention policy returns 410. A session with no analysis record
+// returns 404 with `Analysis not found`.
+//
+// The rerun uses the analysis settings that were pinned when the session
+// started, so changing the agent's analysis settings afterwards does not
+// change what a rerun produces. An analysis that completed on a full
+// transcript is rejected with 409.
+//
+// The call returns 201 with the analysis as it stands right after it was
+// queued: `status` is usually `queued` and the results are empty. The run
+// finishes in the background, so poll `GET /v1/agent/sessions/{session_id}`
+// and read its `analysis` for the outcome. A finished rerun sends the
+// `call.analyzed` webhook again.
+//
+// Each team can make 30 of these calls per minute; the 31st within the same
+// minute returns 429 and the count starts again the next minute.
+func (s *AgentsSessionsService) RerunAnalysis(ctx context.Context, sessionID string, opts ...RequestOptions) (*AgentSessionAnalysisResult, error) {
+	var out AgentSessionAnalysisResult
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/sessions/{session_id}/analysis/rerun",
+		pathParams: []string{sessionID},
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

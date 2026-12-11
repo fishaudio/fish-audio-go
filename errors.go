@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -26,6 +28,29 @@ type APIError struct {
 	Body       string
 	// Header holds the headers of the error response.
 	Header http.Header `json:"-"`
+	// Reason is the machine-readable cause the API gives, such as
+	// "agent_not_published" or "idempotency_key_conflict": the body's
+	// "reason", else its "code". Empty when the body has neither.
+	Reason string `json:"-"`
+	// Errors lists the fields that failed validation, from a 422 body: the
+	// entries that are objects with a field or a message.
+	Errors []FieldError `json:"-"`
+	// RetryAfter is how long the API asks the caller to wait before sending
+	// again, from the Retry-After header or the body's "retry_after";
+	// absent when it asks for nothing.
+	RetryAfter Opt[time.Duration] `json:"-"`
+	// RequestID identifies the request to Fish Audio support: the
+	// x-request-id header, else the body's "request_id".
+	RequestID string `json:"-"`
+}
+
+// FieldError is one field that failed validation, in the API's 422 body.
+type FieldError struct {
+	Field string `json:"field"`
+	// In is where the field was sent, such as "query" or "body".
+	In      string `json:"in"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 func (e *APIError) Error() string {
@@ -56,6 +81,22 @@ type PaymentRequiredError struct {
 
 // Unwrap lets errors.As match the embedded *APIError.
 func (e *PaymentRequiredError) Unwrap() error {
+	if e.APIError == nil {
+		return nil
+	}
+	return e.APIError
+}
+
+// ConflictError is raised when the request conflicts with the state of a
+// resource (409), such as a session for an agent that is not published, or a
+// call whose idempotency key belongs to a request still in progress. Reason
+// tells them apart.
+type ConflictError struct {
+	*APIError
+}
+
+// Unwrap lets errors.As match the embedded *APIError.
+func (e *ConflictError) Unwrap() error {
 	if e.APIError == nil {
 		return nil
 	}
@@ -577,6 +618,7 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 		Body:       body,
 		Header:     header,
 	}
+	addErrorDetails(base, body, header)
 
 	switch statusCode {
 	case 400:
@@ -589,6 +631,8 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 		return &PermissionError{APIError: base}
 	case 404:
 		return &NotFoundError{APIError: base}
+	case 409:
+		return &ConflictError{APIError: base}
 	case 422:
 		return &ValidationError{APIError: base}
 	case 429:
@@ -625,4 +669,80 @@ func (e *refusedHandshakeError) As(target any) bool {
 
 func (e *refusedHandshakeError) Is(target error) bool {
 	return errors.Is(e.api, target)
+}
+
+// addErrorDetails fills the fields of e that come from the body and headers
+// of an error response: Reason, Errors, RetryAfter and RequestID. A body that
+// is not a JSON object leaves the body's part empty.
+func addErrorDetails(e *APIError, body string, header http.Header) {
+	var parsed struct {
+		Reason     json.RawMessage `json:"reason"`
+		Code       json.RawMessage `json:"code"`
+		Errors     json.RawMessage `json:"errors"`
+		RetryAfter json.RawMessage `json:"retry_after"`
+		RequestID  json.RawMessage `json:"request_id"`
+	}
+	if len(body) <= maxParsed && json.Unmarshal([]byte(strings.TrimPrefix(body, "\xef\xbb\xbf")), &parsed) != nil {
+		parsed.Reason, parsed.Code, parsed.Errors, parsed.RetryAfter, parsed.RequestID = nil, nil, nil, nil, nil
+	}
+	text := func(raw json.RawMessage) string {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return ""
+		}
+		return strings.TrimSpace(s)
+	}
+	if e.Reason = text(parsed.Reason); e.Reason == "" {
+		e.Reason = text(parsed.Code)
+	}
+	var entries []json.RawMessage
+	if json.Unmarshal(parsed.Errors, &entries) == nil {
+		for _, entry := range entries {
+			var f FieldError
+			// An object of another shape is kept with what it has; an entry
+			// that is no object, or has none of the fields of a FieldError,
+			// says nothing.
+			if !isObject(entry) {
+				continue
+			}
+			_ = json.Unmarshal(entry, &f)
+			if f != (FieldError{}) {
+				e.Errors = append(e.Errors, f)
+			}
+		}
+	}
+	if e.RequestID = strings.TrimSpace(header.Get("X-Request-Id")); e.RequestID == "" {
+		e.RequestID = text(parsed.RequestID)
+	}
+	if wait, ok := retryAfterHeader(header.Get("Retry-After"), time.Now()); ok {
+		e.RetryAfter = Value(wait)
+	} else if wait, ok := retryAfterHeader(string(parsed.RetryAfter), time.Now()); ok {
+		// A number of seconds (the parser wants a digit first); null or
+		// any other value asks for nothing.
+		e.RetryAfter = Value(wait)
+	}
+}
+
+// retryAfterHeader reads a Retry-After value: whole seconds, or an HTTP date
+// (a date in the past is no wait). It reports false for anything else.
+func retryAfterHeader(value string, now time.Time) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	if seconds, err := strconv.ParseFloat(value, 64); err == nil && value[0] >= '0' && value[0] <= '9' {
+		if seconds > float64(math.MaxInt64/int64(time.Second)) {
+			// Longer than a Duration holds: far longer than anyone waits.
+			return time.Duration(math.MaxInt64), true
+		}
+		return time.Duration(seconds * float64(time.Second)), true
+	}
+	when, err := http.ParseTime(value)
+	if err != nil {
+		return 0, false
+	}
+	if wait := when.Sub(now); wait > 0 {
+		return wait, true
+	}
+	return 0, true
 }

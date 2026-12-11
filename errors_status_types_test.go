@@ -93,7 +93,7 @@ func TestNewAPIError_400And402Types(t *testing.T) {
 	}
 }
 
-// Every status from 400 to 599 has the expected type; only 400 and 402 changed.
+// Every status from 400 to 599 has the expected type.
 func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 	for status := 400; status <= 599; status++ {
 		err := newAPIError(status, "", "{}", nil)
@@ -113,6 +113,8 @@ func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 			want = "*fishaudio.PermissionError"
 		case status == 404:
 			want = "*fishaudio.NotFoundError"
+		case status == 409:
+			want = "*fishaudio.ConflictError"
 		case status == 422:
 			want = "*fishaudio.ValidationError"
 		case status == 429:
@@ -248,5 +250,31 @@ func TestStatusTypes_EveryPath(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A 409 is now a *ConflictError, also from the calls that came before the
+// Agent API. errors.As with *APIError matches it as before, with the same
+// fields and text.
+func TestConflictError_ExistingCalls(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(409)
+		_, _ = w.Write([]byte(`{"message":"voice is being trained","reason":"busy"}`))
+	}))
+	defer srv.Close()
+	client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL))
+	_, err := client.Voices.Get(context.Background(), "voice-1")
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 409 || err.Error() != "HTTP 409: voice is being trained" {
+		t.Fatalf("errors.As(*APIError): %v, err %v", apiErr, err)
+	}
+	var conflict *ConflictError
+	if !errors.As(err, &conflict) || conflict.APIError != apiErr || conflict.Reason != "busy" {
+		t.Fatalf("errors.As(*ConflictError): %v", conflict)
+	}
+	if errors.Unwrap(err) != apiErr {
+		t.Errorf("Unwrap = %v, want the APIError", errors.Unwrap(err))
 	}
 }

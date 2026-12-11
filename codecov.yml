@@ -1,0 +1,6 @@
+# agents_*.go are generated from the API specification (fishaudio/docs,
+# scripts/sdk). The fixture test checks each generated operation on the wire,
+# so they are not counted line by line. Hand-written files do not start with
+# agents_.
+ignore:
+  - "agents_*.go"
