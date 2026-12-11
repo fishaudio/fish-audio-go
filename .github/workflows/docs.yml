@@ -28,8 +28,8 @@ jobs:
 
       - name: Generate API documentation
         working-directory: sdk
-        # Both packages go into the one file that copy_docs.py copies: the
-        # root package, then webhooks.
+        # Both packages go into one file, the root package then webhooks;
+        # copy_docs.py splits it into the reference pages.
         run: gomarkdoc -o build/docs/fishaudio.md . ./webhooks
 
       - name: Checkout docs
