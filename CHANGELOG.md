@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/fishaudio/fish-audio-go/compare/v1.8.0...v1.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **agents:** credentials are masked when a response is printed; doc comments without markdown backticks ([#79](https://github.com/fishaudio/fish-audio-go/issues/79)) ([837a275](https://github.com/fishaudio/fish-audio-go/commit/837a275d568729d601d718be7f51af5f7213f5a5))
+
 ## [1.8.0](https://github.com/fishaudio/fish-audio-go/compare/v1.7.1...v1.8.0) (2026-12-11)
 
 
