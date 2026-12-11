@@ -12844,7 +12844,7 @@ type WhatsAppAccount struct {
 	// The verify token to enter next to the callback URL in your Meta app's
 	// webhook settings. Not a secret of the platform: it is the handshake value
 	// Meta sends back.
-	WebhookVerifyToken string `json:"webhook_verify_token"`
+	WebhookVerifyToken string `json:"webhook_verify_token" fishaudio:"sensitive"`
 	// When Meta's webhook handshake last succeeded. null until you have entered
 	// the callback URL and verify token in Meta and Meta has verified them; calls
 	// cannot reach your agent before that.
