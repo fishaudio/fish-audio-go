@@ -95,11 +95,13 @@ Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or 
 
 ## Errors
 
-A call the API answered with an error status returns a `*fishaudio.APIError`, or a typed error that wraps it, such as `*fishaudio.RateLimitError`. A call that got no answer because the connection failed or timed out returns a `*fishaudio.ConnectionError`; when your context was canceled or its deadline passed, you get the context's error instead. For example, send a read once more only when the connection failed:
+If the API returns an HTTP error status, use `errors.As` to match `*fishaudio.APIError` or a specific type such as `*fishaudio.RateLimitError`. If the connection fails or times out before a response, `errors.As` finds an `*fishaudio.APIConnectionError`. If your context ends the call, check the context error or its cause instead.
+
+This example retries a read once if the connection fails without a timeout.
 
 ```go
 voices, err := client.Voices.List(ctx, nil)
-var connErr *fishaudio.ConnectionError
+var connErr *fishaudio.APIConnectionError
 if errors.As(err, &connErr) && !connErr.Timeout() {
 	voices, err = client.Voices.List(ctx, nil) // a read is safe to send again
 }

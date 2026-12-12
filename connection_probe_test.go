@@ -6,7 +6,7 @@ package fishaudio
 //
 //	FISHAUDIO_PROBE_OUT=/tmp/v183.json go test -run TestConnectionProbeRecord .
 //
-// connection_error_test.go compares the answers of this version with them.
+// api_connection_error_test.go compares the answers of this version with them.
 
 import (
 	"context"

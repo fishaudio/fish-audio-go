@@ -771,7 +771,7 @@ func TestWebSocketAudioStream_ErrorQueuedBeforeClose(t *testing.T) {
 	}
 }
 
-func TestTTSService_StreamWebSocket_ConnectionError(t *testing.T) {
+func TestTTSService_StreamWebSocket_APIConnectionError(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL("http://127.0.0.1:1"))
 
 	textChan := make(chan string)

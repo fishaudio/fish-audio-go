@@ -56,7 +56,7 @@ func WithTimeout(timeout time.Duration) ClientOption {
 
 // WithMaxRetries sets how many times a call of client.Agents, or a GET sent
 // with Client.Request, that may be sent again is sent again, at most: a
-// read, on a *ConnectionError that is not a timeout (no answer, or one lost
+// read, on an *APIConnectionError that is not a timeout (no answer, or one lost
 // while it was read), 408, 429 or 5xx, and a dial (Agents.Calls.Create) also
 // while its first attempt is in progress. The default is 2; 0 turns it off.
 // Other writes, and Client.Request with another method, are always sent

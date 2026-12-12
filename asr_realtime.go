@@ -163,8 +163,8 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		}
 		ended, err := startupError(ctx, err)
 		if !ended {
-			// Err holds a *ConnectionError around the dial's error.
-			err = newConnectionError(err)
+			// Err holds an *APIConnectionError around the dial's error.
+			err = newAPIConnectionError(err)
 		}
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}

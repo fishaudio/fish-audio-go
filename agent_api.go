@@ -200,8 +200,8 @@ func (c *Client) redact(err error) error {
 			return err
 		}
 	}
-	// A *ConnectionError is taken out with errors.As and printed by itself.
-	var conn *ConnectionError
+	// An *APIConnectionError is taken out with errors.As and printed by itself.
+	var conn *APIConnectionError
 	if errors.As(err, &conn) && strings.Contains(conn.Error(), key) {
 		conn.msg = strings.ReplaceAll(conn.Error(), key, "[redacted]")
 		if !strings.Contains(err.Error(), key) {
@@ -419,22 +419,22 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 		// as ResponseHeaderTimeout.
 		msg := fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
 			op.endpoint(), limit, check)
-		return &timeoutError{msg: msg, err: err, conn: &ConnectionError{err: err, msg: msg, timeout: true}}
+		return &timeoutError{msg: msg, err: err, conn: &APIConnectionError{err: err, msg: msg, timeout: true}}
 	}
 	// A failed attempt that got no response, or whose response was lost
 	// before its end. It is sent again for a read.
-	return &ConnectionError{err: fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)}
+	return &APIConnectionError{err: fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)}
 }
 
 // timeoutError is an attempt that did not get its answer within its time
 // limit. It is never sent again. errors.Is(err, context.DeadlineExceeded)
-// is true, and so is Timeout(). errors.As finds a *ConnectionError in it,
+// is true, and so is Timeout(). errors.As finds an *APIConnectionError in it,
 // whose Timeout is true; Unwrap gives the transport's error, as before
-// ConnectionError existed.
+// APIConnectionError existed.
 type timeoutError struct {
 	msg  string
 	err  error
-	conn *ConnectionError
+	conn *APIConnectionError
 }
 
 func (e *timeoutError) Error() string { return e.msg }
@@ -444,9 +444,9 @@ func (e *timeoutError) Is(target error) bool {
 	return target == context.DeadlineExceeded
 }
 
-// As gives errors.As the *ConnectionError.
+// As gives errors.As the *APIConnectionError.
 func (e *timeoutError) As(target any) bool {
-	if p, ok := target.(**ConnectionError); ok && e.conn != nil {
+	if p, ok := target.(**APIConnectionError); ok && e.conn != nil {
 		*p = e.conn
 		return true
 	}
@@ -492,7 +492,7 @@ func hideIdempotencyKey(h http.Header) {
 // retryDelay says whether a failed attempt may be sent again, and after how
 // long.
 func retryDelay(err error, op *operation, retries int) (time.Duration, bool) {
-	var conn *ConnectionError
+	var conn *APIConnectionError
 	if errors.As(err, &conn) && !conn.Timeout() {
 		return backoff(retries), true
 	}

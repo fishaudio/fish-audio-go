@@ -9,13 +9,13 @@ import (
 	"net/url"
 )
 
-// ConnectionError is returned when a call got no answer from the API because
+// APIConnectionError is returned when a call got no answer from the API because
 // the connection failed: it could not be opened (refused, host not found,
 // TLS handshake, proxy), it was lost before the response arrived, or it timed
 // out. It is returned by every service: text to speech and speech to text
 // over HTTP and the opening of their WebSocket streams, voices, account,
 // client.Agents and Client.Request. client.Agents and Client.Request also
-// return it when the connection is lost while they read the response body,
+// return it when the connection is lost while they read a 2xx response body,
 // as they read the whole body before they return.
 //
 // It is not returned when the call's context was canceled or its deadline
@@ -36,7 +36,7 @@ import (
 // the message then says so for a write. client.Agents and Client.Request
 // already send a read again on a failed connection (see WithMaxRetries);
 // send a write again only if doing it twice is safe.
-type ConnectionError struct {
+type APIConnectionError struct {
 	err error
 	// msg is the text, when it is not err's.
 	msg     string
@@ -45,7 +45,7 @@ type ConnectionError struct {
 
 // Error returns the error's text: the call's message with the underlying
 // error's text in it, the same text as before this type existed.
-func (e *ConnectionError) Error() string {
+func (e *APIConnectionError) Error() string {
 	switch {
 	case e.msg != "":
 		return e.msg
@@ -56,24 +56,24 @@ func (e *ConnectionError) Error() string {
 }
 
 // Unwrap returns the underlying error.
-func (e *ConnectionError) Unwrap() error { return e.err }
+func (e *APIConnectionError) Unwrap() error { return e.err }
 
 // Timeout reports whether the connection failed because a time limit ran
 // out: the SDK's own (WithTimeout, RequestOptions.Timeout, the default limit
 // of text to speech, the 45 s limit on opening a WebSocket) or one of the
 // transport's. It is never the call's context: a canceled context or one
-// whose deadline passed gives no ConnectionError.
-func (e *ConnectionError) Timeout() bool { return e.timeout }
+// whose deadline passed gives no APIConnectionError.
+func (e *APIConnectionError) Timeout() bool { return e.timeout }
 
 // IsFishAudioError marks it as an error of the SDK.
-func (e *ConnectionError) IsFishAudioError() {}
+func (e *APIConnectionError) IsFishAudioError() {}
 
 // requestFailed is the error of a failed http.Client.Do: "request failed: ",
-// err's text and note. It is a *ConnectionError that unwraps to err when no
+// err's text and note. It is an *APIConnectionError that unwraps to err when no
 // response arrived; when ctx, the caller's, has ended, or a response did
 // arrive (Do returns one with a redirect it did not follow, as after 10
 // redirects or a CheckRedirect error), it is the plain wrap of err it was
-// before ConnectionError existed.
+// before APIConnectionError existed.
 func requestFailed(ctx context.Context, resp *http.Response, err error, note string) error {
 	if ctx.Err() != nil || resp != nil {
 		return fmt.Errorf("request failed: %w%s", err, note)
@@ -81,25 +81,25 @@ func requestFailed(ctx context.Context, resp *http.Response, err error, note str
 	return failedWith(err, "request failed: "+err.Error()+note)
 }
 
-// failedWith is err as a *ConnectionError with the text msg, for a caller
+// failedWith is err as an *APIConnectionError with the text msg, for a caller
 // that has checked the context. It unwraps to err itself.
-func failedWith(err error, msg string) *ConnectionError {
-	ce := newConnectionError(err)
+func failedWith(err error, msg string) *APIConnectionError {
+	ce := newAPIConnectionError(err)
 	ce.msg = msg
 	return ce
 }
 
-// newConnectionError is err as a *ConnectionError, for a caller that has
+// newAPIConnectionError is err as an *APIConnectionError, for a caller that has
 // already checked the context.
-func newConnectionError(err error) *ConnectionError {
+func newAPIConnectionError(err error) *APIConnectionError {
 	var netErr net.Error
-	return &ConnectionError{err: err, timeout: errors.As(err, &netErr) && netErr.Timeout()}
+	return &APIConnectionError{err: err, timeout: errors.As(err, &netErr) && netErr.Timeout()}
 }
 
 // connectionFailedURL marks err, the *url.Error of a failed http.Client.Do,
 // when no response arrived and ctx, the caller's, has not ended. The
 // *url.Error stays
-// outermost with the same Op and URL, and the *ConnectionError goes inside
+// outermost with the same Op and URL, and the *APIConnectionError goes inside
 // it, around its Err. The wrapper between them answers url.Error's Timeout
 // and Temporary as Err did.
 func connectionFailedURL(ctx context.Context, resp *http.Response, err error) error {
@@ -108,15 +108,15 @@ func connectionFailedURL(ctx context.Context, resp *http.Response, err error) er
 		return err
 	}
 	cp := *ue
-	cp.Err = &urlConnectionError{newConnectionError(ue.Err)}
+	cp.Err = &urlConnectionError{newAPIConnectionError(ue.Err)}
 	return &cp
 }
 
-// urlConnectionError carries a *ConnectionError as the Err of a *url.Error.
+// urlConnectionError carries an *APIConnectionError as the Err of a *url.Error.
 // url.Error asks its Err for Timeout and Temporary with a type assertion, not
 // errors.As, so they are answered here as the wrapped error answered them.
 // errors.As meets the *url.Error first, so it finds what it found before.
-type urlConnectionError struct{ conn *ConnectionError }
+type urlConnectionError struct{ conn *APIConnectionError }
 
 func (e *urlConnectionError) Error() string { return e.conn.Error() }
 func (e *urlConnectionError) Unwrap() error { return e.conn }
