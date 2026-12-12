@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 )
 
@@ -66,12 +67,14 @@ func (e *ConnectionError) Timeout() bool { return e.timeout }
 // IsFishAudioError marks it as an error of the SDK.
 func (e *ConnectionError) IsFishAudioError() {}
 
-// requestFailed is the error of an http.Client.Do that got no response:
-// "request failed: ", err's text and note. It is a *ConnectionError that
-// unwraps to err, unless ctx, the caller's, has ended: then it is the plain
-// wrap of err it was before ConnectionError existed.
-func requestFailed(ctx context.Context, err error, note string) error {
-	if ctx.Err() != nil {
+// requestFailed is the error of a failed http.Client.Do: "request failed: ",
+// err's text and note. It is a *ConnectionError that unwraps to err when no
+// response arrived; when ctx, the caller's, has ended, or a response did
+// arrive (Do returns one with a redirect it did not follow, as after 10
+// redirects or a CheckRedirect error), it is the plain wrap of err it was
+// before ConnectionError existed.
+func requestFailed(ctx context.Context, resp *http.Response, err error, note string) error {
+	if ctx.Err() != nil || resp != nil {
 		return fmt.Errorf("request failed: %w%s", err, note)
 	}
 	return failedWith(err, "request failed: "+err.Error()+note)
@@ -92,14 +95,15 @@ func newConnectionError(err error) *ConnectionError {
 	return &ConnectionError{err: err, timeout: errors.As(err, &netErr) && netErr.Timeout()}
 }
 
-// connectionFailedURL marks err, the *url.Error of an http.Client.Do that
-// got no response, unless ctx, the caller's, has ended. The *url.Error stays
+// connectionFailedURL marks err, the *url.Error of a failed http.Client.Do,
+// when no response arrived and ctx, the caller's, has not ended. The
+// *url.Error stays
 // outermost with the same Op and URL, and the *ConnectionError goes inside
 // it, around its Err. The wrapper between them answers url.Error's Timeout
 // and Temporary as Err did.
-func connectionFailedURL(ctx context.Context, err error) error {
+func connectionFailedURL(ctx context.Context, resp *http.Response, err error) error {
 	var ue *url.Error
-	if ctx.Err() != nil || !errors.As(err, &ue) || ue != err {
+	if ctx.Err() != nil || resp != nil || !errors.As(err, &ue) || ue != err {
 		return err
 	}
 	cp := *ue

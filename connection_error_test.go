@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"runtime"
 	"strings"
@@ -90,5 +93,26 @@ func TestConnectionError_CanceledDuringRetry(t *testing.T) {
 	var ce *ConnectionError
 	if !errors.Is(err, context.Canceled) || errors.As(err, &ce) {
 		t.Errorf("err %v, want context.Canceled and no *ConnectionError", err)
+	}
+}
+
+// A redirect net/http does not follow (here the eleventh) comes with a
+// response: the connection worked, so it is no *ConnectionError.
+func TestConnectionError_NotAfterARedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		http.Redirect(w, r, r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(srv.URL))
+	for _, f := range probeFamilies {
+		if f.ws || strings.HasPrefix(f.name, "Agents.") || strings.HasPrefix(f.name, "Request.") {
+			continue // the Agent API does not follow redirects: an *APIError
+		}
+		err := f.call(context.Background(), client)
+		var ce *ConnectionError
+		if err == nil || errors.As(err, &ce) {
+			t.Errorf("%s: err %v, want an error that is no *ConnectionError", f.name, err)
+		}
 	}
 }

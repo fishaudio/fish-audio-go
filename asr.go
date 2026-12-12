@@ -236,7 +236,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	req, note := traceWrite(req, "/v1/asr", billedTranscript)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, requestFailed(req.Context(), err, note.text())
+		return nil, requestFailed(req.Context(), resp, err, note.text())
 	}
 	defer func() { _ = resp.Body.Close() }()
 
