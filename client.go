@@ -34,7 +34,7 @@ const (
 	DefaultTimeout = 240 * time.Second
 
 	// Version is the SDK version.
-	Version = "1.8.3" // x-release-please-version
+	Version = "1.9.0" // x-release-please-version
 )
 
 // product is the SDK's product, fish-audio-go/<Version>: the format every Fish
