@@ -200,6 +200,14 @@ func (c *Client) redact(err error) error {
 			return err
 		}
 	}
+	// A *ConnectionError is taken out with errors.As and printed by itself.
+	var conn *ConnectionError
+	if errors.As(err, &conn) && strings.Contains(conn.Error(), key) {
+		conn.msg = strings.ReplaceAll(conn.Error(), key, "[redacted]")
+		if !strings.Contains(err.Error(), key) {
+			return err
+		}
+	}
 	return &redactedError{msg: strings.ReplaceAll(err.Error(), key, "[redacted]"), err: err}
 }
 

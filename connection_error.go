@@ -19,7 +19,8 @@ import (
 // as they read the whole body before they return.
 //
 // It is not returned when the call's context was canceled or its deadline
-// passed: that error matches ctx.Err() with errors.Is. Nor is it returned
+// passed: errors.Is then finds ctx.Err() or, for a context canceled with a
+// cause (context.WithCancelCause), the cause. Nor is it returned
 // for an HTTP error status (an *APIError), or for a failure on a WebSocket
 // stream that has opened.
 //
