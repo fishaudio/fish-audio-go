@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.3](https://github.com/fishaudio/fish-audio-go/compare/v1.8.2...v1.8.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* the message of a lost connection on a write now says what to do for that kind of call (created / updated / deleted / billed / keyed). This changes the message of every write, `client.Agents` and `Client.Request` included: their old ending "The API may have processed the request: check before you send it again" is replaced by the sentence for the kind, or by one that names the method and path. `TTS`, `ASR` and the voice writes now carry a note at all; before they had none. Message text only: error types, `errors.Is` / `errors.As` and retries are unchanged. For `Voices.Create` and `Voices.Update`, the `Err` of the returned `*url.Error` is now a wrapper around the old error, which `errors.Is` and `errors.As` still find ([#88](https://github.com/fishaudio/fish-audio-go/issues/88)) ([95b5c5a](https://github.com/fishaudio/fish-audio-go/commit/95b5c5a8fcfc7bbd2e7ec44290a8d31916a1af6e))
+
 ## [1.8.2](https://github.com/fishaudio/fish-audio-go/compare/v1.8.1...v1.8.2) (2026-12-11)
 
 
