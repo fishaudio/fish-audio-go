@@ -24,6 +24,9 @@
 //
 // An HTTP error response, including a refused WebSocket connection, is an
 // *APIError, or a typed error such as *PaymentRequiredError that wraps it.
+// If the connection fails or times out before an HTTP response or during a
+// WebSocket dial, errors.As finds an *APIConnectionError. If the caller's
+// context ends the call, check the context error or its cause instead.
 // An error the server sends on an open WebSocket stream is a *WebSocketError
 // (text-to-speech) or an *ASRRealtimeError (realtime transcription). Match
 // them with errors.As.

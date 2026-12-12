@@ -366,9 +366,9 @@ func wantSameChain(t *testing.T, err error, wrapped bool) {
 	if ue.Timeout() {
 		t.Errorf("Timeout() = true for a lost connection")
 	}
-	var fishErr FishAudioError
-	if errors.As(err, &fishErr) {
-		t.Errorf("errors.As(%v, FishAudioError) = true; it was not one before", err)
+	var conn *APIConnectionError
+	if !errors.As(err, &conn) || conn.Timeout() {
+		t.Errorf("errors.As(%v, *APIConnectionError) = false, or its Timeout() is true", err)
 	}
 }
 

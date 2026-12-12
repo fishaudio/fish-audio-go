@@ -93,6 +93,26 @@ Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or 
 | Timeouts and long audio | `fishaudio.WithTimeout()` | [Guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#timeouts-and-long-audio) |
 | Errors, trace IDs, tracing | `*fishaudio.APIError` and its typed errors | [Errors](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling) · [Trace IDs](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#trace-ids) · [Tracing](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#tracing) · [Docs](https://docs.fish.audio/api-reference/errors?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=features) |
 
+## Errors
+
+If the API returns an HTTP error status, use `errors.As` to match `*fishaudio.APIError` or a specific type such as `*fishaudio.RateLimitError`. If the connection fails or times out before a response, `errors.As` finds an `*fishaudio.APIConnectionError`. If your context ends the call, check the context error or its cause instead.
+
+This example retries a read once if the connection fails without a timeout.
+
+```go
+voices, err := client.Voices.List(ctx, nil)
+var connErr *fishaudio.APIConnectionError
+if errors.As(err, &connErr) && !connErr.Timeout() {
+	voices, err = client.Voices.List(ctx, nil) // a read is safe to send again
+}
+if err != nil {
+	return err
+}
+fmt.Println(voices.Total, "voices")
+```
+
+`client.Agents` and `Client.Request` already send a read again on a failed connection. More in the [guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling).
+
 ## Coming from ElevenLabs?
 
 Calling the ElevenLabs API from Go over HTTP? Point your requests at `https://api.fish.audio/compat/elevenlabs` and send your Fish Audio API key in the `xi-api-key` header. Your ElevenLabs `model_id` values keep working there; voice IDs become your Fish voice IDs (or `default`). The [migration guide](https://docs.fish.audio/developer-guide/compat/migrate-from-elevenlabs?utm_source=sdk_readme&utm_medium=referral&utm_campaign=go&utm_content=migrate) lists what is supported. Or switch to this SDK: `ReferenceID` takes the place of the ElevenLabs voice ID.

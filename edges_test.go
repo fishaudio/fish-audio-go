@@ -48,6 +48,11 @@ func TestEdges_AKeyInATransportErrorIsRedacted(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "sk-secret") || !strings.Contains(err.Error(), "[redacted]") {
 		t.Fatalf("err %v", err)
 	}
+	// Also in the *APIConnectionError, which a caller takes out and prints.
+	var ce *APIConnectionError
+	if !errors.As(err, &ce) || strings.Contains(ce.Error(), "sk-secret") || !strings.Contains(ce.Error(), "[redacted]") {
+		t.Fatalf("APIConnectionError %v", ce)
+	}
 	if errors.Unwrap(err) == nil {
 		t.Error("the redacted error hides the original")
 	}
