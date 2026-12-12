@@ -15,7 +15,13 @@ import (
 	"unicode/utf8"
 )
 
-// FishAudioError is the base interface for all Fish Audio SDK errors.
+// FishAudioError marks the error types of the SDK: *APIError and the typed
+// errors that wrap it, *ConnectionError, *WebSocketError, *ASRRealtimeError,
+// *BatchTimeoutError, and the errors of client.Agents's own checks of a call.
+// Match it with errors.As. Not every error a call returns is one: an ended
+// context of the caller's, some checks of a call's arguments, and some
+// failures while a response that has arrived is read come without it, so
+// check err != nil to catch every failure.
 type FishAudioError interface {
 	error
 	IsFishAudioError()
@@ -193,8 +199,10 @@ func (e *ServerError) Unwrap() error {
 // On a realtime speech-to-text session it is a failure on the SDK's side of
 // the connection: the dial, a send, a ping or pong, a lost connection, a
 // message that cannot be decoded, or a send after the session ended. Err is
-// the underlying error, if any. An error the server reports, or a close by
-// the server before session_done, is an ASRRealtimeError.
+// the underlying error, if any; for a dial that failed on its own, not by the
+// end of the context, Err is a *ConnectionError around the dial's error. An
+// error the server reports, or a close by the server before session_done, is
+// an ASRRealtimeError.
 type WebSocketError struct {
 	Message string
 	// Err is the underlying error, if any.

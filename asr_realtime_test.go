@@ -2485,32 +2485,35 @@ func TestASRStartupError(t *testing.T) {
 	notDue, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
 	for name, ctx := range map[string]context.Context{"no deadline": context.Background(), "deadline not reached": notDue} {
-		if err := startupError(ctx, timeout); err != error(timeout) {
+		if ended, err := startupError(ctx, timeout); ended || err != error(timeout) {
 			t.Errorf("%s: error = %v, want it unchanged", name, err)
 		}
 	}
 	past, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	refused := errors.New("connection refused")
-	if err := startupError(lateContext{Context: past, open: context.Background()}, refused); err != refused {
+	if ended, err := startupError(lateContext{Context: past, open: context.Background()}, refused); ended || err != refused {
 		t.Errorf("not a timeout: error = %v, want it unchanged", err)
 	}
 	errMicrophone := errors.New("microphone unplugged")
 	failed, fail := context.WithCancelCause(context.Background())
 	fail(errMicrophone)
-	err := startupError(failed, refused)
+	ended, err := startupError(failed, refused)
+	if !ended {
+		t.Error("canceled with a cause: ended = false")
+	}
 	for _, want := range []error{context.Canceled, errMicrophone, refused} {
 		if !errors.Is(err, want) {
 			t.Errorf("canceled with a cause: error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	err = startupError(failed, context.Canceled)
+	_, err = startupError(failed, context.Canceled)
 	for _, want := range []error{context.Canceled, errMicrophone} {
 		if !errors.Is(err, want) {
 			t.Errorf("dialer returned ctx.Err(): error = %v, want errors.Is(err, %v)", err, want)
 		}
 	}
-	if err := startupError(notDueDone(), context.DeadlineExceeded); err != context.DeadlineExceeded {
+	if ended, err := startupError(notDueDone(), context.DeadlineExceeded); !ended || err != context.DeadlineExceeded {
 		t.Errorf("error = %v, want context.DeadlineExceeded as it is", err)
 	}
 }

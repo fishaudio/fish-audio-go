@@ -320,16 +320,6 @@ type attempt struct {
 	mayHaveReached bool
 }
 
-// connectionError is a failed attempt that got no response: the connection
-// failed or was lost. It is sent again for a read.
-type connectionError struct{ err error }
-
-func (e *connectionError) Error() string { return e.err.Error() }
-func (e *connectionError) Unwrap() error { return e.err }
-
-// IsFishAudioError marks it as an error of the SDK.
-func (e *connectionError) IsFishAudioError() {}
-
 // do sends one attempt and reads its whole response within one deadline.
 func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	c, op := a.client, a.op
@@ -419,18 +409,24 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 	if attemptCtx.Err() != nil || (errors.As(err, &netErr) && netErr.Timeout()) {
 		// The attempt's own deadline, or one of the transport's own, such
 		// as ResponseHeaderTimeout.
-		return &timeoutError{msg: fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
-			op.endpoint(), limit, check), err: err}
+		msg := fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
+			op.endpoint(), limit, check)
+		return &timeoutError{msg: msg, err: err, conn: &ConnectionError{err: err, msg: msg, timeout: true}}
 	}
-	return &connectionError{err: fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)}
+	// A failed attempt that got no response, or whose response was lost
+	// before its end. It is sent again for a read.
+	return &ConnectionError{err: fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)}
 }
 
 // timeoutError is an attempt that did not get its answer within its time
 // limit. It is never sent again. errors.Is(err, context.DeadlineExceeded)
-// is true, and so is Timeout().
+// is true, and so is Timeout(). errors.As finds a *ConnectionError in it,
+// whose Timeout is true; Unwrap gives the transport's error, as before
+// ConnectionError existed.
 type timeoutError struct {
-	msg string
-	err error
+	msg  string
+	err  error
+	conn *ConnectionError
 }
 
 func (e *timeoutError) Error() string { return e.msg }
@@ -438,6 +434,15 @@ func (e *timeoutError) Unwrap() error { return e.err }
 func (e *timeoutError) Timeout() bool { return true }
 func (e *timeoutError) Is(target error) bool {
 	return target == context.DeadlineExceeded
+}
+
+// As gives errors.As the *ConnectionError.
+func (e *timeoutError) As(target any) bool {
+	if p, ok := target.(**ConnectionError); ok && e.conn != nil {
+		*p = e.conn
+		return true
+	}
+	return false
 }
 
 // IsFishAudioError marks it as an error of the SDK.
@@ -479,8 +484,8 @@ func hideIdempotencyKey(h http.Header) {
 // retryDelay says whether a failed attempt may be sent again, and after how
 // long.
 func retryDelay(err error, op *operation, retries int) (time.Duration, bool) {
-	var conn *connectionError
-	if errors.As(err, &conn) {
+	var conn *ConnectionError
+	if errors.As(err, &conn) && !conn.Timeout() {
 		return backoff(retries), true
 	}
 	var api *APIError

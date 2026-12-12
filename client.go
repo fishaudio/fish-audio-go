@@ -259,7 +259,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w%s", err, note.text())
+		return nil, requestFailed(req.Context(), err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		return nil, c.responseError(resp)

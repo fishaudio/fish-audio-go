@@ -276,7 +276,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	req, note := traceWrite(req, "/model", created("voice", "voices"))
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, note.withNote(err)
+		return nil, connectionFailedURL(req.Context(), note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -325,7 +325,7 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	req, note := traceWrite(req, "/model/{voice_id}", updated)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return note.withNote(err)
+		return connectionFailedURL(req.Context(), note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

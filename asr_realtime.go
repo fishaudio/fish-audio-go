@@ -161,7 +161,11 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 			}
 			return nil, apiErr
 		}
-		err = startupError(ctx, err)
+		ended, err := startupError(ctx, err)
+		if !ended {
+			// Err holds a *ConnectionError around the dial's error.
+			err = newConnectionError(err)
+		}
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
 	conn.SetReadLimit(opts.readLimit())
@@ -760,21 +764,24 @@ func contextError(ctx context.Context) error {
 // timer can fire before ctx's own: the upgrade then fails with a net timeout
 // while ctx.Err() is still nil. A timeout at or after ctx's deadline is
 // therefore ctx's deadline, whichever of the two reported it (dueContextError).
-func startupError(ctx context.Context, err error) error {
+//
+// ended reports whether ctx ended it; when it did not, the connection failed
+// on its own, and err is returned as it is.
+func startupError(ctx context.Context, err error) (ended bool, _ error) {
 	ctxErr := contextError(ctx)
 	if ctxErr == nil {
 		var netErr net.Error
 		if !errors.As(err, &netErr) || !netErr.Timeout() {
-			return err
+			return false, err
 		}
 		if ctxErr = dueContextError(ctx); ctxErr == nil {
-			return err
+			return false, err
 		}
 	}
 	if errors.Is(err, ctxErr) {
-		return err
+		return true, err
 	}
-	return fmt.Errorf("%w: %w", ctxErr, err)
+	return true, fmt.Errorf("%w: %w", ctxErr, err)
 }
 
 // dueContextError is contextError for a startup step that the connection's
