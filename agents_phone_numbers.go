@@ -114,11 +114,11 @@ func (s *AgentsPhoneNumbersService) Get(ctx context.Context, phoneNumberID strin
 // switches: calling_enabled, messaging_enabled, audio_reply_enabled and
 // typing_indicator_enabled. A key you send changes, a key you omit or send as
 // null stays, and the field itself cannot be null. Changing calling_enabled is
-// also applied at Meta: 409 while the WhatsApp account is not active, 502 or
-// 503 when Meta refuses or cannot be reached. Other number types return 409
-// for whatsapp_settings, and an unknown key returns 422. When one request
-// carries the switches and label or agent_id, everything is checked first and
-// the switches are applied before the label and binding, so a failure at Meta
+// also applied at Meta: 409 while the WhatsApp account is not active, 502 when
+// Meta refuses or cannot be reached. Other number types return 409 for
+// whatsapp_settings, and an unknown key returns 422. When one request carries
+// the switches and label or agent_id, everything is checked first and the
+// switches are applied before the label and binding, so a failure at Meta
 // leaves all of them unchanged.
 func (s *AgentsPhoneNumbersService) Update(ctx context.Context, phoneNumberID string, params *PhoneNumberUpdatePayload, opts ...RequestOptions) (*PhoneNumber, error) {
 	var out PhoneNumber
