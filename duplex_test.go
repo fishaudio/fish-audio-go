@@ -844,6 +844,8 @@ func TestDuplex_TextAndNonMapFramesAreSkipped(t *testing.T) {
 			_ = c.conn.WriteMessage(websocket.BinaryMessage, data)
 		}
 		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{0xc1}) // never used in MessagePack
+		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{})     // empty
+		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{0x81}) // a map cut short
 		c.send(msg{"type": "turn.resumed", "eager_id": "e_01"})
 		c.close(websocket.CloseNormalClosure, "")
 	})
@@ -1351,6 +1353,62 @@ func TestDuplex_CloseConcurrentlyAndTwice(t *testing.T) {
 func TestDuplex_CloseReturnsWhenTheServerStopsReading(t *testing.T) {
 	asrTestDeadline(t)
 	big := msg{"max_message_bytes": 1 << 30}
+	// A write is stuck and the source then ends: the SDK cannot see the end
+	// yet, so its 5 s bound has not started. Close and a cancelled context
+	// still return at once.
+	for _, how := range []string{"Close", "ctx cancel"} {
+		t.Run("source ended during a blocked audio write, then "+how, func(t *testing.T) {
+			release := make(chan struct{})
+			f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+				c.start(startedWith(big, nil))
+				<-release // never reads again
+			})
+			defer close(release)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			audio := make(chan []byte)
+			stream := mustConverse(t, f, ctx, audio, noFill())
+			stop := make(chan struct{})
+			var pushed atomic.Int64
+			go func() {
+				defer close(audio) // the source ends
+				chunk := make([]byte, 256<<10)
+				for {
+					select {
+					case audio <- chunk:
+						pushed.Add(1)
+					case <-stop:
+						return
+					}
+				}
+			}()
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				before := pushed.Load()
+				time.Sleep(200 * time.Millisecond)
+				if pushed.Load() == before && before > 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the sender never stalled")
+				}
+			}
+			close(stop)
+			// Close waits up to duplexCloseWait (1 s) for the server's close.
+			withinDuration(t, 1500*time.Millisecond, how+" while a write is blocked", func() {
+				if how == "Close" {
+					_ = stream.Close()
+					return
+				}
+				cancel()
+				for stream.Next() {
+				}
+			})
+			if how == "ctx cancel" && !errors.Is(stream.Err(), context.Canceled) {
+				t.Errorf("Err() = %v, want context.Canceled", stream.Err())
+			}
+		})
+	}
 	t.Run("on audio and the close frame", func(t *testing.T) {
 		release := make(chan struct{})
 		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
@@ -2223,5 +2281,31 @@ func TestDuplex_SendersAfterAFatalError(t *testing.T) {
 	collectDuplex(t, stream)
 	if dErr := asDuplexError(t, stream.Err()); dErr.Code != "internal" || dErr.CloseCode != 4500 {
 		t.Errorf("DuplexError = %+v", dErr)
+	}
+}
+
+func TestDuplex_NilAudioChannelIsRefusedBeforeConnecting(t *testing.T) {
+	_, err := NewClient(WithAPIKey("k"), WithBaseURL("http://127.0.0.1:1")).Duplex.Converse(context.Background(), nil, pcm16Params(), nil)
+	if err == nil || !strings.Contains(err.Error(), "audio channel is nil") {
+		t.Errorf("Converse(nil audio) = %v", err)
+	}
+}
+
+// A second session.started is delivered as it is; the first one set the
+// session up.
+func TestDuplex_SecondSessionStartedIsDelivered(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.send(startedWith(msg{"max_text_bytes": 2}, nil))
+		c.close(websocket.CloseNormalClosure, "")
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if want := []string{"session.started", "session.started"}; !reflect.DeepEqual(duplexTypes(got), want) {
+		t.Errorf("events = %v, want %v", duplexTypes(got), want)
+	}
+	if stream.maxTextBytes != 4096 {
+		t.Errorf("limit = %d, want the first session.started's 4096", stream.maxTextBytes)
 	}
 }
