@@ -45,8 +45,10 @@ type CreateEphemeralTokenParams struct {
 }
 
 // EphemeralToken is a one-time ek-fish- token, for a browser, mobile or
-// desktop client to connect to Fish Audio directly. Printing it with fmt
-// shows Token as [redacted]; the field holds the value.
+// desktop client to connect to Fish Audio directly. Printing it with fmt,
+// or logging it with log/slog, shows Token as [redacted]; the field and
+// RawJSON hold the value, and so does its JSON encoding, which slog's JSON
+// handler uses for a value inside a map, slice or struct.
 type EphemeralToken struct {
 	// Token is the token (ek-fish-...). The API returns it once.
 	Token string `json:"token" fishaudio:"sensitive"`
@@ -88,10 +90,15 @@ func (t EphemeralToken) LogValue() slog.Value {
 // UnmarshalJSON keeps the object in RawJSON, and leaves a field of an
 // unexpected type at its zero value, as the types of the Agent API do, so
 // that the answer never fails as a whole and never puts its body, with the
-// token, into an error.
+// token, into an error. Token is the string at the exact key "token":
+// encoding/json would also take "Token" or "TOKEN".
 func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
 	type plain EphemeralToken
-	return unmarshalObject(data, (*plain)(t), &t.raw)
+	if err := unmarshalObject(data, (*plain)(t), &t.raw); err != nil {
+		return err
+	}
+	t.Token, _ = unionTag(data, "token")
+	return nil
 }
 
 // Create mints a one-time ek-fish- token for a browser, mobile or desktop

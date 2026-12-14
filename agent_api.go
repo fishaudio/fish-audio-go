@@ -192,9 +192,7 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 		if !isObject(body) {
 			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
 		}
-		var fields map[string]json.RawMessage
-		var value string
-		if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields[op.credential], &value) != nil || value == "" {
+		if value, _ := unionTag(body, op.credential); value == "" {
 			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
 		}
 	}

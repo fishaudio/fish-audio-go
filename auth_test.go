@@ -181,8 +181,11 @@ func TestAuthTokensCreate_Live(t *testing.T) {
 	if strings.Contains(fmt.Sprintf("%+v", minted), minted.Token) {
 		t.Error("the token is printed")
 	}
-	if raw := string(minted.RawJSON()); !strings.Contains(raw, `"token_id":"`+minted.TokenID+`"`) {
-		t.Error("RawJSON does not hold the body")
+	var raw struct {
+		TokenID string `json:"token_id"`
+	}
+	if json.Unmarshal(minted.RawJSON(), &raw) != nil || raw.TokenID != minted.TokenID {
+		t.Errorf("RawJSON %s does not hold the body", minted.RawJSON())
 	}
 }
 
@@ -196,6 +199,7 @@ func TestAuthTokensCreate_ASuccessWithoutAUsableTokenIsAnErrorWithoutTheBody(t *
 		{"empty token", `{"token":""}`, `no "token"`, 201},
 		{"number", `{"token":7}`, `no "token"`, 201},
 		{"object", `{"token":{"value":"` + mintedSecret + `"}}`, `no "token"`, 201},
+		{"another case only", `{"Token":"` + mintedSecret + `"}`, `no "token"`, 201},
 		{"array", `["` + mintedSecret + `"]`, "a body that is not a JSON object", 201},
 		{"JSON string", `"` + mintedSecret + `"`, "a body that is not a JSON object", 201},
 		{"text", `token=` + mintedSecret, "a body that is not a JSON object", 200},
@@ -223,6 +227,20 @@ func TestAuthTokensCreate_ASuccessWithoutAUsableTokenIsAnErrorWithoutTheBody(t *
 				t.Errorf("sent %d times, want once", got)
 			}
 		})
+	}
+}
+
+func TestAuthTokensCreate_TheTokenIsTheExactKey(t *testing.T) {
+	for _, body := range []string{
+		`{"token":"ek-fish-A","Token":""}`,
+		`{"token":"ek-fish-A","TOKEN":"ek-fish-B"}`,
+		`{"TOKEN":"ek-fish-B","token":"ek-fish-A"}`,
+	} {
+		client, _, _ := mintServer(t, http.StatusCreated, body, nil)
+		minted, err := client.Auth.Tokens.Create(context.Background(), &CreateEphemeralTokenParams{Scopes: []string{"stt:write"}})
+		if err != nil || minted.Token != "ek-fish-A" {
+			t.Errorf("%s: Token = %q, err = %v; want ek-fish-A", body, minted.Token, err)
+		}
 	}
 }
 

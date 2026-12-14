@@ -81,7 +81,7 @@ const { token } = await res.json();
 const ws = new WebSocket("wss://api.fish.audio/v1/asr/realtime?model=transcribe-stream-2", ["bearer", token]);
 ```
 
-Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. A mint whose answer was lost cannot be looked up: mint a new token; the lost one expires unused. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing or logging the result with `fmt` or `log/slog` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
+Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. A mint whose answer was lost cannot be looked up: mint a new token; the lost one expires unused. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing or logging the result with `fmt` or `log/slog` shows the token as `[redacted]` (the result itself: inside a map, slice or struct, slog's JSON handler encodes it as JSON, with the token); `minted.Token` holds it, and `minted.Header` the response headers.
 
 ## Quick Start
 
