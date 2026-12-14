@@ -106,10 +106,7 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 		o.WriteBufferSize = duplexDefaultMaxMessageBytes
 		opts = &o
 	}
-	start, err := msgpack.Marshal(newDuplexStartMessage(params))
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal session.start: %w", err)
-	}
+	start, _ := msgpack.Marshal(newDuplexStartMessage(params)) // fixed types: cannot fail
 
 	header := handshakeHeader(opts.Header, s.client.apiKey, "")
 	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts)
@@ -168,14 +165,14 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 	select {
 	case <-stream.started:
 	case <-stream.done:
-		// A session that started and then ended at once has both closed:
-		// it started, so return it, and Next delivers what came.
-		select {
-		case <-stream.started:
-		default:
-			stream.wg.Wait()
-			return nil, stream.Err()
-		}
+	}
+	// A session that started and then ended at once has both closed: it
+	// started, so return it, and Next delivers what came.
+	select {
+	case <-stream.started:
+	default:
+		stream.wg.Wait()
+		return nil, stream.Err()
 	}
 	startTimer.Stop()
 
@@ -585,10 +582,12 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 		}
 	}()
 
-	control := func(c duplexControl) bool {
+	// control writes a sender's message. After a failed write the session
+	// is over (sendFailed returns once it is), and the loop sees that.
+	control := func(c duplexControl) {
 		if closeWait != nil {
 			c.result <- errDuplexClosing
-			return true
+			return
 		}
 		data := c.data
 		if c.reply != nil {
@@ -599,7 +598,7 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 						Message:   fmt.Sprintf("reply %q began with for %q, so a later frame cannot carry for %q; nothing was sent", m.ReplyID, first, m.For),
 						SessionID: s.sessionID,
 					}
-					return true
+					return
 				}
 				m.For = ""
 			}
@@ -609,7 +608,7 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 		c.result <- err
 		if err != nil {
 			s.sendFailed(err)
-			return false
+			return
 		}
 		if c.reply != nil {
 			if _, sent := firstFor[c.reply.ReplyID]; !sent {
@@ -627,7 +626,6 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 				baseline, sent = time.Now(), 0
 			}
 		}
-		return true
 	}
 
 	for {
@@ -643,9 +641,7 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 		// A waiting message goes ahead of waiting audio.
 		select {
 		case c := <-s.control:
-			if !control(c) {
-				return
-			}
+			control(c)
 			continue
 		default:
 		}
@@ -656,9 +652,7 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 		case <-s.fatal:
 			return
 		case c := <-s.control:
-			if !control(c) {
-				return
-			}
+			control(c)
 		case <-closeWait:
 			// The server did not answer the close frame: the end is
 			// still normal.
@@ -883,23 +877,25 @@ func (s *DuplexStream) closeError(err error, cause *DuplexErrorEvent, fatal bool
 // session is ending. If the unread events are dropped (Close, ctx), so is
 // this one; if the session ended otherwise, the event is kept for Next.
 func (s *DuplexStream) deliver(event DuplexEvent) bool {
-	select {
-	case <-s.ending:
-		s.deliverEnding(event)
-		return true
-	default:
-	}
-	select {
-	case s.events <- event:
-		return true
-	case <-s.ending:
-		s.deliverEnding(event)
-		return true
-	case <-s.aborted:
-		return true // dropped; reading goes on until the server's close
-	case <-s.done:
-		s.keep(event)
-		return false
+	for {
+		select {
+		case <-s.ending:
+			s.deliverEnding(event)
+			return true
+		default:
+		}
+		select {
+		case s.events <- event:
+			return true
+		case <-s.ending:
+			// The session began ending while the buffer was full: queue
+			// the event as above, after any kept ones.
+		case <-s.aborted:
+			return true // dropped; reading goes on until the server's close
+		case <-s.done:
+			s.keep(event)
+			return false
+		}
 	}
 }
 
@@ -1079,17 +1075,14 @@ func (s *DuplexStream) sendFailed(err error) {
 	defer timer.Stop()
 	select {
 	case <-s.done:
-		return
 	case <-s.fatal:
-		<-s.done // readLoop reports the fatal error within its own wait
-		return
 	case <-timer.C:
+		select {
+		case <-s.fatal: // it came while the timer ran out
+		default:
+			s.finish(err)
+		}
 	}
-	select {
-	case <-s.fatal:
-		<-s.done
-		return
-	default:
-	}
-	s.finish(err)
+	// After a fatal error, readLoop reports it within its own wait.
+	<-s.done
 }

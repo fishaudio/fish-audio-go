@@ -846,6 +846,9 @@ func TestDuplex_TextAndNonMapFramesAreSkipped(t *testing.T) {
 		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{0xc1}) // never used in MessagePack
 		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{})     // empty
 		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{0x81}) // a map cut short
+		// A map with a key that is not a string, inside an unknown type.
+		nested, _ := msgpack.Marshal(map[any]any{"type": "turn.other", "x": map[any]any{1: 2}})
+		_ = c.conn.WriteMessage(websocket.BinaryMessage, nested)
 		c.send(msg{"type": "turn.resumed", "eager_id": "e_01"})
 		c.close(websocket.CloseNormalClosure, "")
 	})
@@ -2307,5 +2310,206 @@ func TestDuplex_SecondSessionStartedIsDelivered(t *testing.T) {
 	}
 	if stream.maxTextBytes != 4096 {
 		t.Errorf("limit = %d, want the first session.started's 4096", stream.maxTextBytes)
+	}
+}
+
+// passedDeadlineCtx is a context whose deadline passes when the test says so,
+// before any callback of it can run: it never reports an error itself.
+type passedDeadlineCtx struct {
+	context.Context
+	passed atomic.Bool
+}
+
+func (c *passedDeadlineCtx) Deadline() (time.Time, bool) {
+	if c.passed.Load() {
+		return time.Now().Add(-time.Second), true
+	}
+	return time.Time{}, false
+}
+
+func closedSignal() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}
+
+// The unexported pieces, each in a state that otherwise only a race reaches.
+func TestDuplex_InternalStates(t *testing.T) {
+	t.Run("nothing kept is read after an abort", func(t *testing.T) {
+		s := &DuplexStream{aborted: closedSignal(), tail: []DuplexEvent{&DuplexUnknownEvent{Type: "x"}}}
+		if s.nextKept() {
+			t.Error("nextKept() = true after an abort")
+		}
+	})
+	t.Run("a message after a fatal error is not handed over", func(t *testing.T) {
+		s := &DuplexStream{control: make(chan duplexControl), done: make(chan struct{}), fatal: closedSignal()}
+		if err := s.send(duplexControl{}); err == nil || !strings.Contains(err.Error(), "not open") {
+			t.Errorf("send() = %v, want not open", err)
+		}
+	})
+	t.Run("a message that does not encode", func(t *testing.T) {
+		s := &DuplexStream{done: make(chan struct{}), fatal: make(chan struct{})}
+		if err := s.sendMessage(func() {}, 0); err == nil || !strings.Contains(err.Error(), "marshal") {
+			t.Errorf("sendMessage() = %v, want a marshal error", err)
+		}
+	})
+	t.Run("a deadline passed before its callback ran", func(t *testing.T) {
+		ctx := &passedDeadlineCtx{Context: context.Background()}
+		ctx.passed.Store(true)
+		s := &DuplexStream{started: make(chan struct{}), ctx: ctx}
+		if taken, err := s.takeStart(&DuplexSessionStartedEvent{}); taken || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("takeStart() = %v, %v; want false, context.DeadlineExceeded", taken, err)
+		}
+	})
+	full := func() chan DuplexEvent {
+		events := make(chan DuplexEvent, 1)
+		events <- &DuplexUnknownEvent{Type: "buffered"}
+		return events
+	}
+	t.Run("an event while the buffer is full and the session aborted", func(t *testing.T) {
+		s := &DuplexStream{events: full(), ending: make(chan struct{}), aborted: closedSignal(), done: make(chan struct{})}
+		if !s.deliver(&DuplexUnknownEvent{Type: "late"}) {
+			t.Error("deliver() = false, want true: reading goes on until the server's close")
+		}
+		if len(s.events) != 1 || len(s.tail) != 0 {
+			t.Errorf("the event was kept (buffer %d, tail %d), want dropped", len(s.events), len(s.tail))
+		}
+	})
+	t.Run("an event while the buffer is full and the session over", func(t *testing.T) {
+		s := &DuplexStream{events: full(), ending: make(chan struct{}), aborted: make(chan struct{}), done: closedSignal()}
+		if s.deliver(&DuplexUnknownEvent{Type: "late"}) {
+			t.Error("deliver() = true, want false")
+		}
+		if len(s.tail) != 1 || s.tail[0].EventType() != "late" {
+			t.Errorf("tail = %v, want the late event kept for Next", s.tail)
+		}
+	})
+}
+
+// The reader is held by a full buffer when the session ends: it keeps the
+// event in hand for Next and stops.
+func TestDuplex_ReaderStopsWhenTheSessionEndsWhileTheBufferIsFull(t *testing.T) {
+	asrTestDeadline(t)
+	filled := make(chan struct{})
+	ended := make(chan struct{})
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil) // session.started is the first buffered event
+		for i := 1; i < duplexEventBuffer; i++ {
+			c.send(msg{"type": "turn.resumed", "eager_id": "e"})
+		}
+		// The client answers the ping only once it has read every frame
+		// before it, so the buffer is full when the pong comes.
+		pong := make(chan struct{}, 1)
+		c.conn.SetPongHandler(func(string) error { pong <- struct{}{}; return nil })
+		_ = c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second))
+		reading := make(chan struct{})
+		go func() { // reads, so the pong handler runs
+			defer close(reading)
+			c.waitClosed(5 * time.Second)
+		}()
+		<-pong
+		close(filled)
+		<-ended
+		c.send(msg{"type": "turn.resumed", "eager_id": "last"})
+		<-reading
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	go func() {
+		<-filled
+		stream.doneOnce.Do(func() { close(stream.done) }) // over, the connection still open
+		close(ended)
+	}()
+	read := make(chan struct{})
+	go func() { stream.wg.Wait(); close(read) }()
+	select {
+	case <-read:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader did not stop")
+	}
+	_ = stream.conn.Close()
+	if len(stream.tail) != 1 || stream.tail[0].(*DuplexTurnResumedEvent).EagerID != "last" {
+		t.Errorf("tail = %v, want the last event kept", stream.tail)
+	}
+}
+
+// A session.started that comes once ctx's deadline has passed, its callback
+// not yet run, does not start the session.
+func TestDuplex_SessionStartedAfterTheDeadlineBeforeItsCallback(t *testing.T) {
+	asrTestDeadline(t)
+	ctx := &passedDeadlineCtx{Context: context.Background()}
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.recv()
+		ctx.passed.Store(true)
+		c.send(duplexStarted())
+		c.waitClosed(2 * time.Second)
+	})
+	_, err := f.client().Duplex.Converse(ctx, make(chan []byte), pcm16Params(), nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Converse() = %v, want context.DeadlineExceeded", err)
+	}
+	assertNoDuplexGoroutines(t)
+}
+
+// A message handed over once the audio has ended is refused, even when it
+// got past the senders' own check first.
+func TestDuplex_MessageAfterTheCloseFrameIsRefused(t *testing.T) {
+	asrTestDeadline(t)
+	gotClose := make(chan struct{})
+	release := make(chan struct{})
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.conn.SetCloseHandler(func(int, string) error { return nil }) // no answer
+		for {
+			if _, _, err := c.conn.ReadMessage(); err != nil {
+				break
+			}
+		}
+		close(gotClose)
+		<-release
+	})
+	audio := make(chan []byte)
+	stream := mustConverse(t, f, context.Background(), audio, noFill())
+	close(audio)
+	<-gotClose
+	if err := stream.send(duplexControl{data: []byte{0x80}}); err == nil || !strings.Contains(err.Error(), "not open") {
+		t.Errorf("send() after the close frame = %v, want not open", err)
+	}
+	close(release)
+	collectDuplex(t, stream)
+}
+
+// A fatal error without a message, then a lost connection.
+func TestDuplex_FatalErrorWithoutAMessageThenALostConnection(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.send(msg{"type": "error", "code": "internal", "message": "", "recoverable": false})
+		_ = c.conn.NetConn().Close()
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	collectDuplex(t, stream)
+	var de *DuplexError
+	if !errors.As(stream.Err(), &de) || de.Code != "internal" || de.Message != "the connection closed unexpectedly" {
+		t.Errorf("Err() = %#v, want code internal and the connection closed unexpectedly", stream.Err())
+	}
+}
+
+// A failed write with nothing from the reader within the grace ends the
+// session with the write's error.
+func TestDuplex_FailedWriteWithNothingFromTheReader(t *testing.T) {
+	asrTestDeadline(t)
+	old := asrCloseGrace
+	asrCloseGrace = 0
+	t.Cleanup(func() { asrCloseGrace = old })
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.waitClosed(2 * time.Second)
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	failed := errors.New("write failed")
+	stream.sendFailed(failed)
+	collectDuplex(t, stream)
+	if !errors.Is(stream.Err(), failed) {
+		t.Errorf("Err() = %v, want the write's error", stream.Err())
 	}
 }
