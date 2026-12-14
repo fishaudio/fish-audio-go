@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.10.0](https://github.com/fishaudio/fish-audio-go/compare/v1.9.0...v1.10.0) (2026-12-14)
+
+
+### Features
+
+* add the Duplex API (client.Duplex.Converse) ([#96](https://github.com/fishaudio/fish-audio-go/issues/96)) ([39e0ace](https://github.com/fishaudio/fish-audio-go/commit/39e0ace5b88f0cdf73ad4126ee1bfda8aede52b1))
+* **agents:** disclosure clips, the call.llm_fallback webhook and callback fields on sessions ([#95](https://github.com/fishaudio/fish-audio-go/issues/95)) ([786c41d](https://github.com/fishaudio/fish-audio-go/commit/786c41d2c3f9bebd2c29fad8ec8335afa3d5f366))
+* mint ephemeral tokens with client.Auth.Tokens.Create ([#94](https://github.com/fishaudio/fish-audio-go/issues/94)) ([9f7a812](https://github.com/fishaudio/fish-audio-go/commit/9f7a8121ad76ab4494f98e3155e0a73fc72ba952))
+
 ## [1.9.0](https://github.com/fishaudio/fish-audio-go/compare/v1.8.3...v1.9.0) (2026-12-14)
 
 
