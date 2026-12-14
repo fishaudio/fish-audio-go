@@ -363,9 +363,10 @@ func (s *DuplexStream) Done() <-chan struct{} {
 // are dropped, and a goroutine blocked in Next returns false. It is safe to
 // call more than once, from any goroutine, and after the session has ended.
 //
-// To end a call so that the agent's last words are heard, keep the audio
-// going until the reply's DuplexReplyDoneEvent, then close the audio channel
-// and read until Next returns false.
+// To end a call so that the agent's last words are heard, keep the session
+// open until the DuplexReplyDoneEvent with that reply's ReplyID (with the
+// silence fill on, an audio channel that just waits is enough), then close
+// the audio channel and read until Next returns false.
 func (s *DuplexStream) Close() error {
 	if s.done == nil {
 		return nil // a zero value: Converse did not start it
