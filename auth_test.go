@@ -143,9 +143,15 @@ func TestAuthTokensCreate_TheTokenIsRedactedWhenPrinted(t *testing.T) {
 		}
 	}
 	var logged strings.Builder
-	slog.New(slog.NewTextHandler(&logged, nil)).Info("minted", "token", minted)
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("minted", "token", minted, "value", *minted)
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("minted", "token", minted, "value", *minted)
 	if strings.Contains(logged.String(), mintedSecret) {
 		t.Errorf("slog printed %s", logged.String())
+	}
+	for _, service := range []any{client.Auth, client.Auth.Tokens, *client.Auth.Tokens} {
+		if got := fmt.Sprintf("%+v %#v %s", service, service, service); strings.Contains(got, "sk-fish-parent") {
+			t.Errorf("a service printed the API key: %s", got)
+		}
 	}
 	if minted.Token != mintedSecret {
 		t.Errorf("Token = %q, want the value", minted.Token)

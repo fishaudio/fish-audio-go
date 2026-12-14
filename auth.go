@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -17,6 +18,11 @@ type AuthService struct {
 // AuthTokensService mints one-time ek-fish- tokens.
 type AuthTokensService struct {
 	client *Client
+}
+
+// Format prints the service without the client's API key.
+func (s AuthTokensService) Format(f fmt.State, _ rune) {
+	formatService(f, "AuthTokensService", s.client)
 }
 
 // CreateEphemeralTokenParams is what to mint: the fields of POST /v1/auth/tokens.
@@ -64,6 +70,10 @@ type EphemeralToken struct {
 
 // Format prints the fields, as fmt would, with Token shown as [redacted].
 func (t EphemeralToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// LogValue gives log/slog the text %+v prints, with Token shown as
+// [redacted]; slog would otherwise write the object as JSON, with the token.
+func (t EphemeralToken) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
 
 // UnmarshalJSON leaves a field of an unexpected type at its zero value, as
 // the types of the Agent API do, so that the answer never fails as a whole

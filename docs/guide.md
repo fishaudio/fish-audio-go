@@ -36,36 +36,32 @@ Your endpoint, after it has checked the user's session:
 
 <!-- example: skip needs a scoped API key with the tokens:mint scope; the test key is a classic key -->
 ```go
-package main
+package server
 
 import (
-	"encoding/json"
-	"net/http"
+	"context"
 
 	fishaudio "github.com/fishaudio/fish-audio-go"
 )
 
 var client = fishaudio.NewClient() // FISH_API_KEY: a Scoped key with tokens:mint and stt:write
 
-func fishToken(w http.ResponseWriter, r *http.Request) {
-	minted, err := client.Auth.Tokens.Create(r.Context(), &fishaudio.CreateEphemeralTokenParams{
+// FishToken is called by your endpoint, such as POST /api/fish-token, after it
+// has checked the user's session.
+func FishToken(ctx context.Context, userID string) (string, error) {
+	minted, err := client.Auth.Tokens.Create(ctx, &fishaudio.CreateEphemeralTokenParams{
 		Scopes:     []string{"stt:write"},
 		TTLSeconds: fishaudio.Value(60),
 		// A session on the token ends after this; the default, 3600, would end
 		// a realtime speech-to-text session after 1 hour of its 3.
 		MaxSessionDurationSeconds: fishaudio.Value(14400),
 		AllowedOrigins:            fishaudio.Value([]string{"https://app.example.com"}),
+		EndUserID:                 fishaudio.Value(userID),
 	})
 	if err != nil {
-		http.Error(w, "could not mint a token", http.StatusBadGateway)
-		return
+		return "", err
 	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"token": minted.Token})
-}
-
-func main() {
-	http.HandleFunc("POST /api/fish-token", fishToken)
-	_ = http.ListenAndServe(":8080", nil)
+	return minted.Token, nil
 }
 ```
 
@@ -77,7 +73,7 @@ const { token } = await fetch("/api/fish-token", { method: "POST" }).then((r) =>
 const ws = new WebSocket("wss://api.fish.audio/v1/asr/realtime?model=transcribe-stream-2", ["bearer", token]);
 ```
 
-Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing the result with `fmt` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
+Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing or logging the result with `fmt` or `log/slog` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
 
 ## Quick Start
 
@@ -867,17 +863,17 @@ if err != nil {
 
 Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body` and `Header`. Match them with `errors.As`, as above.
 
-When no answer arrived because the connection failed (refused, host not found, TLS handshake, proxy, lost before the response) or timed out, every call returns an error in which `errors.As` finds an `*fishaudio.APIConnectionError`: HTTP calls of every service, and the opening of a WebSocket stream. `Timeout()` tells a timeout apart. It is not returned when your context was canceled or its deadline passed. `errors.Is` then finds `ctx.Err()` for `client.Agents` and `Client.Request`, and both `ctx.Err()` and the cause of a context canceled with one (`context.WithCancelCause`) for the opening of a WebSocket stream. The other HTTP calls return what `net/http` returns: from Go 1.23 only the cause, so `errors.Is(err, context.Canceled)` is false when you gave one; before Go 1.23, `ctx.Err()`. `errors.Is` and `errors.As` also find the transport's error inside it, such as `syscall.ECONNREFUSED`, a `*net.OpError` or the `*url.Error`. `client.Agents` and `Client.Request` also return it if the connection drops while they read a 2xx response body. A failed connection does not tell whether the API got the request, so send a write again only when doing it twice is safe (see [Retries, timeouts and errors](#retries-timeouts-and-errors)).
+When no answer arrived because the connection failed (refused, host not found, TLS handshake, proxy, lost before the response) or timed out, every call returns an error in which `errors.As` finds an `*fishaudio.APIConnectionError`: HTTP calls of every service, and the opening of a WebSocket stream. `Timeout()` tells a timeout apart. It is not returned when your context was canceled or its deadline passed. `errors.Is` then finds `ctx.Err()` for `client.Agents`, `client.Auth` and `Client.Request`, and both `ctx.Err()` and the cause of a context canceled with one (`context.WithCancelCause`) for the opening of a WebSocket stream. The other HTTP calls return what `net/http` returns: from Go 1.23 only the cause, so `errors.Is(err, context.Canceled)` is false when you gave one; before Go 1.23, `ctx.Err()`. `errors.Is` and `errors.As` also find the transport's error inside it, such as `syscall.ECONNREFUSED`, a `*net.OpError` or the `*url.Error`. `client.Agents`, `client.Auth` and `Client.Request` also return it if the connection drops while they read a 2xx response body. A failed connection does not tell whether the API got the request, so send a write again only when doing it twice is safe (see [Retries, timeouts and errors](#retries-timeouts-and-errors)).
 
-`client.Agents` and `Client.Request` mask the configured API key in the error text they build, as a best effort. Other calls do not. The underlying error can still contain the key.
+`client.Agents`, `client.Auth` and `Client.Request` mask the configured API key in the error text they build, as a best effort. Other calls do not. The underlying error can still contain the key.
 
 **Known limits.** With a custom transport, a SOCKS5 proxy, tracing hooks or an overridden `Authorization` header, the rules above can fail. `Timeout()` can be `false` for a real timeout, as when a SOCKS5 proxy does not answer its greeting. A non-network failure can be reported as a connection error. A transport that turns your canceled request into another error can hide `ctx.Err()`. Error text can contain what the transport or proxy echoed, such as an overridden `Authorization` header. Do not log error text from an untrusted transport alongside secrets.
 
-Even with the default client, an `APIConnectionError` does not always mean the network failed. The base URL may lack a host or use an unsupported scheme. For WebSocket streams, it may have an invalid port or URL escape. Check your base URL before you retry. `client.Agents` and `Client.Request` can also report an `APIConnectionError` if Go cannot decompress a 2xx response body. Invalid gzip data is one example.
+Even with the default client, an `APIConnectionError` does not always mean the network failed. The base URL may lack a host or use an unsupported scheme. For WebSocket streams, it may have an invalid port or URL escape. Check your base URL before you retry. `client.Agents`, `client.Auth` and `Client.Request` can also report an `APIConnectionError` if Go cannot decompress a 2xx response body. Invalid gzip data is one example.
 
 If you reuse a context canceled with `context.WithCancelCause`, check `ctx.Err()` first because `errors.As` can find an earlier `APIConnectionError` passed as the cause.
 
-**Malformed redirects in Go.** If `net/http` tries to follow a redirect and cannot parse its `Location`, it discards the response. HTTP calls to TTS, ASR, Voices and Account can then report an `APIConnectionError` even though the server answered. The same can happen if the redirect uses a scheme Go does not support, such as `ftp://`. Check the redirect target before you retry. `client.Agents` and `Client.Request` report the redirect as an `APIError`.
+**Malformed redirects in Go.** If `net/http` tries to follow a redirect and cannot parse its `Location`, it discards the response. HTTP calls to TTS, ASR, Voices and Account can then report an `APIConnectionError` even though the server answered. The same can happen if the redirect uses a scheme Go does not support, such as `ftp://`. Check the redirect target before you retry. `client.Agents`, `client.Auth` and `Client.Request` report the redirect as an `APIError`.
 
 If the SDK's time limit expires while `client.Agents` or `Client.Request` reads a 4xx or 5xx response body, the call reports a timeout. You get an `APIConnectionError` with `Timeout() == true` instead of the HTTP status. HTTP calls to TTS, ASR, Voices and Account still report the status.
 
