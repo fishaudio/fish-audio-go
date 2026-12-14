@@ -636,8 +636,8 @@ func (s *ASRRealtimeStream) readLoop() {
 	// by close 1012. Other recoverable errors are delivered as events only:
 	// the session survived them, so they do not explain a later close.
 	var (
-		lastError *ASRErrorEvent
-		fatal     bool // lastError ends the session
+		lastError ASRErrorEvent // the caller can edit a delivered event
+		fatal     bool          // lastError ends the session
 	)
 	for {
 		messageType, data, err := s.conn.ReadMessage()
@@ -677,14 +677,14 @@ func (s *ASRRealtimeStream) readLoop() {
 				// The session is over. Wait for the close frame, to report
 				// its code along with the error, and for whatever the
 				// server still commits before it.
-				lastError = e
+				lastError = *e
 				fatal = true
 				s.fatal.Store(true)
 				_ = s.conn.SetReadDeadline(time.Now().Add(asrFatalGrace))
 				continue
 			}
 			if e.ErrorType == "server_restarting" {
-				lastError = e
+				lastError = *e
 				s.restarting.Store(true)
 			}
 		case *ASRSessionDoneEvent:
@@ -704,7 +704,8 @@ func (s *ASRRealtimeStream) readLoop() {
 			default:
 				// On its own goroutine: a log handler that blocks must not
 				// hold the session, or its end, back.
-				go warnIfOtherModel(s.model, e)
+				served, _ := e.Config["model"].(string)
+				go warnIfOtherModel(s.model, served, e.SessionID)
 				close(s.started)
 			}
 		}
@@ -828,25 +829,24 @@ func dueContextError(ctx context.Context) error {
 //     not the whole session.
 //   - The server sent an error that ends the session: *ASRRealtimeError with
 //     that error, and the close code if a close frame followed.
-func asrCloseError(err error, lastError *ASRErrorEvent, fatal bool) error {
+func asrCloseError(err error, lastError ASRErrorEvent, fatal bool) error {
 	var closeErr *websocket.CloseError
 	closed := errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure
 	if !closed && !fatal {
 		return &WebSocketError{Message: "websocket connection lost: " + err.Error(), Err: err}
 	}
 
-	result := &ASRRealtimeError{}
+	result := &ASRRealtimeError{
+		ErrorType: lastError.ErrorType,
+		Code:      lastError.Code,
+		RequestID: lastError.RequestID,
+	}
 	if closed {
 		result.CloseCode = closeErr.Code
 		result.Message = closeErr.Text
 	}
-	if lastError != nil {
-		result.ErrorType = lastError.ErrorType
-		result.Code = lastError.Code
-		result.RequestID = lastError.RequestID
-		if lastError.Message != "" {
-			result.Message = lastError.Message
-		}
+	if lastError.Message != "" {
+		result.Message = lastError.Message
 	}
 	if result.Message == "" {
 		if closed && closeErr.Code == websocket.CloseNormalClosure {
@@ -1000,8 +1000,7 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 // know: it serves the session with transcribe-stream-1 and bills it as such,
 // so a misspelled name would otherwise go unnoticed. The legacy name of
 // transcribe-stream-1 is served by it on purpose.
-func warnIfOtherModel(asked ASRModel, started *ASRSessionStartedEvent) {
-	served, _ := started.Config["model"].(string)
+func warnIfOtherModel(asked ASRModel, served, sessionID string) {
 	// As the server reads the header: without the spaces and tabs around it.
 	asked = ASRModel(strings.Trim(string(asked), " \t"))
 	if served == "" || served == string(asked) {
@@ -1013,6 +1012,6 @@ func warnIfOtherModel(asked ASRModel, started *ASRSessionStartedEvent) {
 	slog.Warn("fishaudio: the realtime speech-to-text session is served by another model than the one asked for; check the spelling of ASRRealtimeParams.Model",
 		slog.String("asked", string(asked)),
 		slog.String("served", served),
-		slog.String("session_id", started.SessionID),
+		slog.String("session_id", sessionID),
 	)
 }

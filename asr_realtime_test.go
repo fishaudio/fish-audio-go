@@ -959,6 +959,39 @@ func TestASRRealtime_RecoverableErrorIsAnEvent(t *testing.T) {
 	}
 }
 
+func TestASRRealtime_CallerCanEditDeliveredEvents(t *testing.T) {
+	asrTestDeadline(t)
+	edited := make(chan struct{})
+	f := newFakeASRServer(t, func(c *fakeASRConn) {
+		if c.start() == nil {
+			return
+		}
+		c.send(msg{"type": "error", "error_type": "server_restarting", "message": "restarting", "recoverable": true})
+		select {
+		case <-edited:
+			c.close(1012, "")
+		case <-time.After(asrTestWait):
+			t.Error("caller did not receive the restart event")
+		}
+	})
+
+	stream := mustStream(t, f, context.Background(), make(chan []byte), nil)
+	if !stream.Next() {
+		t.Fatalf("missing session_started: %v", stream.Err())
+	}
+	stream.Event().(*ASRSessionStartedEvent).Config["model"] = "local"
+	if !stream.Next() {
+		t.Fatalf("missing server_restarting: %v", stream.Err())
+	}
+	stream.Event().(*ASRErrorEvent).Message = "local"
+	close(edited)
+	collect(t, stream)
+	var rtErr *ASRRealtimeError
+	if !errors.As(stream.Err(), &rtErr) || rtErr.Message != "restarting" {
+		t.Errorf("Err() = %v, want the server's message %q", stream.Err(), "restarting")
+	}
+}
+
 func TestASRRealtime_AbnormalClose(t *testing.T) {
 	asrTestDeadline(t)
 	tests := []struct {

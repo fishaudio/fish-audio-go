@@ -164,6 +164,8 @@ func TestAPIConnectionError_InvalidHeaders(t *testing.T) {
 	check(err, fmt.Sprintf(`request failed: Post "%s/v1/asr": net/http: invalid header field value for "Model"`, client.baseURL))
 	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"X-Test": "a\nb"}, MaxRetries: Value(0)})
 	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field value for "X-Test"`, client.baseURL))
+	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"Bad Key": "x"}})
+	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field name "Bad Key"`, client.baseURL))
 	voiceClient := NewClient(WithAPIKey("a\x7fb"), WithBaseURL(client.baseURL))
 	_, err = voiceClient.Voices.Create(ctx, &CreateVoiceParams{Title: "v", Voices: [][]byte{[]byte("audio")}})
 	check(err, fmt.Sprintf(`Post "%s/model": net/http: invalid header field value for "Authorization"`, client.baseURL))

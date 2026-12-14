@@ -255,10 +255,27 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	return req, nil
 }
 
-// checkHeaderValues rejects control bytes before sending. Keep net/http's
+// validHeaderName checks the RFC 7230 token rule used by net/http.
+func validHeaderName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' {
+			continue
+		}
+		if strings.IndexByte("!#$%&'*+-.^_`|~", b) < 0 {
+			return false
+		}
+	}
+	return name != ""
+}
+
+// checkHeaderValues rejects invalid names and values before sending. Keep net/http's
 // error text, which names the header but does not show its value.
 func checkHeaderValues(req *http.Request) error {
 	for name, values := range req.Header {
+		if !validHeaderName(name) {
+			return requestURLError(req, inputErrorf("net/http: invalid header field name %q", name))
+		}
 		for _, value := range values {
 			for i := 0; i < len(value); i++ {
 				if b := value[i]; b == 0x7f || b < ' ' && b != '\t' {
