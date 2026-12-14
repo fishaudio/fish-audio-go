@@ -539,61 +539,86 @@ func answerCall(ctx context.Context, client *fishaudio.Client, callAudio <-chan 
 		return err
 	}
 	defer stream.Close()
+	// Your LLM calls end with the call.
+	ctx, endCall := context.WithCancel(ctx)
+	defer endCall()
 
 	go func() {
 		defer close(audio) // the caller hung up: the session ends normally
-		for chunk := range callAudio {
+		for {
 			select {
-			case audio <- chunk:
-			case <-stream.Done(): // the session ended first
+			case chunk, ok := <-callAudio:
+				if !ok {
+					return
+				}
+				select {
+				case audio <- chunk:
+				case <-stream.Done(): // the session ended first
+					return
+				}
+			case <-stream.Done():
 				return
 			}
 		}
 	}()
 
-	var history []Message
-	stopLLM := func() {}
-	defer func() { stopLLM() }()
+	// A reply is one answer of your LLM, streamed to the caller.
+	type reply struct {
+		id   string
+		stop context.CancelFunc
+		// held is true while the reply answers an eager turn not yet
+		// committed: the server holds its speech until then.
+		held atomic.Bool
+	}
 	replies := 0
-	// answer streams your LLM's answer to the caller's words as one reply.
-	// With an eager ID, the server holds the speech until the turn is
-	// committed.
-	answer := func(callerText, eagerID string) string {
-		stopLLM()
-		var llmCtx context.Context
-		llmCtx, stopLLM = context.WithCancel(ctx)
+	answer := func(messages []Message, eagerID string) *reply {
 		replies++
-		replyID := fmt.Sprintf("r%d", replies)
-		messages := append(history[:len(history):len(history)], Message{"user", callerText})
+		llmCtx, stop := context.WithCancel(ctx)
+		r := &reply{id: fmt.Sprintf("r%d", replies), stop: stop}
+		r.held.Store(eagerID != "")
 		go func() {
+			defer stop()
 			for text := range llm(llmCtx, messages) {
-				if stream.ReplyText(replyID, text, &fishaudio.DuplexReplyTextOptions{For: eagerID}) != nil {
+				opts := &fishaudio.DuplexReplyTextOptions{}
+				if r.held.Load() {
+					opts.For = eagerID
+				}
+				if stream.ReplyText(r.id, text, opts) != nil {
 					return
 				}
 			}
-			_ = stream.ReplyText(replyID, "", &fishaudio.DuplexReplyTextOptions{Last: true})
+			if llmCtx.Err() == nil { // not canceled: the reply is complete
+				_ = stream.ReplyText(r.id, "", &fishaudio.DuplexReplyTextOptions{Last: true})
+			}
 		}()
-		return replyID
+		return r
 	}
-	eagerReplies := map[string]string{} // eager ID -> reply ID
 
+	var history []Message
+	eager := map[string]*reply{} // eager ID -> the reply prepared for it
 	for stream.Next() {
 		switch e := stream.Event().(type) {
 		case *fishaudio.DuplexAudioEvent:
 			toCaller(e.Data) // 16-bit PCM at 8 kHz: encode it to µ-law for the phone line
 		case *fishaudio.DuplexTurnEagerEvent:
-			// The caller paused: start your LLM now.
-			eagerReplies[e.EagerID] = answer(e.Text, e.EagerID)
+			// The caller paused: start your LLM on what they said so far.
+			messages := append(history[:len(history):len(history)], Message{"user", e.Text})
+			eager[e.EagerID] = answer(messages, e.EagerID)
 		case *fishaudio.DuplexTurnResumedEvent:
 			// The caller went on speaking: drop that answer.
-			stopLLM()
-			_ = stream.CancelReply(eagerReplies[e.EagerID])
+			if r := eager[e.EagerID]; r != nil {
+				r.stop()
+				_ = stream.CancelReply(r.id)
+				delete(eager, e.EagerID)
+			}
 		case *fishaudio.DuplexTurnCommittedEvent:
 			history = append(history, Message{"user", e.Text})
-			if _, held := eagerReplies[e.ApprovedEagerID]; !held && e.Kind == "turn" {
-				answer(e.Text, "") // no eager answer to release: answer now
+			if r := eager[e.ApprovedEagerID]; r != nil {
+				r.held.Store(false) // released: its next text needs no For
+			} else if e.Kind == "turn" {
+				answer(history[:len(history):len(history)], "") // nothing prepared: answer now
 			}
-			clear(eagerReplies)
+			clear(eager)
 		case *fishaudio.DuplexReplyDoneEvent:
 			// What the caller heard, never UnheardText: an interrupted
 			// answer was not heard to its end.
@@ -612,11 +637,11 @@ func answerCall(ctx context.Context, client *fishaudio.Client, callAudio <-chan 
 
 **Events.** Each event is its own type. `DuplexSessionStartedEvent` comes first, with the session's limits, text rules for your LLM's prompt, and audio formats. `DuplexAudioEvent` is the agent's audio, a continuous stream from the start, silence included. The caller's turns are `DuplexTurnEagerEvent`, `DuplexTurnResumedEvent` (the caller only paused), `DuplexTurnCommittedEvent` and `DuplexTurnDroppedEvent`, and, when `DuplexTurns` asks for them, `DuplexTurnBackchannelEvent`, `DuplexTurnInterimEvent`, `DuplexTurnSpeechStartedEvent` and `DuplexTurnSpeechEndedEvent`. Replies have `DuplexReplyStartedEvent`, `DuplexReplyProgressEvent`, `DuplexReplyInterruptedEvent` and `DuplexReplyDoneEvent`. `DuplexAgentSpeechEvent` is a sound of the agent's own, `DuplexSessionEndingEvent` warns of the time limit (with `SessionEnding`), and `DuplexErrorEvent` is an error the session survived. Message types the SDK does not know are skipped.
 
-**Sending audio.** Send 20 to 100 ms per chunk, in the encoding and rate of `DuplexParams.Audio`, a new slice each time; each chunk goes out as one frame. Nothing is read from the channel before `Converse` returns, which is once the server has started the session. The session can end before your audio does: select on `stream.Done()` next to each send, as above.
+**Sending audio.** Send 20 to 100 ms per chunk, in the encoding and rate of `DuplexParams.Audio`, a new slice each time; each chunk goes out as one frame. Nothing is read from the channel before the server has started the session, which is when `Converse` returns. The session can end before your audio does: select on `stream.Done()` next to each send, as above.
 
-**Replies.** `ReplyText(replyID, text, opts)` sends the next piece of a reply; set `Last` on the last one. `For` names the eager turn the reply answers; the SDK sends it on the first piece only, so passing it every time is safe. `Flush` speaks what has arrived without ending the reply, for a short line before a slow tool call. One call takes at most 4,096 bytes of text (`DuplexLimits.MaxTextBytes`): more is refused with a `*fishaudio.DuplexError`, and the session goes on. A new reply ID replaces the reply being spoken; `CancelReply` stops one.
+**Replies.** `ReplyText(replyID, text, opts)` sends the next piece of a reply; set `Last` on the last one. `For` names the eager turn the reply answers, while that turn is not yet committed; the SDK sends it on the first piece only. If the turn is committed before your first piece, leave `For` out, as above. `Flush` speaks what has arrived without ending the reply, for a short line before a slow tool call. One call takes at most the session's `DuplexLimits.MaxTextBytes` of text (4,096 bytes unless `DuplexSessionStartedEvent` says otherwise): more is refused with a `*fishaudio.DuplexError`, and the session goes on. A new reply ID replaces the reply being spoken; `CancelReply` stops one.
 
-**Ending a call.** Close the audio channel: the SDK closes the session, the events that are still on their way arrive, and `stream.Err()` is nil. For a goodbye, keep the session open until the `DuplexReplyDoneEvent` with the goodbye's `ReplyID` (with the silence fill on, a source that just waits is enough), then close the channel; closing earlier can cut it off. `stream.Close()` ends the session at once and drops events not yet read; canceling `ctx` does too, and `stream.Err()` then matches the context's error.
+**Ending a call.** Close the audio channel: the SDK closes the session, the events that are still on their way arrive, and `stream.Err()` is nil, unless the server's close code says otherwise. For a goodbye, keep the session open until the `DuplexReplyDoneEvent` with the goodbye's `ReplyID` (with the silence fill on, a source that just waits is enough), then close the channel; closing earlier can cut it off. `stream.Close()` ends the session at once and drops events not yet read; canceling `ctx` does too, and `stream.Err()` then matches the context's error.
 
 **Errors.** A refused connection is returned by `Converse` as `*fishaudio.AuthenticationError` (401), `*fishaudio.PaymentRequiredError` (402), `*fishaudio.PermissionError` (403) or `*fishaudio.RateLimitError` (429, with `RetryAfter`). An error the session survives, such as `invalid_message`, is a `DuplexErrorEvent`. When the server ends the session with an error or a close code other than 1000, `stream.Err()` is a `*fishaudio.DuplexError` with the server's `Code` and the `CloseCode` (4408 idle, 4413 session limit, 4429 busy, ...); a lost connection is a `*fishaudio.WebSocketError`. The SDK does not reconnect: a new connection is a new session.
 
