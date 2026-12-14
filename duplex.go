@@ -137,10 +137,11 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 	stream.mu.Unlock()
 
 	// The bound covers the write of session.start too.
-	startTimeout := duplexStartTimeout
-	startTimer := time.AfterFunc(startTimeout, func() {
+	stream.startTimeout = duplexStartTimeout
+	stream.startBy = time.Now().Add(stream.startTimeout)
+	startTimer := time.AfterFunc(stream.startTimeout, func() {
 		if stream.refuseStart() {
-			stream.abort(&DuplexError{Message: fmt.Sprintf("session.started did not arrive within %v", startTimeout)})
+			stream.abort(stream.startTimeoutError())
 		}
 	})
 	defer startTimer.Stop()
@@ -203,7 +204,10 @@ type DuplexStream struct {
 	events chan DuplexEvent
 	// started is closed when session.started arrives. The fields below it
 	// are set before and not changed after.
-	started         chan struct{}
+	started chan struct{}
+	// startBy is when the wait for session.started runs out.
+	startBy         time.Time
+	startTimeout    time.Duration
 	startedAt       time.Time
 	sessionID       string
 	maxTextBytes    int
@@ -306,10 +310,13 @@ func (s *DuplexStream) Next() bool {
 		return false
 	default:
 	}
+	if s.nextKept() {
+		return true
+	}
 	select {
 	case event, ok := <-s.events:
 		if !ok {
-			return s.nextLast()
+			return s.nextKept()
 		}
 		s.mu.Lock()
 		s.current = event
@@ -320,8 +327,9 @@ func (s *DuplexStream) Next() bool {
 	}
 }
 
-// nextLast advances to the next event readLoop kept out of the buffer.
-func (s *DuplexStream) nextLast() bool {
+// nextKept advances to the next event readLoop kept out of the buffer, once
+// the buffer is empty.
+func (s *DuplexStream) nextKept() bool {
 	select {
 	case <-s.aborted:
 		return false
@@ -329,7 +337,7 @@ func (s *DuplexStream) nextLast() bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.tail) == 0 {
+	if len(s.events) > 0 || len(s.tail) == 0 {
 		return false
 	}
 	s.current, s.tail = s.tail[0], s.tail[1:]
@@ -761,8 +769,13 @@ func (s *DuplexStream) readLoop() {
 		if event == nil {
 			continue // a text frame, not a map, no type, or a type this SDK does not know
 		}
-		if e, ok := event.(*DuplexSessionStartedEvent); ok && !s.takeStart(e) {
-			return // the session is already ending: it never started
+		if e, ok := event.(*DuplexSessionStartedEvent); ok {
+			if taken, err := s.takeStart(e); !taken {
+				if err != nil {
+					s.abort(err)
+				}
+				return // the session ended before it started
+			}
 		}
 		if !s.deliver(event) {
 			return
@@ -826,10 +839,9 @@ func (s *DuplexStream) closeError(err error, lastError *DuplexErrorEvent, fatal 
 // session is ending. If the unread events are dropped (Close, ctx), so is
 // this one; if the session ended otherwise, the event is kept for Next.
 func (s *DuplexStream) deliver(event DuplexEvent) bool {
-	// Once one event is kept back, the later ones are too, in order.
 	select {
 	case <-s.ending:
-		s.keep(event)
+		s.deliverEnding(event)
 		return true
 	default:
 	}
@@ -837,7 +849,7 @@ func (s *DuplexStream) deliver(event DuplexEvent) bool {
 	case s.events <- event:
 		return true
 	case <-s.ending:
-		s.keep(event)
+		s.deliverEnding(event)
 		return true
 	case <-s.aborted:
 		return false
@@ -845,6 +857,22 @@ func (s *DuplexStream) deliver(event DuplexEvent) bool {
 		s.keep(event)
 		return false
 	}
+}
+
+// deliverEnding queues an event without waiting for the consumer: in the
+// buffer while it has room and nothing is kept back, else kept after the
+// buffered ones, so the order stays.
+func (s *DuplexStream) deliverEnding(event DuplexEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.tail) == 0 {
+		select {
+		case s.events <- event:
+			return
+		default:
+		}
+	}
+	s.tail = append(s.tail, event)
 }
 
 // keep holds an event for Next after the buffered ones.
@@ -859,21 +887,37 @@ func (s *DuplexStream) beginEnding() {
 	s.endingOnce.Do(func() { close(s.ending) })
 }
 
-// takeStart takes session.started, unless the session is already ending.
-func (s *DuplexStream) takeStart(e *DuplexSessionStartedEvent) bool {
+// takeStart takes session.started. It does not when the session is already
+// ending, or when ctx or the start bound has ended it, even if their
+// callbacks have not run yet; err is then the session's result.
+func (s *DuplexStream) takeStart(e *DuplexSessionStartedEvent) (taken bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	select {
 	case <-s.started:
-		return true // a second session.started: delivered as it is
+		return true, nil // a second session.started: delivered as it is
 	default:
 	}
 	if s.over {
-		return false
+		return false, nil
+	}
+	if s.ctx != nil {
+		err = contextError(s.ctx)
+	}
+	if err == nil && !s.startBy.IsZero() && !time.Now().Before(s.startBy) {
+		err = s.startTimeoutError()
+	}
+	if err != nil {
+		s.over = true
+		return false, err
 	}
 	s.onStarted(e)
 	close(s.started)
-	return true
+	return true, nil
+}
+
+func (s *DuplexStream) startTimeoutError() error {
+	return &DuplexError{Message: fmt.Sprintf("session.started did not arrive within %v", s.startTimeout)}
 }
 
 // refuseStart makes a later session.started too late, unless it has
