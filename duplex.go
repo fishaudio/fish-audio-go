@@ -146,8 +146,8 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 	stream.startTimeout = duplexStartTimeout
 	stream.startBy = time.Now().Add(stream.startTimeout)
 	startTimer := time.AfterFunc(stream.startTimeout, func() {
-		if stream.refuseStart() {
-			stream.abort(stream.startTimeoutError())
+		if err := stream.refuseStart(); err != nil {
+			stream.abort(err)
 		}
 	})
 	defer startTimer.Stop()
@@ -228,6 +228,9 @@ type DuplexStream struct {
 	// sourceEnded is set when the audio channel was closed and the SDK sent
 	// its close frame.
 	sourceEnded atomic.Bool
+	// endBy is when the wait for the server's close after the audio runs
+	// out, as Unix nanoseconds; 0 before the audio has ended.
+	endBy atomic.Int64
 	// ending is closed when the session waits for the server's close: after
 	// the end of the audio or a fatal error. From then on readLoop no longer
 	// waits for the consumer, so the wait is the server's time only.
@@ -254,7 +257,9 @@ type DuplexStream struct {
 	mu sync.Mutex
 	// over is set when the session starts to end, or when the wait for
 	// session.started runs out: a session.started after it is not taken.
-	over            bool
+	over bool
+	// cause is the fatal error event, once one has arrived.
+	cause           *DuplexErrorEvent
 	stopWatchingCtx func() bool
 	err             error
 	current         DuplexEvent
@@ -666,6 +671,7 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 				s.sourceEnded.Store(true)
 				s.beginEnding()
 				endBy := time.Now().Add(s.waits.end)
+				s.endBy.Store(endBy.UnixNano())
 				_ = s.conn.WriteControl(websocket.CloseMessage,
 					websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), endBy)
 				closeTimer = time.NewTimer(time.Until(endBy))
@@ -790,9 +796,17 @@ func (s *DuplexStream) readLoop() {
 				// close frame to report its code with the error.
 				fatal = true
 				cause = e
+				s.mu.Lock()
+				s.cause = e
+				s.mu.Unlock()
 				close(s.fatal)
 				s.beginEnding()
-				_ = s.conn.SetReadDeadline(time.Now().Add(s.waits.fatal))
+				// A wait already running after the audio is not extended.
+				by := time.Now().Add(s.waits.fatal)
+				if n := s.endBy.Load(); n != 0 && time.Unix(0, n).Before(by) {
+					by = time.Unix(0, n)
+				}
+				_ = s.conn.SetReadDeadline(by)
 			}
 			continue
 		}
@@ -933,6 +947,9 @@ func (s *DuplexStream) takeStart(e *DuplexSessionStartedEvent) (taken bool, err 
 	}
 	if s.ctx != nil {
 		err = contextError(s.ctx)
+		if dl, ok := s.ctx.Deadline(); ok && err == nil && !time.Now().Before(dl) {
+			err = context.DeadlineExceeded // its callback has not run yet
+		}
 	}
 	if err == nil && !s.startBy.IsZero() && !time.Now().Before(s.startBy) {
 		err = s.startTimeoutError()
@@ -947,21 +964,26 @@ func (s *DuplexStream) takeStart(e *DuplexSessionStartedEvent) (taken bool, err 
 }
 
 func (s *DuplexStream) startTimeoutError() error {
+	// Called with s.mu held, or once nothing writes s.cause.
+	if c := s.cause; c != nil {
+		// The server had already refused the session; its close did not come.
+		return &DuplexError{Code: c.Code, Message: c.Message, Recoverable: Bool(c.Recoverable)}
+	}
 	return &DuplexError{Message: fmt.Sprintf("session.started did not arrive within %v", s.startTimeout)}
 }
 
 // refuseStart makes a later session.started too late, unless it has
-// already arrived. It reports whether it had not.
-func (s *DuplexStream) refuseStart() bool {
+// already arrived. It returns the session's result, or nil if it had.
+func (s *DuplexStream) refuseStart() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	select {
 	case <-s.started:
-		return false
+		return nil
 	default:
 	}
 	s.over = true
-	return true
+	return s.startTimeoutError()
 }
 
 // pong answers a ping from the server. A pong that cannot be written does
@@ -998,8 +1020,14 @@ func (s *DuplexStream) endWithin(err error, discard bool, wait time.Duration) bo
 		if wait > 0 {
 			by = time.Now().Add(wait)
 		}
-		_ = s.conn.WriteControl(websocket.CloseMessage,
-			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), by)
+		select {
+		case <-s.fatal:
+			// The server ended the session: its close or the wait for it
+			// is over, so drop the connection.
+		default:
+			_ = s.conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), by)
+		}
 		if wait > 0 {
 			timer := time.NewTimer(time.Until(by))
 			select {

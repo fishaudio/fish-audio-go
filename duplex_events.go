@@ -521,10 +521,6 @@ func newDuplexEvent(messageType string) DuplexEvent {
 	return nil
 }
 
-// decodeDuplexEvent decodes one server frame. It returns a nil event and no
-// error for a frame to skip: not a MessagePack map, no string type, or a type
-// the SDK does not know. A known event whose fields do not decode is an
-// error.
 // DuplexUnknownEvent is a server message of a type this version of the SDK
 // does not know. A later version that knows the type delivers it as its own
 // type instead, so handle events with a default branch.
@@ -538,6 +534,10 @@ type DuplexUnknownEvent struct {
 // EventType returns the message's type on the wire.
 func (e *DuplexUnknownEvent) EventType() string { return e.Type }
 
+// decodeDuplexEvent decodes one server frame. It returns a nil event and no
+// error for a frame to skip: not a MessagePack map, or no string type. A type
+// the SDK does not know is a *DuplexUnknownEvent. A known event whose fields
+// do not decode is an error.
 func decodeDuplexEvent(data []byte) (DuplexEvent, error) {
 	// A map starts with fixmap, map16 or map32. The check comes first
 	// because a struct also decodes from an array, field by field.

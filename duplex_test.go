@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -827,8 +828,8 @@ func TestDuplex_UnknownEventTypeIsYieldedAsUnknown(t *testing.T) {
 	if !ok {
 		t.Fatalf("event = %T, want *DuplexUnknownEvent", got[2])
 	}
-	if unknown.Type != "turn.future" || unknown.Raw["type"] != "turn.future" || unknown.Raw["seq"] == nil ||
-		!reflect.DeepEqual(normalize(msg(unknown.Raw))["nested"], map[string]interface{}{"a": "b"}) {
+	// fmt prints map keys sorted.
+	if unknown.Type != "turn.future" || fmt.Sprint(unknown.Raw) != "map[nested:map[a:b] seq:2 type:turn.future x:1]" {
 		t.Errorf("unknown event = %+v, want the wire type and the whole map", unknown)
 	}
 }
@@ -1153,7 +1154,7 @@ func TestDuplex_EndOfSourceClosesNormally(t *testing.T) {
 			c.start(nil)
 			c.conn.SetCloseHandler(func(int, string) error { return nil })
 			c.waitClosed(5 * time.Second) // the client's close frame
-			time.Sleep(time.Second)       // holds the connection, never answers
+			time.Sleep(3 * time.Second)   // holds the connection, never answers
 		})
 		audio := make(chan []byte)
 		close(audio)
@@ -1163,7 +1164,7 @@ func TestDuplex_EndOfSourceClosesNormally(t *testing.T) {
 		if err := stream.Err(); err != nil {
 			t.Errorf("Err() = %v, want nil", err)
 		}
-		if took := time.Since(begun); took < duplexEndWait-50*time.Millisecond || took > duplexEndWait+time.Second {
+		if took := time.Since(begun); took < duplexEndWait-50*time.Millisecond || took > duplexEndWait+500*time.Millisecond {
 			t.Errorf("the session ended after %v, want about %v", took, duplexEndWait)
 		}
 	})
@@ -1209,6 +1210,28 @@ func TestDuplex_CloseDropsUnreadEvents(t *testing.T) {
 		}
 	case <-time.After(asrTestWait):
 		t.Fatal("pending Next did not return")
+	}
+
+	// Close waits for the server's close.
+	answered := make(chan time.Time, 1)
+	f4 := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.conn.SetCloseHandler(func(int, string) error { return nil })
+		c.start(nil)
+		c.waitClosed(2 * time.Second) // the client's close frame
+		time.Sleep(300 * time.Millisecond)
+		answered <- time.Now()
+		_ = c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(1000, ""), time.Now().Add(time.Second))
+		time.Sleep(time.Second)
+	})
+	stream4 := mustConverse(t, f4, context.Background(), make(chan []byte), noFill())
+	_ = stream4.Close()
+	select {
+	case at := <-answered:
+		if time.Now().Before(at) {
+			t.Error("Close returned before the server's close")
+		}
+	default:
+		t.Error("Close returned before the server's close")
 	}
 
 	// A server that never answers the close: Close returns within 1 s.
@@ -1730,8 +1753,8 @@ func TestDuplex_SessionStartedTooLateIsNotTaken(t *testing.T) {
 	asrTestDeadline(t)
 	t.Run("the decision", func(t *testing.T) {
 		s := &DuplexStream{started: make(chan struct{})}
-		if !s.refuseStart() {
-			t.Fatal("refuseStart() = false before session.started")
+		if s.refuseStart() == nil {
+			t.Fatal("refuseStart() = nil before session.started")
 		}
 		if taken, _ := s.takeStart(&DuplexSessionStartedEvent{}); taken {
 			t.Error("takeStart() = true after refuseStart")
@@ -1740,8 +1763,8 @@ func TestDuplex_SessionStartedTooLateIsNotTaken(t *testing.T) {
 		if taken, _ := s.takeStart(&DuplexSessionStartedEvent{}); !taken {
 			t.Fatal("takeStart() = false")
 		}
-		if s.refuseStart() {
-			t.Error("refuseStart() = true after session.started")
+		if err := s.refuseStart(); err != nil {
+			t.Errorf("refuseStart() = %v after session.started", err)
 		}
 		// ctx or the bound ended the session, their callbacks not yet run.
 		ctx, cancel := context.WithCancel(context.Background())
@@ -1829,6 +1852,11 @@ func TestDuplex_FullBufferWhileEnding(t *testing.T) {
 		events := collectDuplex(t, stream)
 		if len(events) != 261 {
 			t.Errorf("got %d events, want 261: session.started and 260 audio", len(events))
+		}
+		for i, e := range events[1:] {
+			if a, ok := e.(*DuplexAudioEvent); !ok || len(a.Data) != 1 || a.Data[0] != byte(i) {
+				t.Fatalf("event %d = %+v, want audio %d: out of order", i+1, e, i)
+			}
 		}
 		if dErr := asDuplexError(t, stream.Err()); dErr.CloseCode != 4413 || dErr.Message != "session limit" {
 			t.Errorf("DuplexError = %+v, want close code 4413, session limit", dErr)
@@ -2121,4 +2149,47 @@ func TestDuplex_ListedValuesAreCheckedOnlyInPython(t *testing.T) {
 	if !reflect.DeepEqual(got, normalize(want)) {
 		t.Errorf("session.start = %v, want %v", got, want)
 	}
+}
+
+// A fatal error during the wait after the audio does not extend it.
+func TestDuplex_FatalErrorDuringTheEndWait(t *testing.T) {
+	asrTestDeadline(t)
+	shortDuplexWaits(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.conn.SetCloseHandler(func(int, string) error { return nil })
+		c.start(nil)
+		c.waitClosed(2 * time.Second) // the client's close frame
+		time.Sleep(150 * time.Millisecond)
+		c.send(msg{"type": "error", "code": "internal", "message": "m", "recoverable": false})
+		time.Sleep(2 * time.Second)
+	})
+	audio := make(chan []byte)
+	stream := mustConverse(t, f, context.Background(), audio, noFill())
+	begun := time.Now()
+	close(audio)
+	collectDuplex(t, stream)
+	if took := time.Since(begun); took > duplexEndWait+150*time.Millisecond {
+		t.Errorf("the session ended %v after the audio, want within about %v", took, duplexEndWait)
+	}
+	if dErr := asDuplexError(t, stream.Err()); dErr.Code != "internal" || dErr.CloseCode != 0 {
+		t.Errorf("DuplexError = %+v, want internal and no close code", dErr)
+	}
+}
+
+// A fatal error before session.started keeps its code when its close does
+// not come before the start bound.
+func TestDuplex_FatalErrorBeforeTheStartBound(t *testing.T) {
+	asrTestDeadline(t)
+	shortDuplexWaits(t)
+	duplexFatalWait = time.Second // longer than the start bound
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.recv()
+		c.send(msg{"type": "error", "code": "invalid_session_start", "message": "bad", "recoverable": false})
+		c.waitClosed(2 * time.Second)
+	})
+	_, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+	if dErr := asDuplexError(t, err); dErr.Code != "invalid_session_start" || dErr.Message != "bad" {
+		t.Errorf("DuplexError = %+v, want the fatal error's code", dErr)
+	}
+	assertNoDuplexGoroutines(t)
 }

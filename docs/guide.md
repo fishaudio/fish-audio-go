@@ -627,25 +627,28 @@ func answerCall(ctx context.Context, client *fishaudio.Client, callAudio <-chan 
 		case *fishaudio.DuplexTurnCommittedEvent:
 			history = append(history, Message{"user", e.Text})
 			r := eager[e.ApprovedEagerID]
-			if r != nil {
-				r.mu.Lock()
-				r.forID = "" // released: no For from now on
-				r.mu.Unlock()
-			} else if e.Kind == "turn" {
-				r = answer(history[:len(history):len(history)], "") // nothing prepared: answer now
-			}
 			for _, other := range eager {
 				if other != r {
 					end(other) // prepared for a pause the caller went past
 				}
 			}
 			clear(eager)
-			if r != nil {
-				if current != nil {
-					end(current) // the new answer replaces it
-				}
-				current = r
+			if r == nil && e.Kind != "turn" {
+				break // an aside: the current answer goes on
 			}
+			// The new answer replaces the current one. End it first, so
+			// none of its text can follow the new answer's.
+			if current != nil {
+				end(current)
+			}
+			if r != nil {
+				r.mu.Lock()
+				r.forID = "" // released: no For from now on
+				r.mu.Unlock()
+			} else {
+				r = answer(history[:len(history):len(history)], "") // nothing prepared: answer now
+			}
+			current = r
 		case *fishaudio.DuplexReplyDoneEvent:
 			// What the caller heard, never UnheardText: an interrupted
 			// answer was not heard to its end.
