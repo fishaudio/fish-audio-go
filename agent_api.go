@@ -67,6 +67,11 @@ type operation struct {
 	timeout time.Duration
 	// noContent marks an operation that answers without data.
 	noContent bool
+	// credential names the top-level field of the answer that is the
+	// credential the operation exists to return, such as a minted token. A
+	// success without it as a non-empty string is an error, and an error for
+	// an unexpected body leaves the body out: it may hold the credential.
+	credential string
 
 	// query replaces values of the query built from params; the pager uses
 	// it for the cursor of the next page.
@@ -182,6 +187,16 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 			return header, nil
 		}
 		return nil, unexpected(op, status, header, body, "a body that is not JSON")
+	}
+	if op.credential != "" {
+		if !isObject(body) {
+			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
+		}
+		var fields map[string]json.RawMessage
+		var value string
+		if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields[op.credential], &value) != nil || value == "" {
+			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
+		}
 	}
 	// isObject has checked the syntax, and the types' UnmarshalJSON
 	// tolerate a value of another type, so Unmarshal fails only for a

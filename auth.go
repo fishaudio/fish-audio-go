@@ -66,7 +66,13 @@ type EphemeralToken struct {
 	MaxSessionDurationSeconds int `json:"max_session_duration_seconds"`
 	// Header holds the headers of the HTTP response.
 	Header http.Header `json:"-"`
+
+	raw json.RawMessage
 }
+
+// RawJSON returns the object as the API sent it, with every field, the
+// token included.
+func (t EphemeralToken) RawJSON() json.RawMessage { return t.raw }
 
 // Format prints the fields, as fmt would, with Token shown as [redacted].
 func (t EphemeralToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
@@ -79,13 +85,13 @@ func (t EphemeralToken) LogValue() slog.Value {
 	return slog.StringValue(fmt.Sprintf("%+v", t))
 }
 
-// UnmarshalJSON leaves a field of an unexpected type at its zero value, as
-// the types of the Agent API do, so that the answer never fails as a whole
-// and never puts its body, with the token, into an error.
+// UnmarshalJSON keeps the object in RawJSON, and leaves a field of an
+// unexpected type at its zero value, as the types of the Agent API do, so
+// that the answer never fails as a whole and never puts its body, with the
+// token, into an error.
 func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
 	type plain EphemeralToken
-	var raw json.RawMessage
-	return unmarshalObject(data, (*plain)(t), &raw)
+	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
 // Create mints a one-time ek-fish- token for a browser, mobile or desktop
@@ -110,11 +116,12 @@ func (s *AuthTokensService) Create(ctx context.Context, params *CreateEphemeralT
 	// sending again: a second mint makes a second token, and a token
 	// cannot be listed.
 	header, err := s.client.sendOpHeader(ctx, &operation{
-		method: "POST",
-		path:   "/v1/auth/tokens",
-		params: params,
-		body:   "json",
-		retry:  retryNever,
+		method:     "POST",
+		path:       "/v1/auth/tokens",
+		params:     params,
+		body:       "json",
+		retry:      retryNever,
+		credential: "token",
 	}, opts, &out)
 	if err != nil {
 		return nil, err

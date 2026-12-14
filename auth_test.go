@@ -181,4 +181,66 @@ func TestAuthTokensCreate_Live(t *testing.T) {
 	if strings.Contains(fmt.Sprintf("%+v", minted), minted.Token) {
 		t.Error("the token is printed")
 	}
+	if raw := string(minted.RawJSON()); !strings.Contains(raw, `"token_id":"`+minted.TokenID+`"`) {
+		t.Error("RawJSON does not hold the body")
+	}
+}
+
+func TestAuthTokensCreate_ASuccessWithoutAUsableTokenIsAnErrorWithoutTheBody(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, problem string
+		status              int
+	}{
+		{"null token", `{"token":null,"token_id":"etk_1"}`, `no "token"`, 201},
+		{"no token", `{"token_id":"etk_1"}`, `no "token"`, 201},
+		{"empty token", `{"token":""}`, `no "token"`, 201},
+		{"number", `{"token":7}`, `no "token"`, 201},
+		{"object", `{"token":{"value":"` + mintedSecret + `"}}`, `no "token"`, 201},
+		{"array", `["` + mintedSecret + `"]`, "a body that is not a JSON object", 201},
+		{"JSON string", `"` + mintedSecret + `"`, "a body that is not a JSON object", 201},
+		{"text", `token=` + mintedSecret, "a body that is not a JSON object", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _, calls := mintServer(t, tc.status, tc.body, nil)
+			minted, err := client.Auth.Tokens.Create(context.Background(), &CreateEphemeralTokenParams{Scopes: []string{"stt:write"}})
+			if minted != nil {
+				t.Fatalf("Create() = %+v, want an error", minted)
+			}
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status {
+				t.Fatalf("err = %v, want an *APIError with status %d", err, tc.status)
+			}
+			want := fmt.Sprintf("POST /v1/auth/tokens answered %d with %s", tc.status, tc.problem)
+			if apiErr.Message != want || apiErr.Body != "" {
+				t.Errorf("Message = %q, Body = %q; want %q and no body", apiErr.Message, apiErr.Body, want)
+			}
+			for _, format := range []string{"%v", "%+v", "%#v"} {
+				if got := fmt.Sprintf(format, err); strings.Contains(got, mintedSecret) {
+					t.Errorf("%s printed %s", format, got)
+				}
+			}
+			if got := calls.Load(); got != 1 {
+				t.Errorf("sent %d times, want once", got)
+			}
+		})
+	}
+}
+
+func TestAuthTokensCreate_RawJSONKeepsEveryFieldAndPrintingStillRedacts(t *testing.T) {
+	body := strings.TrimSuffix(mintedBody, "}") + `,"token_kind":"ephemeral"}`
+	client, _, _ := mintServer(t, http.StatusCreated, body, nil)
+	minted, err := client.Auth.Tokens.Create(context.Background(), &CreateEphemeralTokenParams{Scopes: []string{"stt:write"}})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if got := string(minted.RawJSON()); got != body {
+		t.Errorf("RawJSON() = %s, want the body as sent", got)
+	}
+	var logged strings.Builder
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("minted", "token", minted)
+	for _, got := range []string{fmt.Sprintf("%+v", minted), fmt.Sprintf("%#v", *minted), logged.String()} {
+		if strings.Contains(got, mintedSecret) || strings.Contains(got, "token_kind") {
+			t.Errorf("printed %s", got)
+		}
+	}
 }
