@@ -106,7 +106,11 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 		o.WriteBufferSize = duplexDefaultMaxMessageBytes
 		opts = &o
 	}
-	start, _ := msgpack.Marshal(newDuplexStartMessage(params)) // fixed types: cannot fail
+	// An encoder the application registered with msgpack can fail.
+	start, err := msgpack.Marshal(newDuplexStartMessage(params))
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal session.start: %w", err)
+	}
 
 	header := handshakeHeader(opts.Header, s.client.apiKey, "")
 	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts)
