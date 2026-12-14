@@ -37,10 +37,14 @@ const (
 var (
 	// duplexStartTimeout bounds the wait for session.started.
 	duplexStartTimeout = 30 * time.Second
-	// duplexCloseWait is how long a session whose audio has ended waits for
-	// the server to answer its close frame. It is the bound the realtime
-	// speech-to-text session gives the server to say how a connection ended.
-	duplexCloseWait = asrCloseGrace
+	// duplexEndWait bounds the wait for the server's close once the audio
+	// has ended, the close frame's write included.
+	duplexEndWait = 5 * time.Second
+	// duplexCloseWait bounds the same wait for Close.
+	duplexCloseWait = 1 * time.Second
+	// duplexFatalWait bounds the wait for the server's close after an error
+	// event that ends the session.
+	duplexFatalWait = 5 * time.Second
 )
 
 // DuplexService is the Duplex API: a voice conversation over one WebSocket,
@@ -59,7 +63,8 @@ type DuplexService struct {
 // session.started has arrived, so a refused connection (*AuthenticationError,
 // *PaymentRequiredError, *PermissionError, *RateLimitError) or a refused
 // session.start (*DuplexError) is returned here. If session.started does not
-// arrive within 30 seconds, it returns a *DuplexError. No audio is read before
+// arrive within 30 seconds, or the server closes the connection before it
+// (with any code, 1000 included), it returns a *DuplexError. No audio is read before
 // session.started has arrived. params.Audio.Encoding and
 // params.Audio.SampleRate are required; without them Converse returns an
 // error before dialing.
@@ -113,19 +118,20 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 	}
 
 	stream := &DuplexStream{
-		Header:  resp.Header,
-		ctx:     ctx,
-		conn:    conn,
-		asked:   params.Audio,
-		events:  make(chan DuplexEvent, duplexEventBuffer),
-		control: make(chan duplexControl),
-		started: make(chan struct{}),
-		fatal:   make(chan struct{}),
-		ending:  make(chan struct{}),
-		done:    make(chan struct{}),
-		aborted: make(chan struct{}),
-		letGo:   make(chan struct{}),
-		waits:   duplexWaits{close: duplexCloseWait, sendFailed: asrCloseGrace, fatal: asrFatalGrace},
+		Header:    resp.Header,
+		ctx:       ctx,
+		conn:      conn,
+		asked:     params.Audio,
+		events:    make(chan DuplexEvent, duplexEventBuffer),
+		control:   make(chan duplexControl),
+		started:   make(chan struct{}),
+		fatal:     make(chan struct{}),
+		ending:    make(chan struct{}),
+		done:      make(chan struct{}),
+		aborted:   make(chan struct{}),
+		letGo:     make(chan struct{}),
+		waits:     duplexWaits{end: duplexEndWait, close: duplexCloseWait, sendFailed: asrCloseGrace, fatal: duplexFatalWait},
+		readEnded: make(chan struct{}),
 	}
 
 	// From here on ctx is watched on its own: a write (session.start, audio
@@ -186,7 +192,7 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 // order with the audio, ahead of audio still waiting in the channel.
 //
 // Close it when you are done with it (defer stream.Close()): leaving the
-// loop early does not end the session by itself.
+// loop with break does not end the session.
 type DuplexStream struct {
 	// Header holds the headers of the handshake response, for example
 	// x-fish-trace-id. It stays readable after the session has ended.
@@ -241,6 +247,9 @@ type DuplexStream struct {
 	letGo chan struct{}
 
 	wg sync.WaitGroup
+	// readEnded is closed when readLoop has stopped reading the connection.
+	readEnded     chan struct{}
+	readEndedOnce sync.Once
 
 	mu sync.Mutex
 	// over is set when the session starts to end, or when the wait for
@@ -365,8 +374,9 @@ func (s *DuplexStream) Err() error {
 	return s.err
 }
 
-// Done returns a channel that is closed when the session has ended, for any
-// reason. From then on the SDK reads no more audio, so a goroutine that sends
+// Done returns a channel that is closed once the session has ended, for any
+// reason, and the SDK has stopped reading the audio channel. From then on
+// nothing reads it, so a goroutine that sends
 // audio should select on Done next to each send:
 //
 //	select {
@@ -383,29 +393,32 @@ func (s *DuplexStream) Done() <-chan struct{} {
 	return s.letGo
 }
 
-// Close ends the session now: it sends a close frame (code 1000) and closes
-// the connection without waiting long for the server. Events not yet read
-// are dropped, and a goroutine blocked in Next returns false. It is safe to
-// call more than once, from any goroutine, and after the session has ended.
+// Close ends the session now: events not yet read are dropped, and a
+// goroutine blocked in Next returns false. It sends a close frame (code
+// 1000) and waits at most 1 s for the server's close, then drops the
+// connection. It is safe to call more than once, from any goroutine, and
+// after the session has ended. Leaving the loop with break does not close
+// the session: defer stream.Close().
 //
-// To end a call so that the agent's last words are heard, keep the session
-// open until the DuplexReplyDoneEvent with that reply's ReplyID (with the
-// silence fill on, an audio channel that just waits is enough), then close
-// the audio channel and read until Next returns false.
+// To end a call so that the agent's last words are heard, read until the
+// DuplexReplyDoneEvent with that reply's ReplyID and let your playback
+// drain (with the silence fill on, an audio channel that just waits keeps
+// the session open), then close the audio channel and read until Next
+// returns false.
 func (s *DuplexStream) Close() error {
 	if s.done == nil {
 		return nil // a zero value: Converse did not start it
 	}
-	s.end(nil, true)
 	s.discard()
+	s.endWithin(nil, true, s.waits.close)
 	s.wg.Wait()
 	return nil
 }
 
 // ReplyText sends text of your LLM's reply for the agent to speak (reply.text),
 // at most the session's DuplexLimits.MaxTextBytes (4,096 by default) per call.
-// Send a reply in pieces under one replyID, the last with opts.Last. A new
-// replyID replaces the reply being spoken.
+// Send a reply in pieces under one replyID (1 to 64 characters), the last
+// with opts.Last. A new replyID replaces the reply being spoken.
 //
 // Text over the limit is refused with a *DuplexError, and nothing is sent;
 // the session goes on. When the session is not open, ReplyText returns a
@@ -434,20 +447,25 @@ func (s *DuplexStream) CancelReply(replyID string) error {
 
 // PauseListening stops the server from listening to the caller
 // (listen.pause), during a transfer or keypad entry, for example. The idle
-// limit becomes 300 s, and the silence fill stops at once.
+// limit becomes 300 s, and the silence fill stops at once. Audio you send
+// is still sent while paused, and the server does not listen to it: stop
+// sending it yourself if the caller must not be heard.
 func (s *DuplexStream) PauseListening() error {
 	return s.sendMessage(&duplexTypeMessage{Type: "listen.pause"}, duplexPause)
 }
 
-// ResumeListening starts listening again (listen.resume). The silence fill
-// counts from here; the pause is not filled.
+// ResumeListening starts listening again (listen.resume). After a pause,
+// the silence fill counts from here, so the pause is not filled; a resume
+// while listening changes nothing.
 func (s *DuplexStream) ResumeListening() error {
 	return s.sendMessage(&duplexTypeMessage{Type: "listen.resume"}, duplexResume)
 }
 
 // duplexWaits are the bounds of a session's waits, taken when it opens.
 type duplexWaits struct {
-	// close: for the server's answer to the close frame after the audio.
+	// end: for the server's close after the audio, the close frame included.
+	end time.Duration
+	// close: the same, for Close.
 	close time.Duration
 	// sendFailed: for readLoop to say why a write failed.
 	sendFailed time.Duration
@@ -512,6 +530,10 @@ func (s *DuplexStream) send(c duplexControl) error {
 	// sendLoop answers every message it takes, and a write stuck on the
 	// connection fails once the session ends and closes it.
 	if err := <-c.result; err != nil {
+		var refused *DuplexError
+		if errors.As(err, &refused) {
+			return err // refused by the SDK, the session goes on
+		}
 		return s.notOpen()
 	}
 	return nil
@@ -547,8 +569,9 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 	// The fill counts the audio sent since baseline.
 	baseline, sent := s.startedAt, time.Duration(0)
 	paused := false
-	// firstSent holds the reply IDs whose first frame was written.
-	firstSent := map[string]bool{}
+	// firstFor holds, for each reply ID whose first frame was written, the
+	// For of that frame.
+	firstFor := map[string]string{}
 	var closeWait <-chan time.Time
 	var closeTimer *time.Timer
 	defer func() {
@@ -565,7 +588,14 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 		data := c.data
 		if c.reply != nil {
 			m := *c.reply
-			if firstSent[m.ReplyID] {
+			if first, sent := firstFor[m.ReplyID]; sent {
+				if m.For != "" && m.For != first {
+					c.result <- &DuplexError{
+						Message:   fmt.Sprintf("reply %q began with for %q, so a later frame cannot carry for %q; nothing was sent", m.ReplyID, first, m.For),
+						SessionID: s.sessionID,
+					}
+					return true
+				}
 				m.For = ""
 			}
 			data, _ = msgpack.Marshal(&m) // strings and bools: cannot fail
@@ -577,14 +607,20 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 			return false
 		}
 		if c.reply != nil {
-			firstSent[c.reply.ReplyID] = true
+			if _, sent := firstFor[c.reply.ReplyID]; !sent {
+				firstFor[c.reply.ReplyID] = c.reply.For
+			}
 		}
 		switch c.listen {
 		case duplexPause:
 			paused = true
 		case duplexResume:
-			paused = false
-			baseline, sent = time.Now(), 0
+			// A new baseline only after a pause: a resume while
+			// listening changes nothing.
+			if paused {
+				paused = false
+				baseline, sent = time.Now(), 0
+			}
 		}
 		return true
 	}
@@ -629,10 +665,10 @@ func (s *DuplexStream) sendLoop(audio <-chan []byte, fill bool) {
 				audio, tick = nil, nil
 				s.sourceEnded.Store(true)
 				s.beginEnding()
+				endBy := time.Now().Add(s.waits.end)
 				_ = s.conn.WriteControl(websocket.CloseMessage,
-					websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
-					time.Now().Add(asrCloseFrameTimeout))
-				closeTimer = time.NewTimer(s.waits.close)
+					websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), endBy)
+				closeTimer = time.NewTimer(time.Until(endBy))
 				closeWait = closeTimer.C
 			case len(chunk) > 0:
 				data, _ := msgpack.Marshal(&duplexAudioMessage{Type: "audio", Data: chunk})
@@ -727,15 +763,17 @@ func (s *DuplexStream) onStarted(e *DuplexSessionStartedEvent) {
 func (s *DuplexStream) readLoop() {
 	defer s.wg.Done()
 	defer close(s.events)
+	defer s.markReadEnded()
 
-	// lastError is the error event the session's end is reported with: the
-	// fatal one, or the last message before a close.
-	var lastError *DuplexErrorEvent
+	// cause is the error event that ended the session: only a fatal one.
+	var cause *DuplexErrorEvent
 	fatal := false
 	for {
 		messageType, data, err := s.conn.ReadMessage()
 		if err != nil {
-			s.finish(s.closeError(err, lastError, fatal))
+			// Close may be waiting for this, inside end: say so first.
+			s.markReadEnded()
+			s.finish(s.closeError(err, cause, fatal))
 			return
 		}
 		var event DuplexEvent
@@ -746,28 +784,20 @@ func (s *DuplexStream) readLoop() {
 				return
 			}
 		}
-		if e, ok := event.(*DuplexErrorEvent); ok {
+		if e, ok := event.(*DuplexErrorEvent); ok && !e.Recoverable {
 			if !fatal {
-				copied := *e // the caller can edit a delivered event
-				lastError = &copied
+				// The session is over. Send nothing more, and wait for the
+				// close frame to report its code with the error.
+				fatal = true
+				cause = e
+				close(s.fatal)
+				s.beginEnding()
+				_ = s.conn.SetReadDeadline(time.Now().Add(s.waits.fatal))
 			}
-			if !e.Recoverable {
-				if !fatal {
-					// The session is over. Send nothing more, and wait for
-					// the close frame to report its code with the error.
-					fatal = true
-					close(s.fatal)
-					s.beginEnding()
-					_ = s.conn.SetReadDeadline(time.Now().Add(s.waits.fatal))
-				}
-				continue
-			}
-		} else if !fatal {
-			// Any other message, a skipped one too, is the last one now.
-			lastError = nil
+			continue
 		}
 		if event == nil {
-			continue // a text frame, not a map, no type, or a type this SDK does not know
+			continue // a text frame, not a map, or no string type
 		}
 		if e, ok := event.(*DuplexSessionStartedEvent); ok {
 			if taken, err := s.takeStart(e); !taken {
@@ -784,7 +814,7 @@ func (s *DuplexStream) readLoop() {
 }
 
 // closeError turns the error that ended reading into the session's result.
-func (s *DuplexStream) closeError(err error, lastError *DuplexErrorEvent, fatal bool) error {
+func (s *DuplexStream) closeError(err error, cause *DuplexErrorEvent, fatal bool) error {
 	var closeErr *websocket.CloseError
 	// gorilla reports a connection that ended without a close frame as
 	// 1006, which no server sends: that is a lost connection.
@@ -819,10 +849,10 @@ func (s *DuplexStream) closeError(err error, lastError *DuplexErrorEvent, fatal 
 		result.CloseCode = closeErr.Code
 		result.Message = closeErr.Text
 	}
-	if lastError != nil {
-		result.Code = lastError.Code
-		result.Message = lastError.Message
-		result.Recoverable = Bool(lastError.Recoverable)
+	if cause != nil {
+		result.Code = cause.Code
+		result.Message = cause.Message
+		result.Recoverable = Bool(cause.Recoverable)
 	}
 	if result.Message == "" {
 		if closed {
@@ -852,7 +882,7 @@ func (s *DuplexStream) deliver(event DuplexEvent) bool {
 		s.deliverEnding(event)
 		return true
 	case <-s.aborted:
-		return false
+		return true // dropped; reading goes on until the server's close
 	case <-s.done:
 		s.keep(event)
 		return false
@@ -946,6 +976,13 @@ func (s *DuplexStream) pong(appData string) error {
 // Only the first call has an effect; with discard the events not yet
 // delivered are dropped. It reports whether this call ended the session.
 func (s *DuplexStream) end(err error, discard bool) bool {
+	return s.endWithin(err, discard, 0)
+}
+
+// endWithin is end, but with wait above 0 it waits that long at most, the
+// close frame's write included, for the server's close before it drops the
+// connection.
+func (s *DuplexStream) endWithin(err error, discard bool, wait time.Duration) bool {
 	won := false
 	s.doneOnce.Do(func() {
 		won = true
@@ -957,9 +994,20 @@ func (s *DuplexStream) end(err error, discard bool) bool {
 		if err == nil && s.ctx != nil {
 			err = contextError(s.ctx)
 		}
+		by := time.Now().Add(asrCloseFrameTimeout)
+		if wait > 0 {
+			by = time.Now().Add(wait)
+		}
 		_ = s.conn.WriteControl(websocket.CloseMessage,
-			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
-			time.Now().Add(asrCloseFrameTimeout))
+			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), by)
+		if wait > 0 {
+			timer := time.NewTimer(time.Until(by))
+			select {
+			case <-s.readEnded:
+			case <-timer.C:
+			}
+			timer.Stop()
+		}
 		closeAtOnce(s.conn.NetConn())
 		_ = s.conn.Close()
 
@@ -976,6 +1024,10 @@ func (s *DuplexStream) end(err error, discard bool) bool {
 		}
 	})
 	return won
+}
+
+func (s *DuplexStream) markReadEnded() {
+	s.readEndedOnce.Do(func() { close(s.readEnded) })
 }
 
 // discard drops the events not yet delivered.

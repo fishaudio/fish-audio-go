@@ -12,7 +12,9 @@ type DuplexEncoding string
 const (
 	// DuplexEncodingPCMS16LE is 16-bit signed little-endian mono PCM.
 	DuplexEncodingPCMS16LE DuplexEncoding = "pcm_s16le"
-	// DuplexEncodingMulaw is 8-bit G.711 µ-law, as on a phone line.
+	// DuplexEncodingMulaw is 8-bit G.711 µ-law, as on a phone line, at
+	// 8000 Hz only. The SDK does not check the rate; the server refuses
+	// others.
 	DuplexEncodingMulaw DuplexEncoding = "mulaw"
 )
 
@@ -61,9 +63,15 @@ type DuplexParams struct {
 	// The caller's audio is the session's clock, and the server closes the
 	// session with 4408 after 30 s without it. While the fill is on, when
 	// the audio sent falls more than 200 ms behind real time (since
-	// session.started, or since ResumeListening), the SDK sends silence of
-	// 20 to 100 ms to catch up. It never adds silence while your audio keeps
-	// up with real time, nor while listening is paused.
+	// session.started, or since ResumeListening after a pause), the SDK
+	// sends silence of 20 to 100 ms to catch up. It never adds silence while
+	// your audio keeps up with real time, nor while listening is paused.
+	//
+	// The fill only fills gaps: it cannot slow a source that runs ahead of
+	// real time, nor repair jitter. A delay of more than 200 ms becomes
+	// added silence, and the late audio is still sent after it. Pace your
+	// audio in real time; for a source that is bursty or faster than real
+	// time, such as a file read without pacing, turn the fill off.
 	DisableSilenceFill bool
 }
 
@@ -85,7 +93,8 @@ type DuplexAudioConfig struct {
 
 // DuplexVoice is the voice of the agent.
 type DuplexVoice struct {
-	// ReferenceID is the ID of a voice in the Fish Audio voice library.
+	// ReferenceID is the ID of a voice in the Fish Audio voice library, 1
+	// to 128 characters.
 	ReferenceID string
 }
 
@@ -124,8 +133,10 @@ type DuplexReplyTextOptions struct {
 	// For names the eager_id or turn_id the reply answers. On an eager_id,
 	// the server prepares the speech and holds it until turn.committed
 	// approves it. It belongs on the first frame of a reply only; the SDK
-	// leaves it off later frames of the same reply ID, so passing it every
-	// time is safe.
+	// leaves the same For off later frames of the reply ID, so passing it
+	// every time is safe. A For other than the first frame's (one where the
+	// first frame had none included) is refused with a *DuplexError, and
+	// nothing is sent. Leaving For out of a later frame is always fine.
 	For string
 	// Flush speaks the text received so far without ending the reply, for
 	// a short line before a slow tool call.
@@ -514,6 +525,19 @@ func newDuplexEvent(messageType string) DuplexEvent {
 // error for a frame to skip: not a MessagePack map, no string type, or a type
 // the SDK does not know. A known event whose fields do not decode is an
 // error.
+// DuplexUnknownEvent is a server message of a type this version of the SDK
+// does not know. A later version that knows the type delivers it as its own
+// type instead, so handle events with a default branch.
+type DuplexUnknownEvent struct {
+	// Type is the message's type on the wire.
+	Type string
+	// Raw is the whole message, as decoded from MessagePack.
+	Raw map[string]any
+}
+
+// EventType returns the message's type on the wire.
+func (e *DuplexUnknownEvent) EventType() string { return e.Type }
+
 func decodeDuplexEvent(data []byte) (DuplexEvent, error) {
 	// A map starts with fixmap, map16 or map32. The check comes first
 	// because a struct also decodes from an array, field by field.
@@ -529,10 +553,17 @@ func decodeDuplexEvent(data []byte) (DuplexEvent, error) {
 	if err := msgpack.Unmarshal(data, &envelope); err != nil {
 		return nil, nil
 	}
-	messageType, _ := envelope.Type.(string)
+	messageType, ok := envelope.Type.(string)
+	if !ok {
+		return nil, nil
+	}
 	event := newDuplexEvent(messageType)
 	if event == nil {
-		return nil, nil
+		var raw map[string]any
+		if err := msgpack.Unmarshal(data, &raw); err != nil {
+			return nil, nil
+		}
+		return &DuplexUnknownEvent{Type: messageType, Raw: raw}, nil
 	}
 	if err := msgpack.Unmarshal(data, event); err != nil {
 		return nil, fmt.Errorf("failed to decode %s message: %w", messageType, err)
