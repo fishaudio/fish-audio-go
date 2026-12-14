@@ -240,8 +240,8 @@ func generatedWrites(t *testing.T) map[string]string {
 			})
 		}
 	}
-	if reads+len(writes) != 92 {
-		t.Errorf("found %d reads and %d writes, want 92 operations in all; update this test if the API grew",
+	if reads+len(writes) != 95 {
+		t.Errorf("found %d reads and %d writes, want 95 operations in all; update this test if the API grew",
 			reads, len(writes))
 	}
 	return writes
@@ -273,7 +273,7 @@ func TestLostNote_EveryAgentWriteHasATag(t *testing.T) {
 	for _, n := range agentWriteNotes {
 		counts[n.kind]++
 	}
-	want := map[noteKind]int{noteCreate: 5, noteUpdate: 9, noteDelete: 7, noteKeyed: 1, noteOther: 31}
+	want := map[noteKind]int{noteCreate: 6, noteUpdate: 9, noteDelete: 8, noteKeyed: 1, noteOther: 31}
 	for kind, n := range want {
 		if counts[kind] != n {
 			t.Errorf("%d writes of kind %d, want %d", counts[kind], kind, n)

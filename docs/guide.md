@@ -660,7 +660,7 @@ fmt.Println(source.KnowledgeSourceID)
 
 ### Webhooks, inbound calls and tool requests
 
-`webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON.
+`webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallLLMFallback`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON.
 
 A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the body its template makes, so check it with `webhooks.Verify(body, header, secret)`, which returns the body to decode into your own type.
 

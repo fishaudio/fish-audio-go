@@ -149,6 +149,10 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/background-sounds":              created("background sound", "background sounds"), // Agents.BackgroundSounds.Create
 	"DELETE /v1/agent/background-sounds/{asset_id}": deleted,                                          // Agents.BackgroundSounds.Delete
 
+	// Disclosure clips
+	"POST /v1/agent/disclosure-clips":              created("disclosure clip", "disclosure clips"), // Agents.DisclosureClips.Create
+	"DELETE /v1/agent/disclosure-clips/{asset_id}": deleted,                                        // Agents.DisclosureClips.Delete
+
 	// Integrations, phone numbers, WhatsApp accounts
 	"POST /v1/agent/integration-connections":                                     other, // Agents.Integrations.Connections.Create
 	"PATCH /v1/agent/integration-connections/{connection_id}":                    other, // Agents.Integrations.Connections.Update

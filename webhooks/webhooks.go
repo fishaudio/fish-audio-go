@@ -60,6 +60,7 @@ const (
 	KindCallEnded             = "call.ended"
 	KindCallAnalyzed          = "call.analyzed"
 	KindPhoneCallDialFinished = "phone_call.dial_finished"
+	KindCallLLMFallback       = "call.llm_fallback"
 	KindCallInbound           = "call.inbound"
 )
 

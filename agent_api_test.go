@@ -499,3 +499,22 @@ func TestAgents_ADialKeepsOneKey(t *testing.T) {
 		t.Fatalf("err %v after %d requests", err, rec.n())
 	}
 }
+
+func TestAgents_DisclosureClipsList(t *testing.T) {
+	body := `{"disclosure_clips":[{"_id":"clip_1","name":"disclosure.mp3","duration_seconds":4.2,"size_bytes":67200,"created_at":"2026-12-11T06:00:00Z"}],"total":1}`
+	rec, client := newRecorder(t, reply(200, body))
+	page, err := client.Agents.DisclosureClips.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var clips []AgentDisclosureClip
+	for it := page.Iter(); it.Next(); {
+		clips = append(clips, it.Current())
+	}
+	if len(clips) != 1 || clips[0].ID != "clip_1" || clips[0].DurationSeconds != 4.2 {
+		t.Errorf("clips %+v", clips)
+	}
+	if got := rec.get()[0]; got.method != "GET" || got.path != "/v1/agent/disclosure-clips" {
+		t.Errorf("sent %s %s", got.method, got.path)
+	}
+}
