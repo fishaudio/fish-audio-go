@@ -79,7 +79,8 @@ type DuplexService struct {
 //
 // The caller's audio is the session's clock. Unless params.DisableSilenceFill
 // is set, the SDK sends silence while your audio falls behind real time, so a
-// source that pauses does not end the session.
+// source that pauses does not end the session. The fill stops while listening
+// is paused (PauseListening).
 //
 // Canceling ctx, or reaching its deadline, ends the session at once, at any
 // point from the dial on. The error, returned here or by Err, then matches
@@ -407,10 +408,11 @@ func (s *DuplexStream) Done() <-chan struct{} {
 // the session: defer stream.Close().
 //
 // To end a call so that the agent's last words are heard, read until the
-// DuplexReplyDoneEvent with that reply's ReplyID and let your playback
-// drain (with the silence fill on, an audio channel that just waits keeps
-// the session open), then close the audio channel and read until Next
-// returns false.
+// DuplexReplyDoneEvent with that reply's ReplyID, check that its Status is
+// "completed" (any other status means part of the reply was not spoken), and
+// let your playback drain (with the silence fill on, an audio channel that
+// just waits keeps the session open), then close the audio channel and read
+// until Next returns false.
 func (s *DuplexStream) Close() error {
 	if s.done == nil {
 		return nil // a zero value: Converse did not start it
