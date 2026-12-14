@@ -2193,3 +2193,35 @@ func TestDuplex_FatalErrorBeforeTheStartBound(t *testing.T) {
 	}
 	assertNoDuplexGoroutines(t)
 }
+
+// After a fatal error event, while the SDK waits for the server's close,
+// the senders send nothing.
+func TestDuplex_SendersAfterAFatalError(t *testing.T) {
+	asrTestDeadline(t)
+	sent := make(chan struct{})
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.send(msg{"type": "error", "code": "internal", "message": "m", "recoverable": false})
+		c.send(msg{"type": "turn.resumed", "eager_id": "e"})
+		<-sent
+		c.close(4500, "")
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	stream.Next() // session.started
+	stream.Next() // turn.resumed: the fatal error came before it
+	for name, err := range map[string]error{
+		"ReplyText":       stream.ReplyText("r1", "hi", nil),
+		"CancelReply":     stream.CancelReply("r1"),
+		"PauseListening":  stream.PauseListening(),
+		"ResumeListening": stream.ResumeListening(),
+	} {
+		if dErr := asDuplexError(t, err); dErr.Message != "the duplex session is not open" {
+			t.Errorf("%s() = %v", name, err)
+		}
+	}
+	close(sent)
+	collectDuplex(t, stream)
+	if dErr := asDuplexError(t, stream.Err()); dErr.Code != "internal" || dErr.CloseCode != 4500 {
+		t.Errorf("DuplexError = %+v", dErr)
+	}
+}
