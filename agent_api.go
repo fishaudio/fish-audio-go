@@ -10,7 +10,6 @@ import (
 	"io"
 	"math"
 	mathrand "math/rand"
-	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -185,30 +185,14 @@ func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOption
 	return nil
 }
 
-// redact takes the API key out of the text of err: a proxy or a custom
-// transport may echo the request's Authorization header in its message.
-// APIError.Body is left as it came.
+// redact masks the text of an error from the caller, such as a file read
+// error. The SDK masks its own messages when it builds them.
 func (c *Client) redact(err error) error {
-	key := c.apiKey
-	if key == "" || !strings.Contains(err.Error(), key) {
-		return err
+	text := err.Error()
+	if msg := maskKey(text, c.apiKey); msg != text {
+		return &redactedError{msg: msg, err: err}
 	}
-	var api *APIError
-	if errors.As(err, &api) {
-		api.Message = strings.ReplaceAll(api.Message, key, "[redacted]")
-		if !strings.Contains(err.Error(), key) {
-			return err
-		}
-	}
-	// An *APIConnectionError is taken out with errors.As and printed by itself.
-	var conn *APIConnectionError
-	if errors.As(err, &conn) && strings.Contains(conn.Error(), key) {
-		conn.msg = strings.ReplaceAll(conn.Error(), key, "[redacted]")
-		if !strings.Contains(err.Error(), key) {
-			return err
-		}
-	}
-	return &redactedError{msg: strings.ReplaceAll(err.Error(), key, "[redacted]"), err: err}
+	return err
 }
 
 // redactedError is an error whose text had the API key in it.
@@ -345,9 +329,9 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if a.body != nil {
 		reader = bytes.NewReader(a.body)
 	}
-	written := false
+	var written atomic.Bool
 	attemptCtx = httptrace.WithClientTrace(attemptCtx, &httptrace.ClientTrace{
-		WroteHeaders: func() { written = true },
+		WroteHeaders: func() { written.Store(true) },
 	})
 	req, err := http.NewRequestWithContext(attemptCtx, op.method, a.url, reader)
 	if err != nil {
@@ -358,11 +342,14 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		hideIdempotencyKey(req.Header)
 	}
 
+	if err := checkHeaderValues(req); err != nil {
+		return 0, nil, nil, fmt.Errorf("%s: connection failed: %w", op.endpoint(), err)
+	}
 	resp, err := c.agentHTTP.Do(req)
 	if err != nil {
 		// The connection was opened and the request written: it may have
 		// reached the API.
-		if written {
+		if written.Load() {
 			a.mayHaveReached = true
 		}
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, err)
@@ -380,8 +367,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header.Set("Location", shown)
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
-			Message: fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), shown),
+			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
+				op.endpoint(), shown), c.apiKey),
 			Body:   string(data),
 			Header: header,
 		}
@@ -394,7 +381,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
-		return 0, nil, nil, newAPIError(resp.StatusCode, resp.Status, string(data), resp.Header)
+		return 0, nil, nil, buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
@@ -413,17 +400,18 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 	if a.mayHaveReached && op.retry != retryRead {
 		check = a.lostNote()
 	}
-	var netErr net.Error
-	if attemptCtx.Err() != nil || (errors.As(err, &netErr) && netErr.Timeout()) {
+	if attemptCtx.Err() != nil || hasTimeout(err) {
 		// The attempt's own deadline, or one of the transport's own, such
 		// as ResponseHeaderTimeout.
 		msg := fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
 			op.endpoint(), limit, check)
+		msg = maskKey(msg, a.client.apiKey)
 		return &timeoutError{msg: msg, err: err, conn: &APIConnectionError{err: err, msg: msg, timeout: true}}
 	}
 	// A failed attempt that got no response, or whose response was lost
 	// before its end. It is sent again for a read.
-	return &APIConnectionError{err: fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)}
+	err = fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)
+	return &APIConnectionError{err: err, msg: maskKey(err.Error(), a.client.apiKey)}
 }
 
 // timeoutError is an attempt that did not get its answer within its time

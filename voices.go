@@ -276,7 +276,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	req, note := traceWrite(req, "/model", created("voice", "voices"))
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, connectionFailedURL(req.Context(), resp, note.withNote(err))
+		return nil, s.client.connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -325,7 +325,7 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	req, note := traceWrite(req, "/model/{voice_id}", updated)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return connectionFailedURL(req.Context(), resp, note.withNote(err))
+		return s.client.connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -418,5 +418,5 @@ func (c *Client) newFormRequest(ctx context.Context, method, path string, build 
 	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("User-Agent", userAgent)
-	return req, nil
+	return req, checkHeaderValues(req)
 }

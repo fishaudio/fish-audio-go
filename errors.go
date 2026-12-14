@@ -606,7 +606,7 @@ func strip(s string) string { return strings.TrimFunc(s, isSpace) }
 // newAPIError creates the appropriate error type based on status code. Its
 // Message is the API's reason (apiErrorMessage); Body is the body as received.
 func newAPIError(statusCode int, status, body string, header http.Header) error {
-	return buildAPIError(statusCode, status, body, header, false)
+	return buildAPIError(statusCode, status, body, header, false, "")
 }
 
 // handshakeBodyLimit is how much of the body of a refused WebSocket
@@ -616,13 +616,13 @@ const handshakeBodyLimit = 1024
 // newHandshakeAPIError is newAPIError for the body of a refused WebSocket
 // handshake, which may be only its first handshakeBodyLimit bytes.
 func newHandshakeAPIError(statusCode int, status, body string, header http.Header) error {
-	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit)
+	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit, "")
 }
 
-func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool) error {
+func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    apiErrorMessage(statusCode, status, body, header, mayBeCut),
+		Message:    maskKey(apiErrorMessage(statusCode, status, body, header, mayBeCut), apiKey),
 		Body:       body,
 		Header:     header,
 	}

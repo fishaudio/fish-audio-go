@@ -2481,6 +2481,7 @@ func TestASRRealtime_DeadlineReportedByTheConnectionKeepsCause(t *testing.T) {
 
 // A timeout that is not ctx's is not reported as ctx's.
 func TestASRStartupError(t *testing.T) {
+	shortSettle(t)
 	timeout := &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded}
 	notDue, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
@@ -2492,8 +2493,9 @@ func TestASRStartupError(t *testing.T) {
 	past, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	refused := errors.New("connection refused")
-	if ended, err := startupError(lateContext{Context: past, open: context.Background()}, refused); ended || err != refused {
-		t.Errorf("not a timeout: error = %v, want it unchanged", err)
+	late := lateContext{Context: past, open: context.Background()}
+	if ended, err := startupError(late, refused); !ended || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, refused) {
+		t.Errorf("error = %v, want the caller's deadline and the dial error", err)
 	}
 	errMicrophone := errors.New("microphone unplugged")
 	failed, fail := context.WithCancelCause(context.Background())

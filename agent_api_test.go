@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync"
@@ -75,6 +76,31 @@ func newRecorder(t *testing.T, replies ...func(http.ResponseWriter, *http.Reques
 }
 
 const agentJSON = `{"agent_id":"a1","workspace_id":"w","name":"n","status":"active","publication_state":"draft","created_at":"t","updated_at":"t"}`
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A transport may call WroteHeaders on another goroutine as it fails.
+// The note depends on which came first. Check the access with -race.
+func TestAgents_ConcurrentWroteHeaders(t *testing.T) {
+	done := make(chan struct{})
+	tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		_ = r.Body.Close()
+		trace := httptrace.ContextClientTrace(r.Context())
+		go func() {
+			trace.WroteHeaders()
+			close(done)
+		}()
+		return nil, io.EOF
+	})
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL("http://127.0.0.1:1"), WithHTTPClient(&http.Client{Transport: tr}))
+	_, err := client.Agents.Create(context.Background(), &AgentCreatePayload{})
+	<-done
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("err = %v, want the transport's EOF", err)
+	}
+}
 
 func TestAgents_AWriteIsSentOnce(t *testing.T) {
 	for name, fail := range map[string]func(http.ResponseWriter, *http.Request){
@@ -418,6 +444,9 @@ func TestAgents_AnEchoedKeyIsRedacted(t *testing.T) {
 		var api *APIError
 		if !errors.As(err, &api) || strings.Contains(err.Error(), "short") || !strings.Contains(err.Error(), "[redacted]") {
 			t.Fatalf("err %v", err)
+		}
+		if strings.Contains(api.Message, "short") || !strings.Contains(api.Body, "short") {
+			t.Error("want a masked Message and the original Body")
 		}
 	}
 }

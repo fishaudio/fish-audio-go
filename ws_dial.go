@@ -29,6 +29,13 @@ var (
 // the environment names for wsURL, if any. It gives up after
 // wsHandshakeTimeout, or when ctx ends if that is sooner.
 func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *WebSocketOptions) (*websocket.Conn, *http.Response, error) {
+	// These are the headers gorilla v1.5.3 sets or reserves itself.
+	for name := range header {
+		switch name {
+		case "Upgrade", "Connection", "Sec-Websocket-Key", "Sec-Websocket-Version", "Sec-Websocket-Extensions":
+			return nil, nil, inputErrorf("websocket: duplicate header not allowed: %s", name)
+		}
+	}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: wsHandshakeTimeout,
 		ReadBufferSize:   opts.ReadBufferSize,
@@ -57,8 +64,10 @@ func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *
 		}
 		return proxy, nil
 	}
+	var deadline time.Time
 	dial := dialer.NetDialContext
 	dialer.NetDialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		deadline, _ = dialCtx.Deadline()
 		if tunnel == nil {
 			return dial(dialCtx, network, addr)
 		}
@@ -67,7 +76,7 @@ func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *
 			return nil, fmt.Errorf("proxy %s: %w", tunnel.Host, err)
 		}
 		// gorilla puts the deadline on the connection only once it has it.
-		if deadline, ok := dialCtx.Deadline(); ok {
+		if !deadline.IsZero() {
 			_ = conn.SetDeadline(deadline)
 		}
 		if tunnel.Scheme == "https" {
@@ -79,8 +88,19 @@ func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *
 		}
 		return conn, nil
 	}
-	return dialer.DialContext(ctx, wsURL, header)
+	conn, resp, err := dialer.DialContext(ctx, wsURL, header)
+	// gorilla turns a SOCKS greeting timeout into plain text. Use the
+	// deadline it put on the socket when the error lost its Timeout method.
+	if err != nil && resp == nil && !deadline.IsZero() && !time.Now().Before(deadline) && !hasTimeout(err) {
+		err = &dialTimeout{err}
+	}
+	return conn, resp, err
 }
+
+type dialTimeout struct{ error }
+
+func (e *dialTimeout) Timeout() bool { return true }
+func (e *dialTimeout) Unwrap() error { return e.error }
 
 // connectTunnel asks the HTTP proxy at the other end of conn for a tunnel to
 // addr. Like net/http, it takes only a 200 as success.
