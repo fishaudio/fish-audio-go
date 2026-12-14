@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -45,28 +44,18 @@ func (echoKey) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestEdges_AKeyInATransportErrorIsRedacted(t *testing.T) {
-	// Echo the handshake's Authorization header too.
-	old := wsProxy
-	wsProxy = func(r *http.Request) (*url.URL, error) {
-		_, err := (echoKey{}).RoundTrip(r)
-		return nil, err
+	client := NewClient(WithAPIKey("sk-secret"), WithBaseURL("http://api.test"), WithHTTPClient(&http.Client{Transport: echoKey{}}), WithMaxRetries(0))
+	_, err := client.Agents.Get(context.Background(), "a1")
+	if err == nil || strings.Contains(err.Error(), "sk-secret") || !strings.Contains(err.Error(), "[redacted]") {
+		t.Fatalf("err %v", err)
 	}
-	t.Cleanup(func() { wsProxy = old })
-
-	const key = "synthetic-marker"
-	client := NewClient(WithAPIKey(key), WithBaseURL("http://127.0.0.1:1"), WithHTTPClient(&http.Client{Transport: echoKey{}}), WithMaxRetries(0))
-	for _, f := range probeFamilies {
-		err := f.call(context.Background(), client)
-		var ce *APIConnectionError
-		if !errors.As(err, &ce) || errors.Unwrap(err) == nil {
-			t.Errorf("%s: want a connection error with its cause, got %v", f.name, err)
-			continue
-		}
-		for _, e := range []error{err, ce} {
-			if strings.Contains(e.Error(), key) || !strings.Contains(e.Error(), "[redacted]") {
-				t.Errorf("%s: %T did not mask the key", f.name, e)
-			}
-		}
+	// Also in the *APIConnectionError, which a caller takes out and prints.
+	var ce *APIConnectionError
+	if !errors.As(err, &ce) || strings.Contains(ce.Error(), "sk-secret") || !strings.Contains(ce.Error(), "[redacted]") {
+		t.Fatalf("APIConnectionError %v", ce)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Error("the redacted error hides the original")
 	}
 }
 

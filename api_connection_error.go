@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 // APIConnectionError is returned when a call got no answer from the API because
@@ -74,43 +74,26 @@ func (e *APIConnectionError) IsFishAudioError() {}
 // arrive (Do returns one with a redirect it did not follow, as after 10
 // redirects or a CheckRedirect error), it is the plain wrap of err it was
 // before APIConnectionError existed.
-func (c *Client) requestFailed(ctx context.Context, resp *http.Response, err error, note string) error {
+func requestFailed(ctx context.Context, resp *http.Response, err error, note string) error {
 	if ctx.Err() != nil || resp != nil {
 		return fmt.Errorf("request failed: %w%s", err, note)
 	}
-	return c.newAPIConnectionError(err, "request failed: "+err.Error()+note)
+	return failedWith(err, "request failed: "+err.Error()+note)
 }
 
-// maskKey keeps a key echoed by a proxy or transport out of the message.
-// Leave the underlying error alone: it may belong to the caller.
-func maskKey(msg, key string) string {
-	if key == "" {
-		return msg
-	}
-	return strings.ReplaceAll(msg, key, "[redacted]")
+// failedWith is err as an *APIConnectionError with the text msg, for a caller
+// that has checked the context. It unwraps to err itself.
+func failedWith(err error, msg string) *APIConnectionError {
+	ce := newAPIConnectionError(err)
+	ce.msg = msg
+	return ce
 }
 
-// newAPIConnectionError is for a caller that has checked the context.
-func (c *Client) newAPIConnectionError(err error, msg string) *APIConnectionError {
-	return &APIConnectionError{err: err, msg: maskKey(msg, c.apiKey), timeout: hasTimeout(err)}
-}
-
-// hasTimeout looks past wrappers such as *url.Error, whose Timeout only
-// asks the error immediately inside it.
-func hasTimeout(err error) bool {
-	for ; err != nil; err = errors.Unwrap(err) {
-		if e, ok := err.(interface{ Timeout() bool }); ok && e.Timeout() {
-			return true
-		}
-		if e, ok := err.(interface{ Unwrap() []error }); ok {
-			for _, cause := range e.Unwrap() {
-				if hasTimeout(cause) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+// newAPIConnectionError is err as an *APIConnectionError, for a caller that has
+// already checked the context.
+func newAPIConnectionError(err error) *APIConnectionError {
+	var netErr net.Error
+	return &APIConnectionError{err: err, timeout: errors.As(err, &netErr) && netErr.Timeout()}
 }
 
 // connectionFailedURL marks err, the *url.Error of a failed http.Client.Do,
@@ -119,13 +102,13 @@ func hasTimeout(err error) bool {
 // outermost with the same Op and URL, and the *APIConnectionError goes inside
 // it, around its Err. The wrapper between them answers url.Error's Timeout
 // and Temporary as Err did.
-func (c *Client) connectionFailedURL(ctx context.Context, resp *http.Response, err error) error {
+func connectionFailedURL(ctx context.Context, resp *http.Response, err error) error {
 	var ue *url.Error
 	if ctx.Err() != nil || resp != nil || !errors.As(err, &ue) || ue != err {
 		return err
 	}
 	cp := *ue
-	cp.Err = &urlConnectionError{c.newAPIConnectionError(ue.Err, ue.Err.Error())}
+	cp.Err = &urlConnectionError{newAPIConnectionError(ue.Err)}
 	return &cp
 }
 

@@ -283,7 +283,7 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, c.requestFailed(req.Context(), resp, err, note.text())
+		return nil, requestFailed(req.Context(), resp, err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		return nil, c.responseError(resp)

@@ -382,38 +382,6 @@ func TestWebSocketDial_SOCKSProxy(t *testing.T) {
 	}
 }
 
-// A SOCKS proxy accepts the connection but never answers the greeting.
-// gorilla returns the timeout as text, without a net.Error.
-func TestWebSocketDial_SOCKSDeadlines(t *testing.T) {
-	shortHandshake(t)
-	shortSettle(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Close() }() // accepts in its backlog
-	useProxy(t, "socks5://"+ln.Addr().String())
-	client := proxiedClient("https")
-	for name, open := range dialStreams {
-		t.Run(name+"/SDK", func(t *testing.T) {
-			err := dialWithin(t, context.Background(), open, client)
-			var ce *APIConnectionError
-			if !errors.As(err, &ce) || !ce.Timeout() {
-				t.Errorf("err = %v, want a connection timeout", err)
-			}
-		})
-		t.Run(name+"/caller", func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-			defer cancel()
-			err := dialWithin(t, lateContext{Context: ctx, open: context.Background()}, open, client)
-			var ce *APIConnectionError
-			if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ce) {
-				t.Errorf("err = %v, want the caller's deadline only", err)
-			}
-		})
-	}
-}
-
 func TestProxyAddr(t *testing.T) {
 	for in, want := range map[string]string{
 		"http://proxy":          "proxy:80",

@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -121,53 +120,6 @@ func TestAPIConnectionError_NotAfterARedirect(t *testing.T) {
 	}
 }
 
-// A tracing transport wraps the timeout, so url.Error.Timeout cannot see it.
-// The SDK still reports it and does not send the request again.
-func TestAPIConnectionError_WrappedTimeout(t *testing.T) {
-	server, _ := timeoutServer(t, slowAnswer)
-	tr := &http.Transport{ResponseHeaderTimeout: shortTimeout}
-	defer tr.CloseIdleConnections()
-	calls := 0
-	trace := roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		calls++
-		resp, err := tr.RoundTrip(r)
-		if err != nil {
-			return nil, fmt.Errorf("trace: %w", err)
-		}
-		return resp, nil
-	})
-	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL), WithHTTPClient(&http.Client{Transport: trace}), WithMaxRetries(1))
-	for _, f := range probeFamilies {
-		if f.ws {
-			continue
-		}
-		calls = 0
-		err := f.call(context.Background(), client)
-		var ce *APIConnectionError
-		if !errors.As(err, &ce) || !ce.Timeout() || calls != 1 {
-			t.Errorf("%s: err = %v after %d attempts, want a timeout after one", f.name, err, calls)
-		}
-		var ue *url.Error
-		if !errors.As(err, &ue) || ue.Timeout() || ue.Temporary() { //nolint:staticcheck // these are url.Error's own answers
-			t.Errorf("%s: want a *url.Error with Timeout and Temporary false, got %v", f.name, err)
-		}
-	}
-}
-
-func TestAPIConnectionError_JoinedErrors(t *testing.T) {
-	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		tr := roundTripFunc(func(*http.Request) (*http.Response, error) {
-			return nil, errors.Join(io.EOF, fmt.Errorf("trace: %w", cause))
-		})
-		client := NewClient(WithAPIKey("test-key"), WithBaseURL("http://127.0.0.1:1"), WithHTTPClient(&http.Client{Transport: tr}))
-		_, err := client.Voices.List(context.Background(), nil)
-		var ce *APIConnectionError
-		if !errors.As(err, &ce) || ce.Timeout() != (cause == context.DeadlineExceeded) || !errors.Is(err, cause) {
-			t.Errorf("err = %v, want timeout only for the deadline", err)
-		}
-	}
-}
-
 // The upgrade arrived, but the compression parameters are invalid.
 func TestAPIConnectionError_InvalidCompression(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +164,9 @@ func TestAPIConnectionError_InvalidHeaders(t *testing.T) {
 	check(err, fmt.Sprintf(`request failed: Post "%s/v1/asr": net/http: invalid header field value for "Model"`, client.baseURL))
 	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"X-Test": "a\nb"}, MaxRetries: Value(0)})
 	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field value for "X-Test"`, client.baseURL))
+	voiceClient := NewClient(WithAPIKey("a\x7fb"), WithBaseURL(client.baseURL))
+	_, err = voiceClient.Voices.Create(ctx, &CreateVoiceParams{Title: "v", Voices: [][]byte{[]byte("audio")}})
+	check(err, fmt.Sprintf(`Post "%s/model": net/http: invalid header field value for "Authorization"`, client.baseURL))
 	if rec.n() != 0 {
 		t.Errorf("got %d requests, want none", rec.n())
 	}

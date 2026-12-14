@@ -690,7 +690,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		if _, invalid := err.(*inputError); ended || invalid || resp != nil {
 			return nil, fmt.Errorf("websocket dial failed: %w", err)
 		}
-		return nil, s.client.newAPIConnectionError(err, "websocket dial failed: "+err.Error())
+		return nil, failedWith(err, "websocket dial failed: "+err.Error())
 	}
 
 	conn.SetReadLimit(opts.readLimit())

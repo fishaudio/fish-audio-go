@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	mathrand "math/rand"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -185,8 +186,15 @@ func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOption
 	return nil
 }
 
-// redact masks the text of an error from the caller, such as a file read
-// error. The SDK masks its own messages when it builds them.
+// maskKey replaces the configured key in messages for Agents and Client.Request.
+func maskKey(msg, key string) string {
+	if key == "" {
+		return msg
+	}
+	return strings.ReplaceAll(msg, key, redacted)
+}
+
+// Wrap errors such as a file reader's without changing the caller's error.
 func (c *Client) redact(err error) error {
 	text := err.Error()
 	if msg := maskKey(text, c.apiKey); msg != text {
@@ -400,7 +408,8 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 	if a.mayHaveReached && op.retry != retryRead {
 		check = a.lostNote()
 	}
-	if attemptCtx.Err() != nil || hasTimeout(err) {
+	var netErr net.Error
+	if attemptCtx.Err() != nil || (errors.As(err, &netErr) && netErr.Timeout()) {
 		// The attempt's own deadline, or one of the transport's own, such
 		// as ResponseHeaderTimeout.
 		msg := fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",

@@ -164,7 +164,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		ended, err := startupError(ctx, err)
 		if _, invalid := err.(*inputError); !ended && !invalid && resp == nil {
 			// Err holds an *APIConnectionError around the dial's error.
-			err = s.client.newAPIConnectionError(err, err.Error())
+			err = newAPIConnectionError(err)
 		}
 		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
@@ -761,12 +761,22 @@ func contextError(ctx context.Context) error {
 //
 // The dialer reports a canceled upgrade as the I/O error of the connection
 // that was closed for it. It also puts ctx's deadline on the connection, whose
-// timer can fire before ctx's own. Check the deadline even when a proxy
-// reports the timeout as plain text.
+// timer can fire before ctx's own: the upgrade then fails with a net timeout
+// while ctx.Err() is still nil. A timeout at or after ctx's deadline is
+// therefore ctx's deadline, whichever of the two reported it (dueContextError).
+//
+// ended reports whether ctx ended it; when it did not, the connection failed
+// on its own, and err is returned as it is.
 func startupError(ctx context.Context, err error) (ended bool, _ error) {
-	ctxErr := dueContextError(ctx)
+	ctxErr := contextError(ctx)
 	if ctxErr == nil {
-		return false, err
+		var netErr net.Error
+		if !errors.As(err, &netErr) || !netErr.Timeout() {
+			return false, err
+		}
+		if ctxErr = dueContextError(ctx); ctxErr == nil {
+			return false, err
+		}
 	}
 	if errors.Is(err, ctxErr) {
 		return true, err

@@ -130,7 +130,7 @@ func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, er
 			err = timeoutURLError(err, req, &audioTimeoutError{limit: c.audioLimit})
 		}
 		w.cancel(context.Canceled)
-		return nil, c.requestFailed(req.Context(), resp, err, note.text())
+		return nil, requestFailed(req.Context(), resp, err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		// The error body is read in the same wait; the status error wins,
@@ -143,7 +143,7 @@ func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, er
 	if w.end() {
 		_ = resp.Body.Close()
 		w.cancel(context.Canceled)
-		return nil, c.requestFailed(req.Context(), nil, timeoutURLError(nil, req, &audioTimeoutError{limit: c.audioLimit}), note.text())
+		return nil, requestFailed(req.Context(), nil, timeoutURLError(nil, req, &audioTimeoutError{limit: c.audioLimit}), note.text())
 	}
 	resp.Body = &audioBody{rc: resp.Body, w: w}
 	return resp, nil
