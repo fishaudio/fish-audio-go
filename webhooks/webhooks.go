@@ -1,7 +1,7 @@
 // Package webhooks verifies the requests Fish Audio sends to your server:
-// webhooks (call.ended, call.analyzed, phone_call.dial_finished), the
-// inbound-call request (call.inbound), and webhook-tool requests. It needs
-// no API key and no client.
+// webhooks (call.ended, call.analyzed, phone_call.dial_finished,
+// call.llm_fallback), the inbound-call request (call.inbound), and
+// webhook-tool requests. It needs no API key and no client.
 //
 //	func handle(w http.ResponseWriter, r *http.Request) {
 //		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)

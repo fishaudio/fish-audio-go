@@ -637,7 +637,7 @@ for agent, err := range page.All() {
 
 ### Files
 
-A knowledge source or a background sound is uploaded as a `fishaudio.File`. A file named `.md`, `.markdown`, `.txt` or `.text` is sent as text unless you set `ContentType`; the API refuses a text file sent as binary. The SDK reads the file whole before it sends the request.
+A knowledge source, a background sound or a disclosure clip is uploaded as a `fishaudio.File`. A file named `.md`, `.markdown`, `.txt` or `.text` is sent as text unless you set `ContentType`; the API refuses a text file sent as binary. The SDK reads the file whole before it sends the request.
 
 With `AgentID`, the source belongs to that agent and is added to its draft: publish to put it live. Without it, the source is shared in your workspace and no agent uses it yet.
 

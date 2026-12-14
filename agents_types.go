@@ -10335,9 +10335,9 @@ type CallEndedEvent struct {
 	// agent is set up with, oldest first. Empty when it spoke as the agent is set
 	// up, null when they could not be read.
 	EngineFallbacks Opt[[]AgentSessionEngineFallback] `json:"engine_fallbacks"`
-	// Every move of a reply to another model, oldest first, each already sent as
-	// call.llm_fallback. Empty when the session stayed on its own model, null when
-	// they could not be read.
+	// Every move of a reply to another model, oldest first, including any whose
+	// call.llm_fallback did not arrive. Empty when the session stayed on its own
+	// model, null when they could not be read.
 	LLMFallbacks Opt[[]AgentSessionLLMFallback] `json:"llm_fallbacks"`
 
 	raw json.RawMessage
@@ -13042,7 +13042,12 @@ type WebhookSession struct {
 	DialSIPStatus Opt[int]                      `json:"dial_sip_status"`
 	DialSIPReason Opt[string]                   `json:"dial_sip_reason"`
 	// Deprecated: the API no longer uses it.
-	AnsweredBy Opt[WebhookSessionAnsweredBy] `json:"answered_by"`
+	AnsweredBy         Opt[WebhookSessionAnsweredBy] `json:"answered_by"`
+	DoNotCallRequested Opt[bool]                     `json:"do_not_call_requested"`
+	CallbackRequested  Opt[bool]                     `json:"callback_requested"`
+	// When to call again, UTC with a Z suffix.
+	CallbackAt         Opt[string] `json:"callback_at"`
+	CallbackTimeStated Opt[bool]   `json:"callback_time_stated"`
 	// E.164. An empty string on web sessions and when the number is withheld.
 	CallerNumber     string    `json:"caller_number"`
 	CallerIDWithheld Opt[bool] `json:"caller_id_withheld"`
