@@ -67,6 +67,11 @@ type operation struct {
 	timeout time.Duration
 	// noContent marks an operation that answers without data.
 	noContent bool
+	// credential names the top-level field of the answer that is the
+	// credential the operation exists to return, such as a minted token. A
+	// success without it as a non-empty string is an error, and an error for
+	// an unexpected body leaves the body out: it may hold the credential.
+	credential string
 
 	// query replaces values of the query built from params; the pager uses
 	// it for the cursor of the next page.
@@ -167,23 +172,37 @@ func (k locationKeeper) RoundTrip(req *http.Request) (*http.Response, error) {
 // send sends op and decodes the JSON object it answers into result (a
 // pointer), or checks that it answered no data when result is nil.
 func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOptions, result any) error {
+	_, err := c.sendOpHeader(ctx, op, opts, result)
+	return err
+}
+
+// sendOpHeader is sendOp that also returns the headers of the response.
+func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []RequestOptions, result any) (http.Header, error) {
 	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if op.noContent {
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
-			return nil
+			return header, nil
 		}
-		return unexpected(op, status, header, body, "a body that is not JSON")
+		return nil, unexpected(op, status, header, body, "a body that is not JSON")
+	}
+	if op.credential != "" {
+		if !isObject(body) {
+			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
+		}
+		if value, _ := unionTag(body, op.credential); value == "" {
+			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
+		}
 	}
 	// isObject has checked the syntax, and the types' UnmarshalJSON
 	// tolerate a value of another type, so Unmarshal fails only for a
 	// result that is not a generated type.
 	if !isObject(body) || json.Unmarshal(body, result) != nil {
-		return unexpected(op, status, header, body, "a body that is not a JSON object")
+		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
 	}
-	return nil
+	return header, nil
 }
 
 // maskKey replaces the configured key in messages for Agents and Client.Request.

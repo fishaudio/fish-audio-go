@@ -117,6 +117,12 @@ func TestLostNote_Other(t *testing.T) {
 	wantNote(t, err, "The API may have processed POST /v1/agent/agents/{agent_id}/clone: check before you send it again.")
 }
 
+func TestLostNote_AuthTokensCreate(t *testing.T) {
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
+	_, err := client.Auth.Tokens.Create(context.Background(), &CreateEphemeralTokenParams{Scopes: []string{"stt:write"}})
+	wantNote(t, err, "The API may have processed POST /v1/auth/tokens: check before you send it again.")
+}
+
 func TestLostNote_Keyed(t *testing.T) {
 	call := &PhoneCallCreatePayload{AgentID: "a1", PhoneNumberID: "p1", ToNumber: "+14155550123"}
 	t.Run("the caller's key", func(t *testing.T) {
