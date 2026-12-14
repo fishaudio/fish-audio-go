@@ -46,9 +46,15 @@ import (
 
 var client = fishaudio.NewClient() // FISH_API_KEY: a Scoped key with tokens:mint and stt:write
 
-// FishToken is called by your endpoint, such as POST /api/fish-token, after it
-// has checked the user's session.
-func FishToken(ctx context.Context, userID string) (string, error) {
+// FishToken is what your endpoint, such as POST /api/fish-token, returns as
+// JSON after it has checked the user's session.
+type FishToken struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// NewFishToken mints the token for one connection of the user's page.
+func NewFishToken(ctx context.Context, userID string) (*FishToken, error) {
 	minted, err := client.Auth.Tokens.Create(ctx, &fishaudio.CreateEphemeralTokenParams{
 		Scopes:     []string{"stt:write"},
 		TTLSeconds: fishaudio.Value(60),
@@ -59,9 +65,9 @@ func FishToken(ctx context.Context, userID string) (string, error) {
 		EndUserID:                 fishaudio.Value(userID),
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return minted.Token, nil
+	return &FishToken{Token: minted.Token, ExpiresAt: minted.ExpiresAt}, nil
 }
 ```
 
@@ -69,11 +75,13 @@ The page then opens realtime speech-to-text with the token:
 
 <!-- example: skip runs in a browser and fetches a token from your own backend -->
 ```javascript
-const { token } = await fetch("/api/fish-token", { method: "POST" }).then((r) => r.json());
+const res = await fetch("/api/fish-token", { method: "POST" });
+if (!res.ok) throw new Error(`No token: HTTP ${res.status}`);
+const { token } = await res.json();
 const ws = new WebSocket("wss://api.fish.audio/v1/asr/realtime?model=transcribe-stream-2", ["bearer", token]);
 ```
 
-Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing or logging the result with `fmt` or `log/slog` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
+Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. A mint whose answer was lost cannot be looked up: mint a new token; the lost one expires unused. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing or logging the result with `fmt` or `log/slog` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
 
 ## Quick Start
 

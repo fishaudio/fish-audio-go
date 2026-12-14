@@ -131,7 +131,7 @@ func TestAuthTokensCreate_ARefusalIsItsErrorAndIsNotSentAgain(t *testing.T) {
 }
 
 func TestAuthTokensCreate_TheTokenIsRedactedWhenPrinted(t *testing.T) {
-	client, _, _ := mintServer(t, http.StatusCreated, mintedBody, nil)
+	client, _, _ := mintServer(t, http.StatusCreated, mintedBody, http.Header{"Set-Cookie": {"session=cookie-secret"}})
 	minted, err := client.Auth.Tokens.Create(context.Background(), &CreateEphemeralTokenParams{Scopes: []string{"stt:write"}})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
@@ -145,7 +145,7 @@ func TestAuthTokensCreate_TheTokenIsRedactedWhenPrinted(t *testing.T) {
 	var logged strings.Builder
 	slog.New(slog.NewTextHandler(&logged, nil)).Info("minted", "token", minted, "value", *minted)
 	slog.New(slog.NewJSONHandler(&logged, nil)).Info("minted", "token", minted, "value", *minted)
-	if strings.Contains(logged.String(), mintedSecret) {
+	if strings.Contains(logged.String(), mintedSecret) || strings.Contains(logged.String(), "cookie-secret") {
 		t.Errorf("slog printed %s", logged.String())
 	}
 	for _, service := range []any{client.Auth, client.Auth.Tokens, *client.Auth.Tokens} {

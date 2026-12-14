@@ -72,8 +72,12 @@ type EphemeralToken struct {
 func (t EphemeralToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // LogValue gives log/slog the text %+v prints, with Token shown as
-// [redacted]; slog would otherwise write the object as JSON, with the token.
-func (t EphemeralToken) LogValue() slog.Value { return slog.StringValue(fmt.Sprintf("%+v", t)) }
+// [redacted] and without the response headers; slog would otherwise write
+// the object as JSON, with the token.
+func (t EphemeralToken) LogValue() slog.Value {
+	t.Header = nil
+	return slog.StringValue(fmt.Sprintf("%+v", t))
+}
 
 // UnmarshalJSON leaves a field of an unexpected type at its zero value, as
 // the types of the Agent API do, so that the answer never fails as a whole
@@ -89,7 +93,7 @@ func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
 // your server, with a Scoped API key that has tokens:mint and every scope
 // in Scopes; a Classic key gets a *PermissionError (403,
 // classic_key_cannot_mint). Each token works for one request or one
-// WebSocket connection. It is sent once, never again.
+// WebSocket connection. The SDK never sends it again.
 //
 // Example:
 //
