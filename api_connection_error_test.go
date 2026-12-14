@@ -2,8 +2,11 @@ package fishaudio
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -114,5 +117,59 @@ func TestAPIConnectionError_NotAfterARedirect(t *testing.T) {
 		if err == nil || errors.As(err, &ce) {
 			t.Errorf("%s: err %v, want an error that is no *APIConnectionError", f.name, err)
 		}
+	}
+}
+
+// The upgrade arrived, but the compression parameters are invalid.
+func TestAPIConnectionError_InvalidCompression(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("Sec-WebSocket-Key")
+		accept := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+		w.Header().Set("Sec-WebSocket-Accept", base64.StdEncoding.EncodeToString(accept[:]))
+		w.Header().Set("Sec-WebSocket-Extensions", "permessage-deflate")
+		w.Header().Set("Connection", "Upgrade")
+		w.Header().Set("Upgrade", "websocket")
+		w.WriteHeader(http.StatusSwitchingProtocols)
+	}))
+	defer srv.Close()
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(srv.URL))
+	for name, open := range dialStreams {
+		err := open(context.Background(), client)
+		var ce *APIConnectionError
+		if err == nil || !strings.Contains(err.Error(), "invalid compression") || errors.As(err, &ce) {
+			t.Errorf("%s: err = %v, want only the negotiation error", name, err)
+		}
+	}
+}
+
+func TestAPIConnectionError_InvalidHeaders(t *testing.T) {
+	rec, client := newRecorder(t, reply(400, "{}"))
+	ctx := context.Background()
+	check := func(err error, want string) {
+		t.Helper()
+		var ce *APIConnectionError
+		if err == nil || err.Error() != want || errors.As(err, &ce) {
+			t.Errorf("err = %T (%v), want %q without a connection error", err, err, want)
+		}
+	}
+	opts := &WebSocketOptions{Header: http.Header{"Connection": {"Upgrade"}}}
+	const duplicate = "websocket dial failed: websocket: duplicate header not allowed: Connection"
+	_, err := client.TTS.StreamWebSocket(ctx, closedTextChan(), nil, opts)
+	check(err, duplicate)
+	_, err = client.ASR.StreamWebSocket(ctx, make(chan []byte), nil, opts)
+	check(err, duplicate)
+	_, err = client.TTS.Convert(ctx, &ConvertParams{Text: "hello", Model: "m\nx"})
+	check(err, fmt.Sprintf(`request failed: Post "%s/v1/tts": net/http: invalid header field value for "Model"`, client.baseURL))
+	_, err = client.ASR.Transcribe(ctx, []byte("audio"), &TranscribeParams{Model: "m\nx"})
+	check(err, fmt.Sprintf(`request failed: Post "%s/v1/asr": net/http: invalid header field value for "Model"`, client.baseURL))
+	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"X-Test": "a\nb"}, MaxRetries: Value(0)})
+	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field value for "X-Test"`, client.baseURL))
+	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"Bad Key": "x"}})
+	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field name "Bad Key"`, client.baseURL))
+	voiceClient := NewClient(WithAPIKey("a\x7fb"), WithBaseURL(client.baseURL))
+	_, err = voiceClient.Voices.Create(ctx, &CreateVoiceParams{Title: "v", Voices: [][]byte{[]byte("audio")}})
+	check(err, fmt.Sprintf(`Post "%s/model": net/http: invalid header field value for "Authorization"`, client.baseURL))
+	if rec.n() != 0 {
+		t.Errorf("got %d requests, want none", rec.n())
 	}
 }

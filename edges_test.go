@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -55,6 +56,34 @@ func TestEdges_AKeyInATransportErrorIsRedacted(t *testing.T) {
 	}
 	if errors.Unwrap(err) == nil {
 		t.Error("the redacted error hides the original")
+	}
+}
+
+// The file's reader can return an error another call still uses.
+func TestEdges_RedactingAnUploadLeavesTheReaderErrorAlone(t *testing.T) {
+	const key = "synthetic-marker"
+	client := NewClient(WithAPIKey(key), WithBaseURL("http://127.0.0.1:1"))
+	for _, saved := range []error{
+		&APIConnectionError{err: errors.New(key)},
+		&BadRequestError{APIError: &APIError{StatusCode: 400, Message: key}},
+	} {
+		before := saved.Error()
+		done := make(chan error, 2)
+		for range cap(done) {
+			go func() {
+				file := File{Name: "faq.txt", Content: iotest.ErrReader(saved)}
+				_, err := client.Request(context.Background(), "POST", "/upload", &RequestParams{Form: map[string]any{"file": file}})
+				done <- err
+			}()
+		}
+		for range cap(done) {
+			if err := <-done; !errors.Is(err, saved) || strings.Contains(err.Error(), key) {
+				t.Errorf("upload error = %v, want masked text with the original cause", err)
+			}
+		}
+		if saved.Error() != before {
+			t.Errorf("upload changed the reader's %T", saved)
+		}
 	}
 }
 

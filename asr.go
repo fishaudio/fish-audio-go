@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -234,18 +233,12 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 
 	// Execute request
 	req, note := traceWrite(req, "/v1/asr", billedTranscript)
-	resp, err := s.client.httpClient.Do(req)
+	resp, err := s.client.send(s.client.httpClient, req, note)
 	if err != nil {
-		return nil, requestFailed(req.Context(), resp, err, note.text())
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
-	}
-
-	// Parse response
 	var result ASRResponse
 	if err := decodeObject(resp, &result); err != nil {
 		return nil, err

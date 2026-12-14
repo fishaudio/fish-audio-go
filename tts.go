@@ -687,7 +687,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			return nil, fmt.Errorf("websocket dial failed: %w", refused)
 		}
 		ended, err := startupError(ctx, err)
-		if ended {
+		if _, invalid := err.(*inputError); ended || invalid || resp != nil {
 			return nil, fmt.Errorf("websocket dial failed: %w", err)
 		}
 		return nil, failedWith(err, "websocket dial failed: "+err.Error())

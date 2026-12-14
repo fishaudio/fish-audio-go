@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -254,9 +255,49 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	return req, nil
 }
 
+// validHeaderName checks the RFC 7230 token rule used by net/http.
+func validHeaderName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' {
+			continue
+		}
+		if strings.IndexByte("!#$%&'*+-.^_`|~", b) < 0 {
+			return false
+		}
+	}
+	return name != ""
+}
+
+// checkHeaderValues rejects invalid names and values before sending. Keep net/http's
+// error text, which names the header but does not show its value.
+func checkHeaderValues(req *http.Request) error {
+	for name, values := range req.Header {
+		if !validHeaderName(name) {
+			return requestURLError(req, inputErrorf("net/http: invalid header field name %q", name))
+		}
+		for _, value := range values {
+			for i := 0; i < len(value); i++ {
+				if b := value[i]; b == 0x7f || b < ' ' && b != '\t' {
+					return requestURLError(req, inputErrorf("net/http: invalid header field value for %q", name))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func requestURLError(req *http.Request, err error) error {
+	op := req.Method[:1] + strings.ToLower(req.Method[1:])
+	return &url.Error{Op: op, URL: req.URL.Redacted(), Err: err}
+}
+
 // send sends req with hc and turns an HTTP error status into an error.
 // note is the writeNote of a write, nil for a read.
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
+	if err := checkHeaderValues(req); err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, requestFailed(req.Context(), resp, err, note.text())

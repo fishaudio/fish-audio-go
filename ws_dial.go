@@ -29,6 +29,13 @@ var (
 // the environment names for wsURL, if any. It gives up after
 // wsHandshakeTimeout, or when ctx ends if that is sooner.
 func dialWebSocket(ctx context.Context, wsURL string, header http.Header, opts *WebSocketOptions) (*websocket.Conn, *http.Response, error) {
+	// These are the headers gorilla v1.5.3 sets or reserves itself.
+	for name := range header {
+		switch name {
+		case "Upgrade", "Connection", "Sec-Websocket-Key", "Sec-Websocket-Version", "Sec-Websocket-Extensions":
+			return nil, nil, inputErrorf("websocket: duplicate header not allowed: %s", name)
+		}
+	}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: wsHandshakeTimeout,
 		ReadBufferSize:   opts.ReadBufferSize,

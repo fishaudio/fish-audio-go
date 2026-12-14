@@ -17,7 +17,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 )
@@ -120,6 +119,9 @@ func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, er
 	if c.audioLimit <= 0 {
 		return c.send(c.httpClient, req, note)
 	}
+	if err := checkHeaderValues(req); err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
 	ctx, w := newAudioWatch(req.Context(), c.audioLimit)
 	w.begin()
 	resp, err := c.audioClient.Do(req.WithContext(ctx))
@@ -157,8 +159,7 @@ func timeoutURLError(err error, req *http.Request, timeout error) error {
 		cp.Err = timeout
 		return &cp
 	}
-	op := req.Method[:1] + strings.ToLower(req.Method[1:])
-	return &url.Error{Op: op, URL: req.URL.Redacted(), Err: timeout}
+	return requestURLError(req, timeout)
 }
 
 // audioBody applies rule 2 to the audio body: each Read and Close is one
