@@ -205,3 +205,25 @@ func TestUnwrapReadsTheEventKeyExactly(t *testing.T) {
 		t.Errorf("%s %v", again, err)
 	}
 }
+
+func TestUnwrapGivesAModelSwitchItsType(t *testing.T) {
+	defer func(saved func() time.Time) { now = saved }(now)
+	now = func() time.Time { return time.Unix(1796741400, 0) }
+	body := `{"event":"call.llm_fallback","event_id":"evt_1","session":{"session_id":"sess_1","status":"active"},` +
+		`"fallback":{"occurred_at":"2026-07-23T12:02:05.310000+00:00","turn_id":2,"from":{"model":null,"custom":{"model":"my-model"}},"to":{"model":"google/gemini-3.5-flash-lite","custom":null},"reason":"error"}}`
+	mac := hmac.New(sha256.New, []byte("x"))
+	mac.Write([]byte("1796741400." + body))
+	header := http.Header{}
+	header.Set(SignatureHeader, "t=1796741400,v1="+hex.EncodeToString(mac.Sum(nil)))
+	event, err := Unwrap([]byte(body), header, "x")
+	if err != nil || event.Kind != KindCallLLMFallback || event.Payload.OfCallLLMFallback == nil {
+		t.Fatalf("kind %q err %v", event.Kind, err)
+	}
+	fallback := event.Payload.OfCallLLMFallback.Fallback
+	custom, _ := fallback.From.Custom.Get()
+	to, _ := fallback.To.Model.Get()
+	if fallback.Reason != "error" || custom.Model != "my-model" || to != "google/gemini-3.5-flash-lite" ||
+		event.Payload.OfCallLLMFallback.Session.SessionID != "sess_1" {
+		t.Errorf("payload %+v", event.Payload.OfCallLLMFallback)
+	}
+}

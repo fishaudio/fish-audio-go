@@ -22,6 +22,7 @@ type AgentsService struct {
 	Sessions         *AgentsSessionsService
 	Calls            *AgentsCallsService
 	BackgroundSounds *AgentsBackgroundSoundsService
+	DisclosureClips  *AgentsDisclosureClipsService
 	LLMModels        *AgentsLLMModelsService
 	Templates        *AgentsTemplatesService
 }
@@ -41,6 +42,7 @@ func newAgentsService(c *Client) *AgentsService {
 		Sessions:         newAgentsSessionsService(c),
 		Calls:            newAgentsCallsService(c),
 		BackgroundSounds: newAgentsBackgroundSoundsService(c),
+		DisclosureClips:  newAgentsDisclosureClipsService(c),
 		LLMModels:        newAgentsLLMModelsService(c),
 		Templates:        newAgentsTemplatesService(c),
 	}
@@ -158,8 +160,10 @@ func (s *AgentsService) Update(ctx context.Context, agentID string, params *Agen
 
 // Delete sends DELETE /v1/agent/agents/{agent_id}.
 //
-// Delete an agent together with its configuration and version history.
-// Existing session records are retained.
+// Delete an agent together with its configuration and version history. Its
+// private knowledge sources (scope agent) are deleted (archived) with it and
+// no longer appear in the knowledge source list. Existing session records are
+// retained.
 func (s *AgentsService) Delete(ctx context.Context, agentID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
