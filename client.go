@@ -118,6 +118,7 @@ type Client struct {
 	// Services
 	TTS     *TTSService
 	ASR     *ASRService
+	Duplex  *DuplexService
 	Voices  *VoicesService
 	Account *AccountService
 	// Auth mints one-time tokens for browser, mobile and desktop clients.
@@ -175,6 +176,7 @@ func NewClient(opts ...ClientOption) *Client {
 	// Initialize services
 	c.TTS = &TTSService{client: c}
 	c.ASR = &ASRService{client: c}
+	c.Duplex = &DuplexService{client: c}
 	c.Voices = &VoicesService{client: c}
 	c.Account = &AccountService{client: c}
 	c.Auth = &AuthService{Tokens: &AuthTokensService{client: c}}
