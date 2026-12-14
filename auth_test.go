@@ -176,7 +176,9 @@ func TestAuthTokensCreate_Live(t *testing.T) {
 	}
 	if !strings.HasPrefix(minted.Token, "ek-fish-") || minted.ExpiresIn != 30 || !reflect.DeepEqual(minted.Scopes, []string{"stt:write"}) ||
 		!minted.SingleUse || minted.MaxSessionDurationSeconds != 3600 {
-		t.Errorf("token = %v", minted)
+		// Not the value: %v of the result shows the token masked, but keep it out of test logs anyway.
+		t.Errorf("token: prefix %t, expires_in %d, scopes %v, single_use %t, max_session_duration_seconds %d",
+			strings.HasPrefix(minted.Token, "ek-fish-"), minted.ExpiresIn, minted.Scopes, minted.SingleUse, minted.MaxSessionDurationSeconds)
 	}
 	if strings.Contains(fmt.Sprintf("%+v", minted), minted.Token) {
 		t.Error("the token is printed")
@@ -185,7 +187,7 @@ func TestAuthTokensCreate_Live(t *testing.T) {
 		TokenID string `json:"token_id"`
 	}
 	if json.Unmarshal(minted.RawJSON(), &raw) != nil || raw.TokenID != minted.TokenID {
-		t.Errorf("RawJSON %s does not hold the body", minted.RawJSON())
+		t.Errorf("RawJSON does not hold the body (token_id %q, want %q)", raw.TokenID, minted.TokenID)
 	}
 }
 
