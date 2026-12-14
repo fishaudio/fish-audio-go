@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.9.0](https://github.com/fishaudio/fish-audio-go/compare/v1.8.3...v1.9.0) (2026-12-14)
+
+
+### Features
+
+* `APIConnectionError` is the one error type for a call that got no answer from the API because the connection failed or timed out, in every call family (Agents, `Client.Request`, HTTP text to speech and speech to text, voices, account, and opening a WebSocket stream); find it with `errors.As`, and `Timeout()` tells a timeout apart. A canceled context or a passed deadline is not one: that error stays the context's; nor is a redirect net/http stops at. Error text, `errors.Is` / `errors.As` for `*url.Error`, `net.Error`, `*net.OpError`, `*WebSocketError` and the context errors, and retries are unchanged. These errors are now a `FishAudioError` in every family, and `os.IsTimeout` is true for the SDK's own timeouts of TTS, ASR, voices and account. `Voices.Create` / `Voices.Update` still return a `*url.Error` and `ASR.StreamWebSocket` a `*WebSocketError`; their `Err` field now holds the `*APIConnectionError`, around the error it held before ([b4834a2](https://github.com/fishaudio/fish-audio-go/commit/b4834a2e3db0265c8d69cab61f6fbe7e85a9d9ec))
+
+
+### Bug Fixes
+
+* an invalid header name or value, a reserved WebSocket header and a bad compression answer to the upgrade are reported as what they are, not as a connection error, and Agents does not send such a request again ([81b8846](https://github.com/fishaudio/fish-audio-go/commit/81b8846267b2db96b0dbb0950d410f921c7a439e))
+* realtime speech to text keeps its own copy of the error event that ends a session, so editing the event you received cannot change `stream.Err()` ([81b8846](https://github.com/fishaudio/fish-audio-go/commit/81b8846267b2db96b0dbb0950d410f921c7a439e))
+* the SDK no longer changes an error it did not create when it keeps the API key out of an Agents or `Client.Request` message, which was a data race when calls shared an error ([81b8846](https://github.com/fishaudio/fish-audio-go/commit/81b8846267b2db96b0dbb0950d410f921c7a439e))
+
 ## [1.8.3](https://github.com/fishaudio/fish-audio-go/compare/v1.8.2...v1.8.3) (2026-12-11)
 
 
