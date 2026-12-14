@@ -118,6 +118,7 @@ type Client struct {
 	// Services
 	TTS     *TTSService
 	ASR     *ASRService
+	Duplex  *DuplexService
 	Voices  *VoicesService
 	Account *AccountService
 	// Agents is the Agent API: agents, sessions, calls, tools and the rest.
@@ -173,6 +174,7 @@ func NewClient(opts ...ClientOption) *Client {
 	// Initialize services
 	c.TTS = &TTSService{client: c}
 	c.ASR = &ASRService{client: c}
+	c.Duplex = &DuplexService{client: c}
 	c.Voices = &VoicesService{client: c}
 	c.Account = &AccountService{client: c}
 	c.agentHTTP = agentHTTPClient(c.httpClient)

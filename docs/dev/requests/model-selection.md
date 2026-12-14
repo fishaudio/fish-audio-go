@@ -12,6 +12,7 @@ The model goes in the `model` header of the HTTP request or the WebSocket handsh
 
 - The SDK does not refuse or change a model name it does not know, so a new model works without an SDK update.
 - On a WebSocket handshake, a `model` among the caller's extra headers is ignored, in any casing. The call's own model is sent, once.
+- The Duplex API Converse takes no model: its path selects `live-3`, and the SDK sends no `model` header ([Duplex API Converse](../realtime/duplex-converse.md)).
 - The API does not refuse an unknown realtime speech-to-text model: it serves the session with `transcribe-stream-1`. The SDK therefore compares the model it asked for with `config.model` of `session_started` and warns when they differ; the session continues. `transcribe-1-pro-realtime`, an earlier name of `transcribe-stream-1`, gives no warning when that model serves it. A session refused before `session_started`, for example because `transcribe-stream-1` does not take one of its options, gives the server's error and no warning.
 
 A default is changed in all three SDKs together. This page does not cover a `model` header that the caller adds to an HTTP request.

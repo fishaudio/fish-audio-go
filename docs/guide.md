@@ -461,6 +461,165 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 
 [Learn more](https://docs.fish.audio/features/voice-cloning)
 
+## Duplex API
+
+The [Duplex API](https://docs.fish.audio/features/duplex-api) is the voice of an agent you build yourself, with your own LLM: one WebSocket per call carries the caller's audio to Fish Audio, tells you when the caller has finished a turn, takes the text of your answer and speaks it, on the same connection. `client.Duplex.Converse` opens it. Run it on your backend, with your API key; it costs $1.00 per session hour.
+
+This program opens a session, has the agent say one line, and hangs up:
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	fishaudio "github.com/fishaudio/fish-audio-go"
+)
+
+func main() {
+	client := fishaudio.NewClient() // reads from FISH_API_KEY
+	defer client.Close()
+
+	audio := make(chan []byte) // the caller's audio; none here, so the SDK sends silence
+	stream, err := client.Duplex.Converse(context.Background(), audio, &fishaudio.DuplexParams{
+		Audio: fishaudio.DuplexAudioConfig{Encoding: fishaudio.DuplexEncodingPCMS16LE, SampleRate: 16000},
+	}, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer stream.Close()
+
+	// The agent says one line; then the call ends.
+	err = stream.ReplyText("r1", "Hello, thanks for calling.", &fishaudio.DuplexReplyTextOptions{Last: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	var speech []byte
+	for stream.Next() {
+		switch e := stream.Event().(type) {
+		case *fishaudio.DuplexAudioEvent:
+			speech = append(speech, e.Data...) // 16-bit mono PCM, 16 kHz
+		case *fishaudio.DuplexReplyDoneEvent:
+			fmt.Println("The caller heard:", e.HeardText)
+			close(audio) // hang up: the session ends normally
+		}
+	}
+	if err := stream.Err(); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(len(speech), "bytes of audio")
+}
+```
+
+A phone line, with your own LLM. Your phone provider streams the caller's audio to your backend; each call gets one session. When the caller pauses (`turn.eager`), your LLM starts at once, and the server holds the speech until the caller has really finished (`turn.committed`):
+
+<!-- example: skip needs a phone line and your own LLM -->
+```go
+// Message is one line of your LLM's conversation history.
+type Message struct {
+	Role, Text string
+}
+
+// answerCall runs one phone call. callAudio carries the caller's audio as
+// your phone provider sends it: µ-law, 8 kHz, 20 ms per chunk. toCaller sends
+// the agent's audio back to the call. llm is your own model: it streams the
+// text of its answer to the conversation so far.
+func answerCall(ctx context.Context, client *fishaudio.Client, callAudio <-chan []byte, toCaller func(pcm []byte),
+	llm func(ctx context.Context, history []Message) <-chan string) error {
+	audio := make(chan []byte)
+	stream, err := client.Duplex.Converse(ctx, audio, &fishaudio.DuplexParams{
+		Audio: fishaudio.DuplexAudioConfig{Encoding: fishaudio.DuplexEncodingMulaw, SampleRate: 8000},
+		Voice: &fishaudio.DuplexVoice{ReferenceID: "1c8ce946e6c847e6a3b32a88cce2a1e4"}, // Clara
+		Turns: &fishaudio.DuplexTurns{Eager: true},
+	}, nil)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+
+	go func() {
+		defer close(audio) // the caller hung up: the session ends normally
+		for chunk := range callAudio {
+			select {
+			case audio <- chunk:
+			case <-stream.Done(): // the session ended first
+				return
+			}
+		}
+	}()
+
+	var history []Message
+	stopLLM := func() {}
+	defer func() { stopLLM() }()
+	replies := 0
+	// answer streams your LLM's answer to the caller's words as one reply.
+	// With an eager ID, the server holds the speech until the turn is
+	// committed.
+	answer := func(callerText, eagerID string) string {
+		stopLLM()
+		var llmCtx context.Context
+		llmCtx, stopLLM = context.WithCancel(ctx)
+		replies++
+		replyID := fmt.Sprintf("r%d", replies)
+		messages := append(history[:len(history):len(history)], Message{"user", callerText})
+		go func() {
+			for text := range llm(llmCtx, messages) {
+				if stream.ReplyText(replyID, text, &fishaudio.DuplexReplyTextOptions{For: eagerID}) != nil {
+					return
+				}
+			}
+			_ = stream.ReplyText(replyID, "", &fishaudio.DuplexReplyTextOptions{Last: true})
+		}()
+		return replyID
+	}
+	eagerReplies := map[string]string{} // eager ID -> reply ID
+
+	for stream.Next() {
+		switch e := stream.Event().(type) {
+		case *fishaudio.DuplexAudioEvent:
+			toCaller(e.Data) // 16-bit PCM at 8 kHz: encode it to µ-law for the phone line
+		case *fishaudio.DuplexTurnEagerEvent:
+			// The caller paused: start your LLM now.
+			eagerReplies[e.EagerID] = answer(e.Text, e.EagerID)
+		case *fishaudio.DuplexTurnResumedEvent:
+			// The caller went on speaking: drop that answer.
+			stopLLM()
+			_ = stream.CancelReply(eagerReplies[e.EagerID])
+		case *fishaudio.DuplexTurnCommittedEvent:
+			history = append(history, Message{"user", e.Text})
+			if _, held := eagerReplies[e.ApprovedEagerID]; !held && e.Kind == "turn" {
+				answer(e.Text, "") // no eager answer to release: answer now
+			}
+			clear(eagerReplies)
+		case *fishaudio.DuplexReplyDoneEvent:
+			// What the caller heard, never UnheardText: an interrupted
+			// answer was not heard to its end.
+			if e.HeardText != "" {
+				history = append(history, Message{"assistant", e.HeardText})
+			}
+		}
+	}
+	return stream.Err()
+}
+```
+
+**History: what the caller heard.** Every reply ends with `DuplexReplyDoneEvent`. Its `HeardText` is what the caller heard; when they talk over the agent, that is only the start of your text, and `UnheardText` is the rest. Put `HeardText` in your LLM's history, never the text you sent.
+
+**Silence fill.** The caller's audio is the session's clock: after 30 seconds without audio the server ends the session (close code 4408). By default the SDK sends silence whenever your audio falls more than 200 ms behind real time, so a source that pauses, or none at all as in the first program, keeps the session open. It adds nothing while your audio keeps up, nor while listening is paused (`PauseListening`). Set `DuplexParams.DisableSilenceFill` to send the clock yourself.
+
+**Sending audio.** Send 20 to 100 ms per chunk, in the encoding and rate of `DuplexParams.Audio`, a new slice each time; each chunk goes out as one frame. Nothing is read from the channel before `Converse` returns, which is once the server has started the session. The session can end before your audio does: select on `stream.Done()` next to each send, as above.
+
+**Replies.** `ReplyText(replyID, text, opts)` sends the next piece of a reply; set `Last` on the last one. `For` names the eager turn the reply answers; the SDK sends it on the first piece only, so passing it every time is safe. `Flush` speaks what has arrived without ending the reply, for a short line before a slow tool call. One call takes at most 4,096 bytes of text (`DuplexLimits.MaxTextBytes`): more is refused with a `*fishaudio.DuplexError`, and the session goes on. A new reply ID replaces the reply being spoken; `CancelReply` stops one.
+
+**Ending a call.** Close the audio channel: the SDK closes the session, the events that are still on their way arrive, and `stream.Err()` is nil. For a goodbye, keep the audio going until its `DuplexReplyDoneEvent`, then close the channel, or the caller may not hear the end of it. `stream.Close()` ends the session at once and drops events not yet read; canceling `ctx` does too, and `stream.Err()` then matches the context's error.
+
+**Errors.** A refused connection is returned by `Converse` as `*fishaudio.AuthenticationError` (401), `*fishaudio.PaymentRequiredError` (402), `*fishaudio.PermissionError` (403) or `*fishaudio.RateLimitError` (429, with `RetryAfter`). An error the session survives, such as `invalid_message`, is a `DuplexErrorEvent`. When the server ends the session with an error or a close code other than 1000, `stream.Err()` is a `*fishaudio.DuplexError` with the server's `Code` and the `CloseCode` (4408 idle, 4413 session limit, 4429 busy, ...); a lost connection is a `*fishaudio.WebSocketError`. The SDK does not reconnect: a new connection is a new session.
+
+[Learn more](https://docs.fish.audio/features/duplex-api)
+
 ## Voice agents
 
 `client.Agents` manages [voice agents](https://docs.fish.audio/agents/concepts): it creates and publishes them, starts sessions, reads conversations, runs tests, and more. Package `webhooks` checks that a webhook really comes from Fish Audio. This program does the first steps end to end; it then runs a web server, so it keeps running:
@@ -721,6 +880,7 @@ if err := resp.JSON(&models); err != nil {
 |------------------|------------------|------------------------------------------|
 | `client.TTS`     | Text-to-speech   | `Convert()`, `Stream()`, `StreamWebSocket()` |
 | `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
+| `client.Duplex`  | Duplex API       | `Converse()`; see [Duplex API](#duplex-api) |
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
 | `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |

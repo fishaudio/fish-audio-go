@@ -1,0 +1,1632 @@
+package fishaudio
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/vmihailenco/msgpack/v5"
+)
+
+// A protocol-level fake of /v1/duplex/converse, following
+// duplex-api-asyncapi.yml; its session.started is the AsyncAPI example, which
+// a live session of 2026-12-14 matched field for field. The real client
+// connects to it over a real WebSocket.
+
+type fakeDuplexServer struct {
+	*httptest.Server
+
+	mu      sync.Mutex
+	headers []http.Header
+	wg      sync.WaitGroup
+}
+
+func newFakeDuplexServer(t *testing.T, script func(c *fakeDuplexConn)) *fakeDuplexServer {
+	t.Helper()
+	f := &fakeDuplexServer{}
+	upgrader := websocket.Upgrader{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != duplexConversePath {
+			http.NotFound(w, r)
+			return
+		}
+		f.mu.Lock()
+		f.headers = append(f.headers, r.Header.Clone())
+		f.mu.Unlock()
+		f.wg.Add(1)
+		defer f.wg.Done()
+		conn, err := upgrader.Upgrade(w, r, http.Header{"X-Fish-Trace-Id": {"trace-duplex"}})
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		script(&fakeDuplexConn{t: t, conn: conn})
+	}))
+	t.Cleanup(func() {
+		f.CloseClientConnections()
+		f.Close()
+		f.wg.Wait()
+	})
+	return f
+}
+
+func (f *fakeDuplexServer) client() *Client {
+	return NewClient(WithAPIKey("test-key"), WithBaseURL(f.URL))
+}
+
+func (f *fakeDuplexServer) handshakes() []http.Header {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]http.Header(nil), f.headers...)
+}
+
+type fakeDuplexConn struct {
+	t    *testing.T
+	conn *websocket.Conn
+	seq  int
+}
+
+// recv reads the next client frame as a map, with the time it arrived. ok is
+// false when the client has gone or closed.
+func (c *fakeDuplexConn) recv() (m msg, raw []byte, ok bool) {
+	for {
+		messageType, data, err := c.conn.ReadMessage()
+		if err != nil {
+			return nil, nil, false
+		}
+		if messageType != websocket.BinaryMessage {
+			c.t.Errorf("server: got a non-binary frame: %q", data)
+			continue
+		}
+		if err := msgpack.Unmarshal(data, &m); err != nil {
+			c.t.Errorf("server: frame is not a MessagePack map: %v", err)
+			continue
+		}
+		return m, data, true
+	}
+}
+
+// send writes a server message, adding seq.
+func (c *fakeDuplexConn) send(m msg) bool {
+	if _, ok := m["seq"]; !ok {
+		m["seq"] = c.seq
+	}
+	c.seq++
+	data, err := msgpack.Marshal(m)
+	if err != nil {
+		c.t.Errorf("server: marshal: %v", err)
+		return false
+	}
+	return c.conn.WriteMessage(websocket.BinaryMessage, data) == nil
+}
+
+func (c *fakeDuplexConn) close(code int, reason string) {
+	_ = c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+	c.waitClosed(2 * time.Second)
+}
+
+// waitClosed reports whether the client closed the connection within d.
+func (c *fakeDuplexConn) waitClosed(d time.Duration) bool {
+	_ = c.conn.SetReadDeadline(time.Now().Add(d))
+	for {
+		if _, _, err := c.conn.ReadMessage(); err != nil {
+			netErr, isTimeout := err.(interface{ Timeout() bool })
+			return !isTimeout || !netErr.Timeout()
+		}
+	}
+}
+
+// start reads session.start, which must be the first frame, and answers with
+// started (duplexStarted() if nil). It returns session.start.
+func (c *fakeDuplexConn) start(started msg) msg {
+	m, _, ok := c.recv()
+	if !ok {
+		return nil
+	}
+	if m["type"] != "session.start" {
+		c.t.Errorf("server: first frame type = %v, want session.start", m["type"])
+	}
+	if started == nil {
+		started = duplexStarted()
+	}
+	c.send(started)
+	return m
+}
+
+// duplexStarted is the AsyncAPI example of session.started, at 16 kHz.
+func duplexStarted() msg {
+	return msg{
+		"type":       "session.started",
+		"session_id": "20261214-052942-def061",
+		"limits": msg{"max_session_s": 1800, "idle_s": 30, "max_text_bytes": 4096,
+			"max_held_bytes": 8192, "max_held_s": 15, "max_message_bytes": 131072},
+		"text_rules":         msg{"numbers": "written", "ack_in_t": false, "avoid": []string{"colon", "semicolon", "spaced_dash"}},
+		"audio":              msg{"encoding": "pcm_s16le", "sample_rate": 16000, "output_sample_rate": 16000},
+		"noise_cancellation": msg{"on": false, "delay_ms": 0},
+	}
+}
+
+// startedWith returns duplexStarted with limits and audio replaced.
+func startedWith(limits, audio msg) msg {
+	m := duplexStarted()
+	if limits != nil {
+		m["limits"] = limits
+	}
+	if audio != nil {
+		m["audio"] = audio
+	}
+	return m
+}
+
+func pcm16Params() *DuplexParams {
+	return &DuplexParams{Audio: DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 16000}}
+}
+
+func noFill() *DuplexParams {
+	p := pcm16Params()
+	p.DisableSilenceFill = true
+	return p
+}
+
+func mustConverse(t *testing.T, f *fakeDuplexServer, ctx context.Context, audio <-chan []byte, params *DuplexParams) *DuplexStream {
+	t.Helper()
+	stream, err := f.client().Duplex.Converse(ctx, audio, params, nil)
+	if err != nil {
+		t.Fatalf("Converse() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = stream.Close()
+		assertNoDuplexGoroutines(t)
+	})
+	return stream
+}
+
+func collectDuplex(t *testing.T, stream *DuplexStream) []DuplexEvent {
+	t.Helper()
+	var events []DuplexEvent
+	within(t, "reading the stream", func() {
+		for stream.Next() {
+			events = append(events, stream.Event())
+		}
+	})
+	return events
+}
+
+func duplexTypes(events []DuplexEvent) []string {
+	types := make([]string, len(events))
+	for i, e := range events {
+		types[i] = e.EventType()
+	}
+	return types
+}
+
+// assertNoDuplexGoroutines fails if a goroutine of a session is still running.
+func assertNoDuplexGoroutines(t *testing.T) {
+	t.Helper()
+	const marker = "(*DuplexStream)."
+	buf := make([]byte, 1<<20)
+	deadline := time.Now().Add(asrTestWait)
+	for {
+		stacks := string(buf[:runtime.Stack(buf, true)])
+		if !strings.Contains(stacks, marker) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session goroutines leaked:\n%s", stacks)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func asDuplexError(t *testing.T, err error) *DuplexError {
+	t.Helper()
+	var dErr *DuplexError
+	if !errors.As(err, &dErr) {
+		t.Fatalf("error = %T (%v), want *DuplexError", err, err)
+	}
+	return dErr
+}
+
+func shortDuplexWaits(t *testing.T) {
+	t.Helper()
+	oldStart, oldClose, oldGrace, oldFatal := duplexStartTimeout, duplexCloseWait, asrCloseGrace, asrFatalGrace
+	duplexStartTimeout, duplexCloseWait, asrCloseGrace, asrFatalGrace = 300*time.Millisecond, 200*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() {
+		duplexStartTimeout, duplexCloseWait, asrCloseGrace, asrFatalGrace = oldStart, oldClose, oldGrace, oldFatal
+	})
+}
+
+// Opening a session.
+
+func TestDuplex_SessionStartIsTheFirstFrameWithOnlyGivenFields(t *testing.T) {
+	asrTestDeadline(t)
+	tests := []struct {
+		name   string
+		params *DuplexParams
+		want   msg
+	}{
+		{
+			name: "every field",
+			params: &DuplexParams{
+				Audio:         DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 24000, OutputSampleRate: 16000, NoiseCancellation: true},
+				Voice:         &DuplexVoice{ReferenceID: "1c8ce946e6c847e6a3b32a88cce2a1e4"},
+				Language:      "de",
+				Turns:         &DuplexTurns{Eager: true, Backchannel: true, Interim: true, SpeechStarted: true},
+				OwnSpeech:     DuplexOwnSpeechQuiet,
+				Backchannel:   &DuplexBackchannel{Strength: 5},
+				Playback:      &DuplexPlayback{DelayMS: 260},
+				SessionEnding: true,
+			},
+			want: msg{
+				"type":           "session.start",
+				"audio":          msg{"encoding": "pcm_s16le", "sample_rate": int64(24000), "output_sample_rate": int64(16000), "noise_cancellation": true},
+				"voice":          msg{"reference_id": "1c8ce946e6c847e6a3b32a88cce2a1e4"},
+				"language":       "de",
+				"turns":          msg{"eager": true, "backchannel": true, "interim": true, "speech_started": true},
+				"own_speech":     "quiet",
+				"backchannel":    msg{"strength": int64(5)},
+				"playback":       msg{"delay_ms": int64(260)},
+				"session_ending": true,
+			},
+		},
+		{
+			name: "nested objects with nothing to send",
+			params: &DuplexParams{
+				Audio:       DuplexAudioConfig{Encoding: DuplexEncodingMulaw, SampleRate: 8000},
+				Voice:       &DuplexVoice{},
+				Turns:       &DuplexTurns{},
+				Backchannel: &DuplexBackchannel{},
+				Playback:    &DuplexPlayback{},
+			},
+			want: msg{"type": "session.start", "audio": msg{"encoding": "mulaw", "sample_rate": int64(8000)}},
+		},
+		{
+			name:   "one turn event",
+			params: &DuplexParams{Audio: DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 16000}, Turns: &DuplexTurns{Eager: true}},
+			want:   msg{"type": "session.start", "audio": msg{"encoding": "pcm_s16le", "sample_rate": int64(16000)}, "turns": msg{"eager": true}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := make(chan msg, 1)
+			f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+				got <- c.start(nil)
+				c.waitClosed(5 * time.Second)
+			})
+			opts := DefaultWebSocketOptions()
+			opts.Header = http.Header{"Model": {"live-9"}, "Traceparent": {"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"}}
+			stream, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), tt.params, opts)
+			if err != nil {
+				t.Fatalf("Converse() error = %v", err)
+			}
+			_ = stream.Close()
+			if start := normalize(<-got); !reflect.DeepEqual(start, tt.want) {
+				t.Errorf("session.start = %v\nwant %v", start, tt.want)
+			}
+			header := f.handshakes()[0]
+			if _, ok := header["Model"]; ok {
+				t.Errorf("handshake sent a model header: %v", header["Model"])
+			}
+			if header.Get("Authorization") != "Bearer test-key" || header.Get("Traceparent") == "" {
+				t.Errorf("handshake headers = %v", header)
+			}
+			if stream.Header.Get("X-Fish-Trace-Id") != "trace-duplex" {
+				t.Errorf("stream.Header = %v", stream.Header)
+			}
+			assertNoDuplexGoroutines(t)
+		})
+	}
+}
+
+func TestDuplex_MissingAudioFormatIsRefusedBeforeConnecting(t *testing.T) {
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) { t.Error("the client connected") })
+	for name, params := range map[string]*DuplexParams{
+		"nil params":     nil,
+		"no encoding":    {Audio: DuplexAudioConfig{SampleRate: 16000}},
+		"no sample rate": {Audio: DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE}},
+	} {
+		stream, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), params, nil)
+		if err == nil || stream != nil {
+			t.Errorf("%s: Converse() = %v, %v; want an error", name, stream, err)
+		}
+	}
+	if n := len(f.handshakes()); n != 0 {
+		t.Errorf("%d handshakes, want none", n)
+	}
+}
+
+func TestDuplex_NoAudioBeforeSessionStarted(t *testing.T) {
+	asrTestDeadline(t)
+	audio := make(chan []byte)
+	taken := make(chan struct{})
+	go func() {
+		audio <- bytes.Repeat([]byte{1}, 640)
+		close(taken)
+	}()
+	first := make(chan string, 1)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		if _, _, ok := c.recv(); !ok {
+			return
+		}
+		// With the fill off, audio comes only from the channel: nothing
+		// may be taken from it before session.started.
+		time.Sleep(300 * time.Millisecond)
+		select {
+		case <-taken:
+			t.Error("the audio channel was read before session.started")
+		default:
+		}
+		c.send(duplexStarted())
+		m, _, _ := c.recv()
+		first <- m["type"].(string)
+		c.waitClosed(5 * time.Second)
+	})
+	mustConverse(t, f, context.Background(), audio, noFill())
+	if got := <-first; got != "audio" {
+		t.Errorf("first frame after session.started = %q, want audio", got)
+	}
+}
+
+func TestDuplex_SessionStartedTimeout(t *testing.T) {
+	asrTestDeadline(t)
+	shortDuplexWaits(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.recv()
+		c.waitClosed(5 * time.Second) // never answers
+	})
+	begun := time.Now()
+	stream, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+	if stream != nil {
+		t.Fatal("Converse() returned a stream")
+	}
+	dErr := asDuplexError(t, err)
+	if dErr.Code != "" || dErr.CloseCode != 0 || dErr.Recoverable != nil {
+		t.Errorf("DuplexError = %+v, want no code and no close code", dErr)
+	}
+	if took := time.Since(begun); took < duplexStartTimeout || took > duplexStartTimeout+5*time.Second {
+		t.Errorf("Converse returned after %v, want about %v", took, duplexStartTimeout)
+	}
+	assertNoDuplexGoroutines(t)
+}
+
+// Framing.
+
+func TestDuplex_AudioIsBinOneMapPerChunk(t *testing.T) {
+	asrTestDeadline(t)
+	type frame struct {
+		data   interface{}
+		keys   int
+		binary bool
+	}
+	frames := make(chan frame, 10)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		for {
+			m, raw, ok := c.recv()
+			if !ok {
+				close(frames)
+				return
+			}
+			// bin 8/16 header codes: c4, c5.
+			frames <- frame{m["data"], len(m), bytes.Contains(raw, []byte{0xc5}) || bytes.Contains(raw, []byte{0xc4})}
+		}
+	})
+	chunks := [][]byte{bytes.Repeat([]byte{7}, 640), {}, bytes.Repeat([]byte{9}, 3200)}
+	audio := make(chan []byte)
+	stream := mustConverse(t, f, context.Background(), audio, noFill())
+	go func() {
+		defer close(audio)
+		for _, chunk := range chunks {
+			audio <- chunk
+		}
+	}()
+	collectDuplex(t, stream)
+	var got []frame
+	for fr := range frames {
+		got = append(got, fr)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d audio frames, want 2 (the empty chunk skipped)", len(got))
+	}
+	for i, want := range [][]byte{chunks[0], chunks[2]} {
+		data, isBin := got[i].data.([]byte)
+		if !isBin || !got[i].binary || !bytes.Equal(data, want) || got[i].keys != 2 {
+			t.Errorf("frame %d = %T of %d bytes, %d keys; want bin of %d bytes, the chunk as it is", i, got[i].data, len(data), got[i].keys, len(want))
+		}
+	}
+}
+
+// replyServer starts a session with started and sends every frame after
+// session.start to frames.
+func replyServer(t *testing.T, started msg, frames chan<- msg) *fakeDuplexServer {
+	return newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(started)
+		for {
+			m, _, ok := c.recv()
+			if !ok {
+				close(frames)
+				return
+			}
+			frames <- normalize(m)
+		}
+	})
+}
+
+func TestDuplex_ForOnlyOnTheFirstFrameOfAReplyID(t *testing.T) {
+	asrTestDeadline(t)
+	frames := make(chan msg, 10)
+	f := replyServer(t, startedWith(msg{"max_text_bytes": 8}, nil), frames)
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("ReplyText() error = %v", err)
+		}
+	}
+	must(stream.ReplyText("r1", "Hi. ", &DuplexReplyTextOptions{For: "e1"}))
+	must(stream.ReplyText("r1", "More.", &DuplexReplyTextOptions{For: "e1"}))
+	// A first frame refused locally does not count as the first.
+	if err := stream.ReplyText("r2", "far too long", &DuplexReplyTextOptions{For: "e2"}); err == nil {
+		t.Fatal("ReplyText() of 12 bytes over a limit of 8 = nil")
+	}
+	must(stream.ReplyText("r2", "Sure.", &DuplexReplyTextOptions{For: "e2"}))
+	must(stream.ReplyText("r2", "", &DuplexReplyTextOptions{For: "e2", Last: true}))
+	_ = stream.Close()
+
+	want := []msg{
+		{"type": "reply.text", "reply_id": "r1", "text": "Hi. ", "for": "e1"},
+		{"type": "reply.text", "reply_id": "r1", "text": "More."},
+		{"type": "reply.text", "reply_id": "r2", "text": "Sure.", "for": "e2"},
+		{"type": "reply.text", "reply_id": "r2", "text": "", "last": true},
+	}
+	var got []msg
+	for m := range frames {
+		got = append(got, m)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("frames = %v\nwant %v", got, want)
+	}
+}
+
+func TestDuplex_FlushAndLastOnlyWhenTrue(t *testing.T) {
+	asrTestDeadline(t)
+	frames := make(chan msg, 10)
+	f := replyServer(t, nil, frames)
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	for _, opts := range []*DuplexReplyTextOptions{nil, {}, {Flush: true}, {Flush: true, Last: true}} {
+		if err := stream.ReplyText("r1", "a", opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := stream.CancelReply("r1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	want := []msg{
+		{"type": "reply.text", "reply_id": "r1", "text": "a"},
+		{"type": "reply.text", "reply_id": "r1", "text": "a"},
+		{"type": "reply.text", "reply_id": "r1", "text": "a", "flush": true},
+		{"type": "reply.text", "reply_id": "r1", "text": "a", "flush": true, "last": true},
+		{"type": "reply.cancel", "reply_id": "r1"},
+	}
+	var got []msg
+	for m := range frames {
+		got = append(got, m)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("frames = %v\nwant %v", got, want)
+	}
+}
+
+func TestDuplex_OversizeReplyTextIsRefusedAndTheSessionGoesOn(t *testing.T) {
+	asrTestDeadline(t)
+	for _, tt := range []struct {
+		name   string
+		limits msg
+		limit  int
+	}{
+		{"limit from session.started", msg{"max_text_bytes": 10}, 10},
+		{"default limit", msg{}, 4096},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			frames := make(chan msg, 10)
+			f := replyServer(t, startedWith(tt.limits, nil), frames)
+			stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+			// Bytes, not characters: é is two bytes in UTF-8.
+			over := strings.Repeat("é", tt.limit/2) + "x"
+			err := stream.ReplyText("r1", over, nil)
+			if dErr := asDuplexError(t, err); dErr.SessionID != "20261214-052942-def061" || dErr.CloseCode != 0 {
+				t.Errorf("DuplexError = %+v", dErr)
+			}
+			fits := strings.Repeat("é", tt.limit/2)
+			if err := stream.ReplyText("r1", fits, nil); err != nil {
+				t.Errorf("ReplyText() of %d bytes = %v", len(fits), err)
+			}
+			_ = stream.Close()
+			var got []msg
+			for m := range frames {
+				got = append(got, m)
+			}
+			if len(got) != 1 || got[0]["text"] != fits {
+				t.Errorf("server got %d frames, want only the text that fits", len(got))
+			}
+		})
+	}
+}
+
+func TestDuplex_OversizeAudioChunkEndsTheSession(t *testing.T) {
+	asrTestDeadline(t)
+	closeCode := make(chan int, 1)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(startedWith(msg{"max_message_bytes": 1000}, nil))
+		for {
+			if _, _, err := c.conn.ReadMessage(); err != nil {
+				var ce *websocket.CloseError
+				if errors.As(err, &ce) {
+					closeCode <- ce.Code
+				} else {
+					closeCode <- 0
+				}
+				return
+			}
+		}
+	})
+	audio := make(chan []byte)
+	stream := mustConverse(t, f, context.Background(), audio, noFill())
+	audio <- make([]byte, 900) // a frame of about 920 bytes
+	audio <- make([]byte, 1000)
+	collectDuplex(t, stream)
+	dErr := asDuplexError(t, stream.Err())
+	if dErr.Code != "" || dErr.CloseCode != 0 || dErr.SessionID == "" {
+		t.Errorf("DuplexError = %+v, want no code and no close code", dErr)
+	}
+	if code := <-closeCode; code != websocket.CloseNormalClosure {
+		t.Errorf("server saw close code %d, want 1000", code)
+	}
+	select {
+	case <-stream.Done(): // the source is stopped
+	case <-time.After(asrTestWait):
+		t.Error("Done is not closed")
+	}
+}
+
+func TestDuplex_SendersRaiseWhenTheSessionIsNotOpen(t *testing.T) {
+	asrTestDeadline(t)
+	senders := func(s *DuplexStream) map[string]error {
+		return map[string]error{
+			"ReplyText":       s.ReplyText("r1", "hi", nil),
+			"CancelReply":     s.CancelReply("r1"),
+			"PauseListening":  s.PauseListening(),
+			"ResumeListening": s.ResumeListening(),
+		}
+	}
+	check := func(when string, s *DuplexStream) {
+		t.Helper()
+		for name, err := range senders(s) {
+			var dErr *DuplexError
+			if !errors.As(err, &dErr) || dErr.Message != "the duplex session is not open" {
+				t.Errorf("%s: %s() = %v, want the DuplexError of a closed session", when, name, err)
+			}
+		}
+	}
+	check("never started", &DuplexStream{})
+
+	var received atomic.Int64
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.close(websocket.CloseNormalClosure, "")
+		for {
+			if _, _, ok := c.recv(); !ok {
+				return
+			}
+			received.Add(1)
+		}
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	collectDuplex(t, stream)
+	check("after the end", stream)
+
+	f2 := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.waitClosed(5 * time.Second)
+	})
+	stream2 := mustConverse(t, f2, context.Background(), make(chan []byte), noFill())
+	_ = stream2.Close()
+	check("after Close", stream2)
+	if n := received.Load(); n != 0 {
+		t.Errorf("server received %d frames after the end", n)
+	}
+}
+
+// Events.
+
+// everyDuplexEvent is one message of each type, with every field, and what
+// it decodes to.
+func everyDuplexEvent() ([]msg, []DuplexEvent) {
+	agent := msg{"reply_id": "r-1-9f3a", "state": "pending", "heard_text": "", "basis": "aligned"}
+	agentWant := DuplexAgentSnapshot{ReplyID: "r-1-9f3a", State: "pending", Basis: "aligned"}
+	lead, end, delay := 280, 4120, 28
+	started := startedWith(nil, msg{"encoding": "pcm_s16le", "sample_rate": 16000, "output_sample_rate": 24000})
+	started["noise_cancellation"] = msg{"on": true, "delay_ms": 28}
+	wire := []msg{
+		started,
+		{"type": "audio", "data": []byte{1, 2, 3, 4}},
+		{"type": "turn.eager", "eager_id": "e_01", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "agent": agent},
+		{"type": "turn.resumed", "eager_id": "e_01"},
+		{"type": "turn.committed", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "kind": "turn", "approved_eager_id": "e_01", "lead_ms": 280, "agent": agent},
+		{"type": "turn.dropped", "turn_id": "t_02", "reason": "echo", "agent": agent},
+		{"type": "turn.backchannel", "text": "mm-hm", "at_ms": 5120},
+		{"type": "turn.interim", "turn_id": "t_03", "text": "and a", "language": "en"},
+		{"type": "turn.speech_started", "turn_id": "t_03", "at_ms": 6000},
+		{"type": "turn.speech_ended", "turn_id": "t_03"},
+		{"type": "reply.started", "reply_id": "r-1-9f3a", "at_ms": 3100},
+		{"type": "reply.progress", "reply_id": "r-1-9f3a", "spoken_chars": 12, "basis": "estimated"},
+		{"type": "reply.interrupted", "reply_id": "r-1-9f3a", "by": "caller", "heard_text": "Got it, adding a burger meal.", "basis": "aligned", "final": true},
+		{"type": "reply.done", "reply_id": "r-1-9f3a", "status": "interrupted", "reason": "barge_in", "by": "caller",
+			"heard_text": "Got it, adding a burger meal.", "unheard_text": " What drink would you like with that?", "heard_chars": 30, "basis": "aligned", "audio_end_ms": 4120},
+		{"type": "agent.speech", "kind": "own", "start_ms": 372, "end_ms": 1115},
+		{"type": "session.ending", "in_s": 120},
+		{"type": "error", "code": "invalid_message", "message": "unknown key", "recoverable": true, "lane": "caller"},
+	}
+	want := []DuplexEvent{
+		&DuplexSessionStartedEvent{
+			SessionID:         "20261214-052942-def061",
+			Limits:            DuplexLimits{MaxSessionS: 1800, IdleS: 30, MaxTextBytes: 4096, MaxHeldBytes: 8192, MaxHeldS: 15, MaxMessageBytes: 131072},
+			TextRules:         DuplexTextRules{Numbers: "written", AckInT: Bool(false), Avoid: []string{"colon", "semicolon", "spaced_dash"}},
+			Audio:             DuplexStartedAudio{Encoding: DuplexEncodingPCMS16LE, SampleRate: 16000, OutputSampleRate: 24000},
+			NoiseCancellation: DuplexNoiseCancellation{On: Bool(true), DelayMS: &delay},
+		},
+		&DuplexAudioEvent{Seq: 1, Data: []byte{1, 2, 3, 4}},
+		&DuplexTurnEagerEvent{Seq: 2, EagerID: "e_01", TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", Agent: agentWant},
+		&DuplexTurnResumedEvent{Seq: 3, EagerID: "e_01"},
+		&DuplexTurnCommittedEvent{Seq: 4, TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", Kind: "turn", ApprovedEagerID: "e_01", LeadMS: &lead, Agent: agentWant},
+		&DuplexTurnDroppedEvent{Seq: 5, TurnID: "t_02", Reason: "echo", Agent: agentWant},
+		&DuplexTurnBackchannelEvent{Seq: 6, Text: "mm-hm", AtMS: 5120},
+		&DuplexTurnInterimEvent{Seq: 7, TurnID: "t_03", Text: "and a", Language: "en"},
+		&DuplexTurnSpeechStartedEvent{Seq: 8, TurnID: "t_03", AtMS: 6000},
+		&DuplexTurnSpeechEndedEvent{Seq: 9, TurnID: "t_03"},
+		&DuplexReplyStartedEvent{Seq: 10, ReplyID: "r-1-9f3a", AtMS: 3100},
+		&DuplexReplyProgressEvent{Seq: 11, ReplyID: "r-1-9f3a", SpokenChars: 12, Basis: "estimated"},
+		&DuplexReplyInterruptedEvent{Seq: 12, ReplyID: "r-1-9f3a", By: "caller", HeardText: "Got it, adding a burger meal.", Basis: "aligned", Final: true},
+		&DuplexReplyDoneEvent{Seq: 13, ReplyID: "r-1-9f3a", Status: "interrupted", Reason: "barge_in", By: "caller",
+			HeardText: "Got it, adding a burger meal.", UnheardText: " What drink would you like with that?", HeardChars: 30, Basis: "aligned", AudioEndMS: &end},
+		&DuplexAgentSpeechEvent{Seq: 14, Kind: "own", StartMS: 372, EndMS: 1115},
+		&DuplexSessionEndingEvent{Seq: 15, InS: 120},
+		&DuplexErrorEvent{Seq: 16, Code: "invalid_message", Message: "unknown key", Recoverable: true, Lane: "caller"},
+	}
+	return wire, want
+}
+
+// sendAndEnd serves a session that sends wire, starting with session.started,
+// then closes with 1000.
+func sendAndEnd(t *testing.T, wire ...msg) *fakeDuplexServer {
+	return newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(wire[0])
+		for _, m := range wire[1:] {
+			c.send(m)
+		}
+		c.close(websocket.CloseNormalClosure, "")
+	})
+}
+
+func TestDuplex_EveryServerEventDecodesIntoItsType(t *testing.T) {
+	asrTestDeadline(t)
+	wire, want := everyDuplexEvent()
+	if len(want) != 17 {
+		t.Fatalf("%d event types, want 17", len(want))
+	}
+	stream := mustConverse(t, sendAndEnd(t, wire...), context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if err := stream.Err(); err != nil {
+		t.Fatalf("Err() = %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("events = %v", duplexTypes(got))
+	}
+	for i := range want {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Errorf("%s = %+v\nwant %+v", wire[i]["type"], got[i], want[i])
+		}
+		if got[i].EventType() != wire[i]["type"] {
+			t.Errorf("EventType() = %q, want %q", got[i].EventType(), wire[i]["type"])
+		}
+	}
+}
+
+func TestDuplex_OmittedAndNullFieldsAreNone(t *testing.T) {
+	asrTestDeadline(t)
+	agent := msg{"reply_id": nil, "state": "idle", "heard_text": "", "basis": "aligned"}
+	started := msg{"type": "session.started", "session_id": "s", "limits": msg{}, "text_rules": msg{}, "audio": msg{}, "noise_cancellation": msg{}}
+	stream := mustConverse(t, sendAndEnd(t,
+		started,
+		msg{"type": "turn.committed", "turn_id": "t", "text": "x", "language": nil, "kind": "turn", "approved_eager_id": nil, "lead_ms": nil, "agent": agent},
+		msg{"type": "turn.committed", "turn_id": "t", "text": "x", "kind": "turn", "agent": msg{"state": "idle", "heard_text": "", "basis": "aligned"}},
+		msg{"type": "reply.done", "reply_id": "r", "status": "completed", "reason": nil, "by": nil, "heard_text": "x", "unheard_text": "", "heard_chars": 1, "basis": "aligned", "audio_end_ms": nil},
+		msg{"type": "reply.done", "reply_id": "r", "status": "completed", "heard_text": "x", "unheard_text": "", "heard_chars": 1, "basis": "aligned"},
+		msg{"type": "turn.eager", "eager_id": "e", "turn_id": "t", "text": "x", "language": nil, "agent": agent},
+		msg{"type": "error", "code": "invalid_message", "message": "m", "recoverable": true, "lane": nil},
+	), context.Background(), make(chan []byte), pcm16Params())
+	got := collectDuplex(t, stream)
+	if len(got) != 7 {
+		t.Fatalf("events = %v", duplexTypes(got))
+	}
+	s := got[0].(*DuplexSessionStartedEvent)
+	if s.Limits != (DuplexLimits{}) || s.TextRules.AckInT != nil || s.NoiseCancellation.On != nil || s.NoiseCancellation.DelayMS != nil || s.Audio != (DuplexStartedAudio{}) {
+		t.Errorf("session.started = %+v, want every omitted field none", s)
+	}
+	for _, e := range got[1:3] {
+		c := e.(*DuplexTurnCommittedEvent)
+		if c.LeadMS != nil || c.ApprovedEagerID != "" || c.Language != "" || c.Agent.ReplyID != "" {
+			t.Errorf("turn.committed = %+v, want lead_ms, approved_eager_id, language and agent.reply_id none", c)
+		}
+	}
+	for _, e := range got[3:5] {
+		d := e.(*DuplexReplyDoneEvent)
+		if d.Reason != "" || d.By != "" || d.AudioEndMS != nil {
+			t.Errorf("reply.done = %+v, want reason, by and audio_end_ms none", d)
+		}
+	}
+	if e := got[5].(*DuplexTurnEagerEvent); e.Language != "" {
+		t.Errorf("turn.eager language = %q", e.Language)
+	}
+	if e := got[6].(*DuplexErrorEvent); e.Lane != "" {
+		t.Errorf("error lane = %q", e.Lane)
+	}
+	// With silence fill on and limits left out, the session used the
+	// requested format and the default limits.
+	if stream.maxTextBytes != 4096 || stream.maxMessageBytes != 131072 || stream.bytesPerSecond != 32000 {
+		t.Errorf("limits = %d, %d, rate %d", stream.maxTextBytes, stream.maxMessageBytes, stream.bytesPerSecond)
+	}
+}
+
+func TestDuplex_UnknownTypesAndTextFramesAreSkipped(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		_ = c.conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"turn.resumed","eager_id":"text"}`))
+		for _, v := range []interface{}{[]interface{}{"turn.resumed", "e"}, 42, "turn.resumed", msg{"eager_id": "no type"}, msg{"type": 7}, msg{"type": "turn.future", "x": 1}} {
+			data, _ := msgpack.Marshal(v)
+			_ = c.conn.WriteMessage(websocket.BinaryMessage, data)
+		}
+		_ = c.conn.WriteMessage(websocket.BinaryMessage, []byte{0xc1}) // never used in MessagePack
+		c.send(msg{"type": "turn.resumed", "eager_id": "e_01"})
+		c.close(websocket.CloseNormalClosure, "")
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if err := stream.Err(); err != nil || len(got) != 2 || got[1].(*DuplexTurnResumedEvent).EagerID != "e_01" {
+		t.Errorf("events = %v, Err() = %v; want session.started and the one known event", duplexTypes(got), err)
+	}
+}
+
+func TestDuplex_UnknownFields(t *testing.T) {
+	asrTestDeadline(t)
+	started := duplexStarted()
+	started["region"] = "us"
+	stream := mustConverse(t, sendAndEnd(t, started,
+		msg{"type": "turn.resumed", "eager_id": "e_01", "confidence": 0.9, "extra": msg{"a": 1}},
+	), context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if err := stream.Err(); err != nil || len(got) != 2 {
+		t.Fatalf("events = %v, Err() = %v", duplexTypes(got), err)
+	}
+	if e := got[1].(*DuplexTurnResumedEvent); *e != (DuplexTurnResumedEvent{Seq: 1, EagerID: "e_01"}) {
+		t.Errorf("turn.resumed = %+v, want the known fields only", e)
+	}
+}
+
+func TestDuplex_MalformedKnownEvent(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.send(msg{"type": "turn.resumed", "eager_id": "e_01"})
+		c.send(msg{"type": "reply.started", "reply_id": "r1", "at_ms": "soon"})
+		c.waitClosed(5 * time.Second)
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if len(got) != 2 {
+		t.Errorf("events = %v, want those before the malformed one", duplexTypes(got))
+	}
+	dErr := asDuplexError(t, stream.Err())
+	if dErr.Code != "" || dErr.CloseCode != 0 || !strings.Contains(dErr.Message, "reply.started") {
+		t.Errorf("DuplexError = %+v", dErr)
+	}
+}
+
+// Errors and endings.
+
+func TestDuplex_RecoverableErrorIsYielded(t *testing.T) {
+	asrTestDeadline(t)
+	stream := mustConverse(t, sendAndEnd(t, duplexStarted(),
+		msg{"type": "error", "code": "invalid_message", "message": "unknown key: colour", "recoverable": true, "lane": nil},
+		msg{"type": "turn.resumed", "eager_id": "e_01"},
+	), context.Background(), make(chan []byte), noFill())
+	got := collectDuplex(t, stream)
+	if err := stream.Err(); err != nil {
+		t.Fatalf("Err() = %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("events = %v", duplexTypes(got))
+	}
+	if e := got[1].(*DuplexErrorEvent); e.Code != "invalid_message" || !e.Recoverable {
+		t.Errorf("error event = %+v", e)
+	}
+}
+
+func TestDuplex_FatalErrorThenCloseGivesDuplexError(t *testing.T) {
+	asrTestDeadline(t)
+	fatal := func(code string) msg {
+		return msg{"type": "error", "code": code, "message": "bad " + code, "recoverable": false}
+	}
+	t.Run("at session.start", func(t *testing.T) {
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.recv()
+			c.send(fatal("invalid_session_start"))
+			c.close(4400, "invalid_session_start")
+		})
+		stream, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+		if stream != nil {
+			t.Fatal("Converse() returned a stream")
+		}
+		dErr := asDuplexError(t, err)
+		if dErr.Code != "invalid_session_start" || dErr.Message != "bad invalid_session_start" || dErr.Recoverable == nil || *dErr.Recoverable || dErr.CloseCode != 4400 || dErr.SessionID != "" {
+			t.Errorf("DuplexError = %+v", dErr)
+		}
+		assertNoDuplexGoroutines(t)
+	})
+	t.Run("mid-session", func(t *testing.T) {
+		afterFatal := make(chan int, 1)
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(nil)
+			c.send(msg{"type": "turn.eager", "eager_id": "e", "turn_id": "t", "text": "x", "agent": msg{"state": "idle", "heard_text": "", "basis": "aligned"}})
+			c.send(fatal("asr_failed"))
+			c.send(fatal("second"))
+			c.send(msg{"type": "reply.done", "reply_id": "r", "status": "failed", "heard_text": "", "unheard_text": "x", "heard_chars": 0, "basis": "aligned"})
+			// Frames already on their way are drained; then nothing more
+			// may come.
+			_ = c.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			for {
+				if _, _, err := c.conn.ReadMessage(); err != nil {
+					break
+				}
+			}
+			// A timed-out gorilla connection cannot read again: count on a
+			// raw read of the socket.
+			raw := c.conn.UnderlyingConn()
+			_ = raw.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+			n, _ := raw.Read(make([]byte, 1<<16))
+			afterFatal <- n
+			_ = c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4500, "asr_failed"), time.Now().Add(time.Second))
+			c.waitClosed(2 * time.Second)
+		})
+		stream := mustConverse(t, f, context.Background(), make(chan []byte), pcm16Params()) // fill on
+		got := collectDuplex(t, stream)
+		if want := []string{"session.started", "turn.eager", "reply.done"}; !reflect.DeepEqual(duplexTypes(got), want) {
+			t.Errorf("events = %v, want %v", duplexTypes(got), want)
+		}
+		dErr := asDuplexError(t, stream.Err())
+		if dErr.Code != "asr_failed" || dErr.CloseCode != 4500 || dErr.Recoverable == nil || *dErr.Recoverable || dErr.SessionID != "20261214-052942-def061" {
+			t.Errorf("DuplexError = %+v", dErr)
+		}
+		if n := <-afterFatal; n != 0 {
+			t.Errorf("client sent %d bytes after the fatal error", n)
+		}
+	})
+	t.Run("the wait runs out", func(t *testing.T) {
+		shortDuplexWaits(t)
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(nil)
+			c.send(fatal("internal"))
+			c.waitClosed(5 * time.Second) // never closes
+		})
+		stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+		collectDuplex(t, stream)
+		if dErr := asDuplexError(t, stream.Err()); dErr.Code != "internal" || dErr.CloseCode != 0 {
+			t.Errorf("DuplexError = %+v", dErr)
+		}
+	})
+}
+
+func TestDuplex_CloseCodes(t *testing.T) {
+	asrTestDeadline(t)
+	for _, code := range []int{1000, 1002, 4400, 1009, 1012, 4002, 4408, 4409, 4413, 4429, 4500, 4999} {
+		for _, reason := range []string{"", "why"} {
+			f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+				c.start(nil)
+				c.close(code, reason)
+			})
+			stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+			collectDuplex(t, stream)
+			err := stream.Err()
+			if code == 1000 {
+				if err != nil {
+					t.Errorf("close 1000: Err() = %v, want nil", err)
+				}
+				continue
+			}
+			dErr := asDuplexError(t, err)
+			wantMessage := reason
+			if reason == "" {
+				wantMessage = "the connection closed unexpectedly (code " + strconv.Itoa(code) + ")"
+			}
+			if dErr.CloseCode != code || dErr.Code != "" || dErr.Recoverable != nil || dErr.Message != wantMessage {
+				t.Errorf("close %d %q: DuplexError = %+v", code, reason, dErr)
+			}
+		}
+	}
+	t.Run("the last message was an error event", func(t *testing.T) {
+		for _, between := range []bool{false, true} {
+			f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+				c.start(nil)
+				c.send(msg{"type": "error", "code": "server_busy", "message": "busy", "recoverable": true})
+				if between {
+					c.send(msg{"type": "turn.resumed", "eager_id": "e"})
+				}
+				c.close(4429, "")
+			})
+			stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+			collectDuplex(t, stream)
+			dErr := asDuplexError(t, stream.Err())
+			if !between && (dErr.Code != "server_busy" || dErr.Message != "busy" || dErr.Recoverable == nil || !*dErr.Recoverable || dErr.CloseCode != 4429) {
+				t.Errorf("DuplexError = %+v, want the error event's fields", dErr)
+			}
+			if between && (dErr.Code != "" || dErr.Recoverable != nil || dErr.CloseCode != 4429) {
+				t.Errorf("DuplexError = %+v, want no error event's fields", dErr)
+			}
+		}
+	})
+}
+
+func TestDuplex_ConnectionLost(t *testing.T) {
+	asrTestDeadline(t)
+	for _, fatalFirst := range []bool{false, true} {
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(nil)
+			if fatalFirst {
+				c.send(msg{"type": "error", "code": "internal", "message": "m", "recoverable": false})
+			}
+			_ = c.conn.UnderlyingConn().Close() // no close frame
+		})
+		stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+		collectDuplex(t, stream)
+		err := stream.Err()
+		if fatalFirst {
+			if dErr := asDuplexError(t, err); dErr.Code != "internal" || dErr.CloseCode != 0 {
+				t.Errorf("DuplexError = %+v", dErr)
+			}
+			continue
+		}
+		var wsErr *WebSocketError
+		if !errors.As(err, &wsErr) {
+			t.Errorf("Err() = %T (%v), want *WebSocketError", err, err)
+		}
+	}
+}
+
+func TestDuplex_RefusedHandshakeUsesStatusClasses(t *testing.T) {
+	asrTestDeadline(t)
+	for _, status := range []int{401, 402, 403, 429} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "7")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"message":"refused"}`))
+		}))
+		client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL))
+		_, err := client.Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+		server.Close()
+		var ok bool
+		switch status {
+		case 401:
+			var e *AuthenticationError
+			ok = errors.As(err, &e)
+		case 402:
+			var e *PaymentRequiredError
+			ok = errors.As(err, &e)
+		case 403:
+			var e *PermissionError
+			ok = errors.As(err, &e)
+		case 429:
+			var e *RateLimitError
+			if ok = errors.As(err, &e); ok {
+				wait, set := e.RetryAfter.Get()
+				ok = set && wait == 7*time.Second
+			}
+		}
+		if !ok {
+			t.Errorf("HTTP %d: error = %T (%v)", status, err, err)
+		}
+	}
+	assertNoDuplexGoroutines(t)
+}
+
+func TestDuplex_EndOfSourceClosesNormally(t *testing.T) {
+	asrTestDeadline(t)
+	t.Run("the server answers", func(t *testing.T) {
+		gotClose := make(chan int, 1)
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(nil)
+			// Read until the client's close frame, without answering it
+			// at once, then send what the server still has.
+			c.conn.SetCloseHandler(func(code int, _ string) error { gotClose <- code; return nil })
+			for {
+				if _, _, err := c.conn.ReadMessage(); err != nil {
+					break
+				}
+			}
+			c.send(msg{"type": "reply.done", "reply_id": "r", "status": "completed", "heard_text": "Bye.", "unheard_text": "", "heard_chars": 4, "basis": "aligned"})
+			_ = c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(1000, ""), time.Now().Add(time.Second))
+		})
+		audio := make(chan []byte, 1)
+		audio <- make([]byte, 640)
+		close(audio)
+		stream := mustConverse(t, f, context.Background(), audio, pcm16Params())
+		got := collectDuplex(t, stream)
+		if err := stream.Err(); err != nil {
+			t.Errorf("Err() = %v, want nil", err)
+		}
+		if want := []string{"session.started", "reply.done"}; !reflect.DeepEqual(duplexTypes(got), want) {
+			t.Errorf("events = %v, want %v", duplexTypes(got), want)
+		}
+		if code := <-gotClose; code != 1000 {
+			t.Errorf("client close code = %d", code)
+		}
+	})
+	t.Run("the server does not answer", func(t *testing.T) {
+		shortDuplexWaits(t)
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(nil)
+			c.conn.SetCloseHandler(func(int, string) error { return nil })
+			c.waitClosed(5 * time.Second)
+		})
+		audio := make(chan []byte)
+		close(audio)
+		stream := mustConverse(t, f, context.Background(), audio, pcm16Params())
+		collectDuplex(t, stream)
+		if err := stream.Err(); err != nil {
+			t.Errorf("Err() = %v, want nil", err)
+		}
+	})
+}
+
+func TestDuplex_CloseDropsUnreadEvents(t *testing.T) {
+	asrTestDeadline(t)
+	sent := make(chan struct{})
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		for i := 0; i < 10; i++ {
+			c.send(msg{"type": "turn.resumed", "eager_id": "e"})
+		}
+		close(sent)
+		c.waitClosed(5 * time.Second)
+	})
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	if !stream.Next() {
+		t.Fatal("no first event")
+	}
+	<-sent
+	time.Sleep(50 * time.Millisecond)
+	_ = stream.Close()
+	if stream.Next() || stream.Err() != nil {
+		t.Errorf("after Close: Next() = true or Err() = %v", stream.Err())
+	}
+
+	// A read blocked in Next ends without an error.
+	f2 := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		c.waitClosed(5 * time.Second)
+	})
+	stream2 := mustConverse(t, f2, context.Background(), make(chan []byte), noFill())
+	stream2.Next()
+	result := make(chan bool, 1)
+	go func() { result <- stream2.Next() }()
+	time.Sleep(50 * time.Millisecond)
+	_ = stream2.Close()
+	select {
+	case more := <-result:
+		if more || stream2.Err() != nil {
+			t.Errorf("pending Next() = %v, Err() = %v", more, stream2.Err())
+		}
+	case <-time.After(asrTestWait):
+		t.Fatal("pending Next did not return")
+	}
+}
+
+func TestDuplex_LeavingTheLoopCloses(t *testing.T) {
+	asrTestDeadline(t)
+	closed := make(chan bool, 1)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		for i := 0; i < 5; i++ {
+			c.send(msg{"type": "turn.resumed", "eager_id": "e"})
+		}
+		_, _, err := c.conn.ReadMessage()
+		var ce *websocket.CloseError
+		closed <- errors.As(err, &ce) && ce.Code == 1000
+	})
+	func() {
+		stream, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), noFill(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = stream.Close() }()
+		for stream.Next() {
+			break
+		}
+	}()
+	if !<-closed {
+		t.Error("the server did not get close 1000")
+	}
+	assertNoDuplexGoroutines(t)
+}
+
+func TestDuplex_CloseConcurrentlyAndTwice(t *testing.T) {
+	asrTestDeadline(t)
+	f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(nil)
+		for {
+			if _, _, ok := c.recv(); !ok {
+				return
+			}
+		}
+	})
+	audio := make(chan []byte)
+	stream := mustConverse(t, f, context.Background(), audio, pcm16Params())
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; ; j++ {
+				var err error
+				switch j % 3 {
+				case 0:
+					err = stream.ReplyText("r", "hi", &DuplexReplyTextOptions{For: "e"})
+				case 1:
+					err = stream.PauseListening()
+				default:
+					err = stream.ResumeListening()
+				}
+				if err != nil {
+					var dErr *DuplexError
+					if !errors.As(err, &dErr) {
+						t.Errorf("sender error = %T (%v), want *DuplexError", err, err)
+					}
+					return
+				}
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case audio <- make([]byte, 640):
+			case <-stream.Done():
+				return
+			}
+		}
+	}()
+	time.Sleep(100 * time.Millisecond)
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = stream.Close() }()
+	}
+	within(t, "everything after Close", wg.Wait)
+	_ = stream.Close()
+	if stream.Err() != nil {
+		t.Errorf("Err() = %v", stream.Err())
+	}
+}
+
+func TestDuplex_CloseReturnsWhenTheServerStopsReading(t *testing.T) {
+	asrTestDeadline(t)
+	big := msg{"max_message_bytes": 1 << 30}
+	t.Run("on audio and the close frame", func(t *testing.T) {
+		release := make(chan struct{})
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			c.start(startedWith(big, nil))
+			<-release // never reads again
+		})
+		defer close(release)
+		audio := make(chan []byte)
+		stream := mustConverse(t, f, context.Background(), audio, noFill())
+		var pushed atomic.Int64
+		go func() {
+			chunk := make([]byte, 256<<10)
+			for {
+				select {
+				case audio <- chunk:
+					pushed.Add(1)
+				case <-stream.Done():
+					return
+				}
+			}
+		}()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			before := pushed.Load()
+			time.Sleep(200 * time.Millisecond)
+			if pushed.Load() == before && before > 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the sender never stalled")
+			}
+		}
+		within(t, "Close while a write is blocked", func() { _ = stream.Close() })
+	})
+	t.Run("on session.start", func(t *testing.T) {
+		shortDuplexWaits(t)
+		release := make(chan struct{})
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) { <-release })
+		defer close(release)
+		params := pcm16Params()
+		params.Voice = &DuplexVoice{ReferenceID: strings.Repeat("x", 64<<20)}
+		within(t, "Converse with session.start blocked", func() {
+			_, err := f.client().Duplex.Converse(context.Background(), make(chan []byte), params, nil)
+			_ = asDuplexError(t, err)
+		})
+		assertNoDuplexGoroutines(t)
+	})
+}
+
+func TestDuplex_CancelAtEachStage(t *testing.T) {
+	asrTestDeadline(t)
+	errCause := errors.New("call hung up")
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, errCause) {
+			t.Errorf("error = %v, want context.Canceled and the cause", err)
+		}
+	}
+	converse := func(t *testing.T, url string, ctx context.Context, params *DuplexParams) error {
+		client := NewClient(WithAPIKey("k"), WithBaseURL(url))
+		var err error
+		within(t, "Converse", func() {
+			var stream *DuplexStream
+			stream, err = client.Duplex.Converse(ctx, make(chan []byte), params, nil)
+			if stream != nil {
+				t.Error("Converse() returned a stream")
+			}
+		})
+		assertNoDuplexGoroutines(t)
+		return err
+	}
+	cancelAfter := func(d time.Duration) context.Context {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		time.AfterFunc(d, func() { cancel(errCause) })
+		return ctx
+	}
+
+	t.Run("before connect", func(t *testing.T) {
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {})
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(errCause)
+		check(t, converse(t, f.URL, ctx, pcm16Params()))
+	})
+	t.Run("handshake", func(t *testing.T) {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-release }))
+		defer server.Close()
+		defer close(release)
+		check(t, converse(t, server.URL, cancelAfter(100*time.Millisecond), pcm16Params()))
+	})
+	t.Run("waiting for session.started", func(t *testing.T) {
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) { c.recv(); c.waitClosed(5 * time.Second) })
+		check(t, converse(t, f.URL, cancelAfter(100*time.Millisecond), pcm16Params()))
+	})
+	t.Run("first write", func(t *testing.T) {
+		release := make(chan struct{})
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) { <-release })
+		defer close(release)
+		params := pcm16Params()
+		params.Voice = &DuplexVoice{ReferenceID: strings.Repeat("x", 64<<20)}
+		check(t, converse(t, f.URL, cancelAfter(300*time.Millisecond), params))
+	})
+	t.Run("mid-stream", func(t *testing.T) {
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) { c.start(nil); c.waitClosed(5 * time.Second) })
+		ctx, cancel := context.WithCancelCause(context.Background())
+		stream := mustConverse(t, f, ctx, make(chan []byte), pcm16Params())
+		stream.Next()
+		time.AfterFunc(50*time.Millisecond, func() { cancel(errCause) })
+		collectDuplex(t, stream)
+		check(t, stream.Err())
+	})
+	t.Run("after a normal end", func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		stream := mustConverse(t, sendAndEnd(t, duplexStarted()), ctx, make(chan []byte), noFill())
+		collectDuplex(t, stream)
+		cancel(errCause)
+		if err := stream.Err(); err != nil {
+			t.Errorf("Err() = %v, want nil", err)
+		}
+	})
+}
+
+func TestDuplex_SourceThatFailsNeverEndsOrBlocks(t *testing.T) {
+	asrTestDeadline(t)
+	serve := func(c *fakeDuplexConn) {
+		c.start(nil)
+		for {
+			if _, _, ok := c.recv(); !ok {
+				return
+			}
+		}
+	}
+	t.Run("a source that fails", func(t *testing.T) {
+		errMic := errors.New("microphone unplugged")
+		ctx, cancel := context.WithCancelCause(context.Background())
+		audio := make(chan []byte)
+		stream := mustConverse(t, newFakeDuplexServer(t, serve), ctx, audio, noFill())
+		var stops atomic.Int64
+		go func() {
+			for i := 0; ; i++ {
+				if i == 5 {
+					cancel(errMic) // the source's own error ends the session
+				}
+				select {
+				case audio <- make([]byte, 640):
+				case <-stream.Done():
+					stops.Add(1)
+					return
+				}
+			}
+		}()
+		collectDuplex(t, stream)
+		if !errors.Is(stream.Err(), errMic) {
+			t.Errorf("Err() = %v, want the source's error", stream.Err())
+		}
+		within(t, "the producer stopping", func() {
+			for stops.Load() == 0 {
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+		if n := stops.Load(); n != 1 {
+			t.Errorf("stopped %d times", n)
+		}
+	})
+	t.Run("a source that never ends", func(t *testing.T) {
+		audio := make(chan []byte)
+		stream := mustConverse(t, newFakeDuplexServer(t, serve), context.Background(), audio, noFill())
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			for {
+				select {
+				case audio <- make([]byte, 640):
+				case <-stream.Done():
+					return
+				}
+			}
+		}()
+		time.Sleep(100 * time.Millisecond)
+		_ = stream.Close()
+		within(t, "the producer stopping", func() { <-stopped })
+	})
+}
+
+// Silence fill.
+
+type timedFrame struct {
+	at   time.Time
+	data []byte
+}
+
+// fillServer starts a session with started and records the audio frames it
+// gets, until the client closes.
+func fillServer(t *testing.T, started msg, frames chan<- timedFrame, others chan<- string) *fakeDuplexServer {
+	return newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+		c.start(started)
+		for {
+			m, _, ok := c.recv()
+			if !ok {
+				close(frames)
+				return
+			}
+			if m["type"] == "audio" {
+				frames <- timedFrame{time.Now(), m["data"].([]byte)}
+			} else if others != nil {
+				others <- m["type"].(string)
+			}
+		}
+	})
+}
+
+func TestDuplex_SilenceFillAfter200MsLag(t *testing.T) {
+	asrTestDeadline(t)
+	for _, tt := range []struct {
+		name        string
+		params      DuplexAudioConfig
+		started     msg
+		bytesPerMS  int
+		silenceByte byte
+	}{
+		{"pcm_s16le", DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 16000}, nil, 32, 0x00},
+		{"mulaw", DuplexAudioConfig{Encoding: DuplexEncodingMulaw, SampleRate: 8000}, startedWith(nil, msg{"encoding": "mulaw", "sample_rate": 8000, "output_sample_rate": 8000}), 8, 0xFF},
+		{"negotiated rate", DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 16000}, startedWith(nil, msg{"encoding": "pcm_s16le", "sample_rate": 24000, "output_sample_rate": 24000}), 48, 0x00},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			frames := make(chan timedFrame, 1000)
+			f := fillServer(t, tt.started, frames, nil)
+			stream := mustConverse(t, f, context.Background(), make(chan []byte), &DuplexParams{Audio: tt.params})
+			begun := time.Now()
+			time.Sleep(800 * time.Millisecond)
+			elapsed := time.Since(begun)
+			_ = stream.Close()
+			var total time.Duration
+			first := time.Time{}
+			for fr := range frames {
+				if first.IsZero() {
+					first = fr.at
+				}
+				n := len(fr.data)
+				if n%(20*tt.bytesPerMS) != 0 || n < 20*tt.bytesPerMS || n > 100*tt.bytesPerMS {
+					t.Errorf("fill frame of %d bytes, want 20 to 100 ms in steps of 20 ms", n)
+				}
+				if bytes.Count(fr.data, []byte{tt.silenceByte}) != n {
+					t.Errorf("fill frame holds other bytes than %#x", tt.silenceByte)
+				}
+				total += time.Duration(n/tt.bytesPerMS) * time.Millisecond
+			}
+			if first.IsZero() || first.Sub(begun) < 150*time.Millisecond {
+				t.Errorf("first fill frame after %v, want after about 200 ms", first.Sub(begun))
+			}
+			// The server's clock stays within about 200 ms of real time.
+			if behind := elapsed - total; behind < 100*time.Millisecond || behind > 400*time.Millisecond {
+				t.Errorf("filled %v in %v: %v behind real time", total, elapsed, behind)
+			}
+		})
+	}
+	t.Run("a source that keeps up gets no fill", func(t *testing.T) {
+		frames := make(chan timedFrame, 1000)
+		f := fillServer(t, nil, frames, nil)
+		audio := make(chan []byte)
+		stream := mustConverse(t, f, context.Background(), audio, pcm16Params())
+		ticker := time.NewTicker(20 * time.Millisecond)
+		for i := 0; i < 40; i++ {
+			audio <- bytes.Repeat([]byte{1}, 640)
+			<-ticker.C
+		}
+		ticker.Stop()
+		_ = stream.Close()
+		for fr := range frames {
+			if bytes.Count(fr.data, []byte{1}) != len(fr.data) {
+				t.Errorf("a fill frame of %d bytes while the source kept up", len(fr.data))
+			}
+		}
+	})
+}
+
+func TestDuplex_SilenceFillOff(t *testing.T) {
+	asrTestDeadline(t)
+	frames := make(chan timedFrame, 1000)
+	f := fillServer(t, nil, frames, nil)
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), noFill())
+	time.Sleep(600 * time.Millisecond)
+	_ = stream.Close()
+	if n := len(frames); n != 0 {
+		t.Errorf("%d fill frames with the fill off", n)
+	}
+}
+
+func TestDuplex_SilenceFillSuspendedWhilePausedAndRebasedOnResume(t *testing.T) {
+	asrTestDeadline(t)
+	frames := make(chan timedFrame, 1000)
+	others := make(chan string, 10)
+	f := fillServer(t, nil, frames, others)
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), pcm16Params())
+	if err := stream.PauseListening(); err != nil {
+		t.Fatal(err)
+	}
+	paused := time.Now()
+	time.Sleep(600 * time.Millisecond)
+	if err := stream.ResumeListening(); err != nil {
+		t.Fatal(err)
+	}
+	resumed := time.Now()
+	time.Sleep(600 * time.Millisecond)
+	elapsed := time.Since(resumed)
+	_ = stream.Close()
+	var total time.Duration
+	for fr := range frames {
+		if fr.at.After(paused) && fr.at.Before(resumed) {
+			t.Errorf("a fill frame %v after the pause", fr.at.Sub(paused))
+		}
+		if fr.at.After(resumed) {
+			if fr.at.Sub(resumed) < 150*time.Millisecond {
+				t.Errorf("a fill frame %v after resuming, want none before about 200 ms", fr.at.Sub(resumed))
+			}
+			total += time.Duration(len(fr.data)/32) * time.Millisecond
+		}
+	}
+	if behind := elapsed - total; behind < 100*time.Millisecond || behind > 400*time.Millisecond {
+		t.Errorf("filled %v in the %v after resuming: the pause was filled or the fill stopped", total, elapsed)
+	}
+	if a, b := <-others, <-others; a != "listen.pause" || b != "listen.resume" {
+		t.Errorf("control frames %q, %q", a, b)
+	}
+}
+
+func TestDuplex_NothingLeftRunning(t *testing.T) {
+	asrTestDeadline(t)
+	shortDuplexWaits(t)
+	idle := func(c *fakeDuplexConn) { c.start(nil); c.waitClosed(5 * time.Second) }
+	endings := map[string]func(t *testing.T){
+		"normal end": func(t *testing.T) {
+			audio := make(chan []byte)
+			close(audio)
+			s, err := newFakeDuplexServer(t, idle).client().Duplex.Converse(context.Background(), audio, pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for s.Next() {
+			}
+		},
+		"Close": func(t *testing.T) {
+			s, err := newFakeDuplexServer(t, idle).client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Close()
+		},
+		"ctx": func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			s, err := newFakeDuplexServer(t, idle).client().Duplex.Converse(ctx, make(chan []byte), pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			for s.Next() {
+			}
+		},
+		"server error": func(t *testing.T) {
+			s, err := newFakeDuplexServer(t, func(c *fakeDuplexConn) { c.start(nil); c.close(4500, "") }).client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for s.Next() {
+			}
+		},
+		"lost connection": func(t *testing.T) {
+			s, err := newFakeDuplexServer(t, func(c *fakeDuplexConn) { c.start(nil); _ = c.conn.UnderlyingConn().Close() }).client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for s.Next() {
+			}
+		},
+		"oversize audio": func(t *testing.T) {
+			audio := make(chan []byte, 1)
+			audio <- make([]byte, 200000)
+			s, err := newFakeDuplexServer(t, idle).client().Duplex.Converse(context.Background(), audio, pcm16Params(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for s.Next() {
+			}
+		},
+		"start timeout": func(t *testing.T) {
+			_, _ = newFakeDuplexServer(t, func(c *fakeDuplexConn) { c.recv(); c.waitClosed(5 * time.Second) }).client().Duplex.Converse(context.Background(), make(chan []byte), pcm16Params(), nil)
+		},
+	}
+	for name, end := range endings {
+		t.Run(name, func(t *testing.T) {
+			within(t, name, func() { end(t) })
+			assertNoDuplexGoroutines(t)
+		})
+	}
+}
