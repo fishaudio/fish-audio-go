@@ -140,35 +140,16 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		return nil, fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	wsURL := strings.Replace(strings.Replace(s.client.baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + asrRealtimePath
-
 	model := params.Model
 	if model == "" {
 		model = ASRModelTranscribeStream2
 	}
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
 
-	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
+	conn, resp, err := dialRealtime(ctx, s.client.baseURL, asrRealtimePath, header, opts)
 	if err != nil {
-		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
-			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
-			body, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			apiErr := newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-			if ctxErr := dueContextError(ctx); ctxErr != nil {
-				// ctx ended while the refusal was being read: report both.
-				return nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
-			}
-			return nil, apiErr
-		}
-		ended, err := startupError(ctx, err)
-		if _, invalid := err.(*inputError); !ended && !invalid && resp == nil {
-			// Err holds an *APIConnectionError around the dial's error.
-			err = newAPIConnectionError(err)
-		}
-		return nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
+		return nil, err
 	}
-	conn.SetReadLimit(opts.readLimit())
 
 	stream := &ASRRealtimeStream{
 		Header:  resp.Header,
@@ -235,6 +216,38 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	go stream.sendLoop(audio, opts.PingInterval)
 
 	return stream, nil
+}
+
+// dialRealtime opens the WebSocket of a realtime session at path, with the
+// read limit of opts. A refused upgrade is the error of its HTTP status
+// (*AuthenticationError, *RateLimitError, ...), as on the HTTP API; any other
+// failure is a *WebSocketError, whose Err is an *APIConnectionError when the
+// connection could not be opened on its own, and matches ctx's error when ctx
+// ended the dial.
+func dialRealtime(ctx context.Context, baseURL, path string, header http.Header, opts *WebSocketOptions) (*websocket.Conn, *http.Response, error) {
+	wsURL := strings.Replace(strings.Replace(baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + path
+	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
+	if err != nil {
+		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
+			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			apiErr := newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
+			if ctxErr := dueContextError(ctx); ctxErr != nil {
+				// ctx ended while the refusal was being read: report both.
+				return nil, nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
+			}
+			return nil, nil, apiErr
+		}
+		ended, err := startupError(ctx, err)
+		if _, invalid := err.(*inputError); !ended && !invalid && resp == nil {
+			// Err holds an *APIConnectionError around the dial's error.
+			err = newAPIConnectionError(err)
+		}
+		return nil, nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
+	}
+	conn.SetReadLimit(opts.readLimit())
+	return conn, resp, nil
 }
 
 // ASRRealtimeStream is a realtime speech-to-text session.
