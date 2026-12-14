@@ -57,8 +57,8 @@ func (s *AgentsDisclosureClipsService) Create(ctx context.Context, params *Discl
 // Delete sends DELETE /v1/agent/disclosure-clips/{asset_id}.
 //
 // Deletes the clip. An agent still naming it in
-// prompt.disclosure.audio_asset_id says the disclosure's text in its own voice
-// from its next session on, rather than failing the call.
+// prompt.disclosure.audio_asset_id says no disclosure from its next session
+// on, rather than failing the call.
 func (s *AgentsDisclosureClipsService) Delete(ctx context.Context, assetID string, opts ...RequestOptions) error {
 	return s.client.sendOp(ctx, &operation{
 		method:     "DELETE",
