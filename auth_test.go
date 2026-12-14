@@ -262,3 +262,13 @@ func TestAuthTokensCreate_RawJSONKeepsEveryFieldAndPrintingStillRedacts(t *testi
 		}
 	}
 }
+
+func TestEphemeralToken_UnmarshalJSONRefusesWhatIsNotJSON(t *testing.T) {
+	var token EphemeralToken
+	if err := token.UnmarshalJSON([]byte(`{"token":"` + mintedSecret)); err == nil {
+		t.Error("UnmarshalJSON() of a broken object = nil, want an error")
+	}
+	if token.Token != "" || token.RawJSON() != nil {
+		t.Errorf("token = %+v after a failure, want it empty", token)
+	}
+}
