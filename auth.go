@@ -1,0 +1,110 @@
+package fishaudio
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+)
+
+// AuthService holds client.Auth: tokens for clients that must not hold an
+// API key.
+type AuthService struct {
+	// Tokens mints one-time tokens.
+	Tokens *AuthTokensService
+}
+
+// AuthTokensService mints one-time ek-fish- tokens.
+type AuthTokensService struct {
+	client *Client
+}
+
+// CreateEphemeralTokenParams is what to mint: the fields of POST /v1/auth/tokens.
+type CreateEphemeralTokenParams struct {
+	// Scopes is what the token may do: tts:write, stt:write,
+	// voice_design:write, realtime:write or agents:session.
+	Scopes []string `json:"scopes"`
+	// TTLSeconds is how long the token can wait to be used, 30 to 900. The
+	// API's default is 900.
+	TTLSeconds Opt[int] `json:"ttl_seconds"`
+	// MaxSessionDurationSeconds is how long a WebSocket session on the token
+	// can last, 60 to 14400. The API's default is 3600.
+	MaxSessionDurationSeconds Opt[int] `json:"max_session_duration_seconds"`
+	// AllowedOrigins are the browser origins the token works from, such as
+	// https://app.example.com. Leave it out for a client that sends no Origin
+	// header, such as a mobile app.
+	AllowedOrigins Opt[[]string] `json:"allowed_origins"`
+	// EndUserID is your identifier for the end user, for audit.
+	EndUserID Opt[string] `json:"end_user_id"`
+}
+
+// EphemeralToken is a one-time ek-fish- token, for a browser, mobile or
+// desktop client to connect to Fish Audio directly. Printing it with fmt
+// shows Token as [redacted]; the field holds the value.
+type EphemeralToken struct {
+	// Token is the token (ek-fish-...). The API returns it once.
+	Token string `json:"token" fishaudio:"sensitive"`
+	// TokenID identifies the token (etk_...); it is not secret.
+	TokenID string `json:"token_id"`
+	// ExpiresAt is when the token can no longer be redeemed (UTC, RFC 3339).
+	ExpiresAt string `json:"expires_at"`
+	// ExpiresIn is the number of seconds from minting until ExpiresAt.
+	ExpiresIn int `json:"expires_in"`
+	// Scopes are the scopes the token carries.
+	Scopes []string `json:"scopes"`
+	// SingleUse is whether the token is used up by its first request or
+	// connection.
+	SingleUse bool `json:"single_use"`
+	// MaxSessionDurationSeconds is how long a WebSocket session on the token
+	// can last.
+	MaxSessionDurationSeconds int `json:"max_session_duration_seconds"`
+	// Header holds the headers of the HTTP response.
+	Header http.Header `json:"-"`
+}
+
+// Format prints the fields, as fmt would, with Token shown as [redacted].
+func (t EphemeralToken) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// UnmarshalJSON leaves a field of an unexpected type at its zero value, as
+// the types of the Agent API do, so that the answer never fails as a whole
+// and never puts its body, with the token, into an error.
+func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
+	type plain EphemeralToken
+	var raw json.RawMessage
+	return unmarshalObject(data, (*plain)(t), &raw)
+}
+
+// Create mints a one-time ek-fish- token for a browser, mobile or desktop
+// client, so it connects to Fish Audio without your API key. Call it on
+// your server, with a Scoped API key that has tokens:mint and every scope
+// in Scopes; a Classic key gets a *PermissionError (403,
+// classic_key_cannot_mint). Each token works for one request or one
+// WebSocket connection. It is sent once, never again.
+//
+// Example:
+//
+//	// On your server, with a Scoped key that has tokens:mint
+//	minted, err := client.Auth.Tokens.Create(ctx, &fishaudio.CreateEphemeralTokenParams{
+//		Scopes:         []string{"stt:write"},
+//		TTLSeconds:     fishaudio.Value(120),
+//		AllowedOrigins: fishaudio.Value([]string{"https://app.example.com"}),
+//	})
+//	// Hand minted.Token to the browser.
+func (s *AuthTokensService) Create(ctx context.Context, params *CreateEphemeralTokenParams, opts ...RequestOptions) (*EphemeralToken, error) {
+	var out EphemeralToken
+	// Not in agentWriteNotes, so a lost connection says to check before
+	// sending again: a second mint makes a second token, and a token
+	// cannot be listed.
+	header, err := s.client.sendOpHeader(ctx, &operation{
+		method: "POST",
+		path:   "/v1/auth/tokens",
+		params: params,
+		body:   "json",
+		retry:  retryNever,
+	}, opts, &out)
+	if err != nil {
+		return nil, err
+	}
+	out.Header = header
+	return &out, nil
+}

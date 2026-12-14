@@ -120,6 +120,8 @@ type Client struct {
 	ASR     *ASRService
 	Voices  *VoicesService
 	Account *AccountService
+	// Auth mints one-time tokens for browser, mobile and desktop clients.
+	Auth *AuthService
 	// Agents is the Agent API: agents, sessions, calls, tools and the rest.
 	Agents *AgentsService
 }
@@ -175,6 +177,7 @@ func NewClient(opts ...ClientOption) *Client {
 	c.ASR = &ASRService{client: c}
 	c.Voices = &VoicesService{client: c}
 	c.Account = &AccountService{client: c}
+	c.Auth = &AuthService{Tokens: &AuthTokensService{client: c}}
 	c.agentHTTP = agentHTTPClient(c.httpClient)
 	c.Agents = newAgentsService(c)
 

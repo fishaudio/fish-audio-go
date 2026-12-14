@@ -28,6 +28,57 @@ client := fishaudio.NewClient(fishaudio.WithAPIKey("your_api_key"))
 
 Other options: `WithBaseURL` (another host that serves the Fish Audio API, such as your own reverse proxy; the SDK sends your API key to it. For an outbound proxy, set `HTTPS_PROXY` instead), `WithTimeout` (see [Timeouts and long audio](#timeouts-and-long-audio)) and `WithHTTPClient`.
 
+### Tokens for browsers and apps
+
+A browser, mobile or desktop app must not hold your API key. Your server mints a one-time `ek-fish-` token for it instead: the token works for one request or one WebSocket connection, and expires unused after `TTLSeconds`. Minting needs a Scoped API key with `tokens:mint` and the scopes the token gets; a Classic key gets a `*fishaudio.PermissionError` (403).
+
+Your endpoint, after it has checked the user's session:
+
+<!-- example: skip needs a scoped API key with the tokens:mint scope; the test key is a classic key -->
+```go
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+
+	fishaudio "github.com/fishaudio/fish-audio-go"
+)
+
+var client = fishaudio.NewClient() // FISH_API_KEY: a Scoped key with tokens:mint and stt:write
+
+func fishToken(w http.ResponseWriter, r *http.Request) {
+	minted, err := client.Auth.Tokens.Create(r.Context(), &fishaudio.CreateEphemeralTokenParams{
+		Scopes:     []string{"stt:write"},
+		TTLSeconds: fishaudio.Value(60),
+		// A session on the token ends after this; the default, 3600, would end
+		// a realtime speech-to-text session after 1 hour of its 3.
+		MaxSessionDurationSeconds: fishaudio.Value(14400),
+		AllowedOrigins:            fishaudio.Value([]string{"https://app.example.com"}),
+	})
+	if err != nil {
+		http.Error(w, "could not mint a token", http.StatusBadGateway)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"token": minted.Token})
+}
+
+func main() {
+	http.HandleFunc("POST /api/fish-token", fishToken)
+	_ = http.ListenAndServe(":8080", nil)
+}
+```
+
+The page then opens realtime speech-to-text with the token:
+
+<!-- example: skip runs in a browser and fetches a token from your own backend -->
+```javascript
+const { token } = await fetch("/api/fish-token", { method: "POST" }).then((r) => r.json());
+const ws = new WebSocket("wss://api.fish.audio/v1/asr/realtime?model=transcribe-stream-2", ["bearer", token]);
+```
+
+Mint a new token for every connection and every retry: the first request spends the token, also when it then fails with a 429 or 5xx. The browser side, the close codes and the errors are in [One-Time Tokens](https://docs.fish.audio/developer-guide/getting-started/ephemeral-tokens). Printing the result with `fmt` shows the token as `[redacted]`; `minted.Token` holds it, and `minted.Header` the response headers.
+
 ## Quick Start
 
 ```go
@@ -723,6 +774,7 @@ if err := resp.JSON(&models); err != nil {
 | `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
+| `client.Auth`    | Tokens for browsers and apps | `Tokens.Create()`            |
 | `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
