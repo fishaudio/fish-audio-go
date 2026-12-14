@@ -158,7 +158,24 @@ def clean(content: str) -> str:
     content = demote_methods(content, ("MarshalJSON", "UnmarshalJSON", "RawJSON"))
     # Anchors as ids, the form the other reference pages use.
     content = re.sub(r'<a name="([^"]+)"></a>', r'<a id="\1"></a>', content)
-    return content
+    return tag_code_blocks(content)
+
+
+def tag_code_blocks(content: str) -> str:
+    """Tag code blocks that open without a language as Go.
+
+    gomarkdoc writes the examples of doc comments as bare fences; every code
+    block of this package is Go.
+    """
+    lines = content.split("\n")
+    inside = False
+    for i, line in enumerate(lines):
+        if not line.startswith("```"):
+            continue
+        if not inside and line == "```":
+            lines[i] = "```go"
+        inside = not inside
+    return "\n".join(lines)
 
 
 def demote_methods(content: str, names: tuple[str, ...]) -> str:

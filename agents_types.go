@@ -10215,8 +10215,8 @@ type AgentsCloneParams struct {
 	Name Opt[string] `json:"name"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t AgentsCloneParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // AgentsListParams holds the parameters of agents.list.
@@ -10235,8 +10235,8 @@ type AgentsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t AgentsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // AgentsListParamsPublicationState is a value the API knows; it may also send or accept a value
@@ -10263,8 +10263,8 @@ type AgentsPublishParams struct {
 	Config Opt[AgentConfigPatch] `json:"config"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t AgentsPublishParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // LogValue gives log/slog the text %+v prints, with each credential shown as
@@ -10277,8 +10277,8 @@ type BackgroundSoundsCreateParams struct {
 	File File `form:"file"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t BackgroundSoundsCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // CallAnalyzedEvent is an object of the Agent API.
@@ -10563,8 +10563,8 @@ type DeploymentsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t DeploymentsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // DisclosureClipsCreateParams holds the parameters of
@@ -10573,8 +10573,8 @@ type DisclosureClipsCreateParams struct {
 	File File `form:"file"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t DisclosureClipsCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // InboundCall is an object of the Agent API.
@@ -11026,8 +11026,8 @@ type IntegrationsConnectionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t IntegrationsConnectionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeFolder is an object of the Agent API.
@@ -11098,8 +11098,8 @@ type KnowledgeFoldersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t KnowledgeFoldersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeSource is an object of the Agent API.
@@ -11206,8 +11206,8 @@ type KnowledgeSourcesCreateParams struct {
 	AgentID Opt[string] `form:"agent_id"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t KnowledgeSourcesCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeSourcesListParams holds the parameters of
@@ -11227,8 +11227,8 @@ type KnowledgeSourcesListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t KnowledgeSourcesListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // KnowledgeSourcesUpdateParams holds the parameters of
@@ -11245,8 +11245,8 @@ type KnowledgeSourcesUpdateParams struct {
 	FolderID Opt[string] `form:"folder_id"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t KnowledgeSourcesUpdateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // LLMLongContextRates is an object of the Agent API.
@@ -12126,8 +12126,8 @@ type PhoneNumbersAvailableListParams struct {
 	Provider Opt[string] `query:"provider"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t PhoneNumbersAvailableListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // PhoneNumbersAvailableListParamsNumberType is a value the API knows; it may also send or accept a value
@@ -12158,8 +12158,8 @@ type PhoneNumbersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t PhoneNumbersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // PostCallWebhook is an object of the Agent API.
@@ -12376,8 +12376,8 @@ type SessionsGetParams struct {
 	Include Opt[string] `query:"include"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t SessionsGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // SessionsListParams holds the parameters of agents.sessions.list.
@@ -12422,8 +12422,8 @@ type SessionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t SessionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // SystemToolsPatch is an object of the Agent API.
@@ -12619,8 +12619,8 @@ type TestsBatchesCreateParams struct {
 	Name Opt[string] `json:"name"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsBatchesCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsBatchesGetParams holds the parameters of agents.tests.batches.get.
@@ -12630,8 +12630,8 @@ type TestsBatchesGetParams struct {
 	IncludeRuns Opt[bool] `query:"include_runs"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsBatchesGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsBatchesListParams holds the parameters of agents.tests.batches.list.
@@ -12640,8 +12640,8 @@ type TestsBatchesListParams struct {
 	PageSize Opt[int]    `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsBatchesListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsFoldersListParams holds the parameters of agents.tests.folders.list.
@@ -12653,8 +12653,8 @@ type TestsFoldersListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsFoldersListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsListParams holds the parameters of agents.tests.list.
@@ -12674,8 +12674,8 @@ type TestsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsListParamsTestType is a value the API knows; it may also send or accept a value
@@ -12702,8 +12702,8 @@ type TestsRunsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsRunsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsRunsListParamsStatus is a value the API knows; it may also send or accept a value
@@ -12736,8 +12736,8 @@ type TestsSettingsGetParams struct {
 	WorkspaceID Opt[string] `query:"workspace_id"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsSettingsGetParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // TestsSettingsUpdateParams holds the parameters of
@@ -12750,8 +12750,8 @@ type TestsSettingsUpdateParams struct {
 	Judge Opt[AgentTestJudge] `json:"judge"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t TestsSettingsUpdateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // ToolHeader is an object of the Agent API.
@@ -12866,8 +12866,8 @@ type ToolsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t ToolsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // ToolsTestParams holds the parameters of agents.tools.test.
@@ -12877,8 +12877,8 @@ type ToolsTestParams struct {
 	Arguments Opt[map[string]any] `json:"arguments"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t ToolsTestParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // VersionsListParams holds the parameters of agents.versions.list.
@@ -12890,8 +12890,8 @@ type VersionsListParams struct {
 	PageSize     Opt[int]  `query:"page_size"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t VersionsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // VersionsRollbackParams holds the parameters of agents.versions.rollback.
@@ -12903,8 +12903,8 @@ type VersionsRollbackParams struct {
 	Reason Opt[string] `json:"reason"`
 }
 
-// Format prints the exported fields, as fmt would, with a credential the API
-// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
 func (t VersionsRollbackParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
 
 // WebhookAnalysis is an object of the Agent API.

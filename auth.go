@@ -116,6 +116,9 @@ func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
 //		TTLSeconds:     fishaudio.Value(120),
 //		AllowedOrigins: fishaudio.Value([]string{"https://app.example.com"}),
 //	})
+//	if err != nil {
+//		return err
+//	}
 //	// Hand minted.Token to the browser.
 func (s *AuthTokensService) Create(ctx context.Context, params *CreateEphemeralTokenParams, opts ...RequestOptions) (*EphemeralToken, error) {
 	var out EphemeralToken
