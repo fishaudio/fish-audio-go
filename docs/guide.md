@@ -666,6 +666,7 @@ A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the b
 
 Both need the raw body as it arrived: the signature covers its exact bytes, so a body that was decoded and encoded again does not match. They return a `*webhooks.SignatureError` when the request is not proven to come from Fish Audio (answer 401) and a `*webhooks.PayloadError` when the signature is right but the body is not what they read. While you rotate a secret, pass both. An empty secret is refused, so pass only the ones that are set:
 
+<!-- example: skip replaces the Unwrap line of handleWebhook in the program above -->
 ```go
 var secrets []string
 for _, name := range []string{"FISH_WEBHOOK_SECRET", "FISH_WEBHOOK_SECRET_OLD"} {
@@ -814,7 +815,7 @@ if err != nil {
 
 Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body` and `Header`. Match them with `errors.As`, as above.
 
-When no answer arrived because the connection failed (refused, host not found, TLS handshake, proxy, lost before the response) or timed out, every call returns an error in which `errors.As` finds an `*fishaudio.APIConnectionError`: HTTP calls of every service, and the opening of a WebSocket stream. `Timeout()` tells a timeout apart. It is not returned when your context was canceled or its deadline passed; `errors.Is` then finds `ctx.Err()`, or the cause of a context canceled with one (`context.WithCancelCause`). `errors.Is` and `errors.As` also find the transport's error inside it, such as `syscall.ECONNREFUSED`, a `*net.OpError` or the `*url.Error`. `client.Agents` and `Client.Request` also return it if the connection drops while they read a 2xx response body. A failed connection does not tell whether the API got the request, so send a write again only when doing it twice is safe (see [Retries, timeouts and errors](#retries-timeouts-and-errors)).
+When no answer arrived because the connection failed (refused, host not found, TLS handshake, proxy, lost before the response) or timed out, every call returns an error in which `errors.As` finds an `*fishaudio.APIConnectionError`: HTTP calls of every service, and the opening of a WebSocket stream. `Timeout()` tells a timeout apart. It is not returned when your context was canceled or its deadline passed. `errors.Is` then finds `ctx.Err()` for `client.Agents` and `Client.Request`, and both `ctx.Err()` and the cause of a context canceled with one (`context.WithCancelCause`) for the opening of a WebSocket stream. The other HTTP calls return what `net/http` returns: from Go 1.23 only the cause, so `errors.Is(err, context.Canceled)` is false when you gave one; before Go 1.23, `ctx.Err()`. `errors.Is` and `errors.As` also find the transport's error inside it, such as `syscall.ECONNREFUSED`, a `*net.OpError` or the `*url.Error`. `client.Agents` and `Client.Request` also return it if the connection drops while they read a 2xx response body. A failed connection does not tell whether the API got the request, so send a write again only when doing it twice is safe (see [Retries, timeouts and errors](#retries-timeouts-and-errors)).
 
 `client.Agents` and `Client.Request` mask the configured API key in the error text they build, as a best effort. Other calls do not. The underlying error can still contain the key.
 
