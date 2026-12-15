@@ -303,23 +303,24 @@ const (
 // its text is dropped. A cut body does not parse as JSON unless it is
 // complete.
 //
+// Keys are masked in the decoded text before any cut.
 // The message is one line of at most maxMessage characters: control
 // characters, U+2028 and U+2029 are escaped, and a cut message ends with an
 // ellipsis.
-func apiErrorMessage(statusCode int, status, body string, header http.Header, mayBeCut bool) string {
+func apiErrorMessage(statusCode int, status, body string, header http.Header, mayBeCut bool, keys ...string) string {
 	if len(body) <= maxParsed {
 		data := []byte(strings.TrimPrefix(body, "\xef\xbb\xbf"))
 		if utf8.Valid(data) && json.Valid(data) {
-			if message := knownField(data); message != "" {
+			if message := knownField(data, keys); message != "" {
 				return message
 			}
-			return fit(statusReason(statusCode, status))
+			return fit(maskKey(statusReason(statusCode, status), keys...))
 		}
 	}
 	if text, ok := readableText(body, header, mayBeCut); ok {
-		return fit(text)
+		return fit(maskKey(text, keys...))
 	}
-	return fit(statusReason(statusCode, status))
+	return fit(maskKey(statusReason(statusCode, status), keys...))
 }
 
 // statusReason is the reason phrase in status ("400 Bad Request" gives "Bad
@@ -396,9 +397,9 @@ func dropCutRune(s string) string {
 
 // knownField is the message from the known fields of data, valid JSON
 // (rule 1), or "".
-func knownField(data []byte) string {
+func knownField(data []byte, keys []string) string {
 	if trimmed := bytes.TrimLeft(data, " \t\r\n"); trimmed[0] == '[' {
-		return entriesLine(json.RawMessage(trimmed))
+		return entriesLine(json.RawMessage(trimmed), keys)
 	}
 	var object map[string]json.RawMessage
 	if json.Unmarshal(data, &object) != nil {
@@ -407,15 +408,15 @@ func knownField(data []byte) string {
 	var detail map[string]json.RawMessage
 	_ = json.Unmarshal(object["detail"], &detail) // nil unless an object
 	for _, source := range []func() string{
-		func() string { return stringOf(object["message"]) },
-		func() string { return stringOf(object["detail"]) },
-		func() string { return entriesLine(object["message"]) },
-		func() string { return entriesLine(object["detail"]) },
-		func() string { return entriesLine(object["errors"]) },
-		func() string { return stringOf(detail["message"]) },
-		func() string { return stringOf(detail["code"]) },
-		func() string { return stringOf(object["error"]) },
-		func() string { return stringOf(object["code"]) },
+		func() string { return stringOf(object["message"], keys) },
+		func() string { return stringOf(object["detail"], keys) },
+		func() string { return entriesLine(object["message"], keys) },
+		func() string { return entriesLine(object["detail"], keys) },
+		func() string { return entriesLine(object["errors"], keys) },
+		func() string { return stringOf(detail["message"], keys) },
+		func() string { return stringOf(detail["code"], keys) },
+		func() string { return stringOf(object["error"], keys) },
+		func() string { return stringOf(object["code"], keys) },
 	} {
 		if s := source(); s != "" {
 			return fit(s)
@@ -425,12 +426,12 @@ func knownField(data []byte) string {
 }
 
 // stringOf is the JSON value raw, trimmed, if it is a string; else "".
-func stringOf(raw json.RawMessage) string {
+func stringOf(raw json.RawMessage, keys []string) string {
 	var s string
 	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &s) != nil {
 		return ""
 	}
-	return strip(s)
+	return maskKey(strip(s), keys...)
 }
 
 // entriesLine is the entries of the JSON list raw that show something, as
@@ -441,7 +442,7 @@ func stringOf(raw json.RawMessage) string {
 // the rest are counted, " (and N more)", taking back whole entries if
 // needed to make room for that. If not even the first fits, it is cut with
 // an ellipsis.
-func entriesLine(raw json.RawMessage) string {
+func entriesLine(raw json.RawMessage, keys []string) string {
 	var list []json.RawMessage
 	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &list) != nil {
 		return ""
@@ -450,7 +451,7 @@ func entriesLine(raw json.RawMessage) string {
 	var first string
 	used, total, full := 0, 0, false
 	for _, item := range list {
-		text := entryText(item)
+		text := entryText(item, keys)
 		if text == "" {
 			continue
 		}
@@ -492,12 +493,12 @@ func entriesLine(raw json.RawMessage) string {
 // entryText is the JSON value raw as a validation entry, "loc: msg", "loc"
 // or "msg", if it is an object with a "loc" or "msg" key that shows
 // something; else "". Keys are read from a map, so they match exactly.
-func entryText(raw json.RawMessage) string {
+func entryText(raw json.RawMessage, keys []string) string {
 	var entry map[string]json.RawMessage
 	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &entry) != nil {
 		return ""
 	}
-	loc, msg := location(entry["loc"]), stringOf(entry["msg"])
+	loc, msg := location(entry["loc"], keys), stringOf(entry["msg"], keys)
 	if loc != "" && msg != "" {
 		return loc + ": " + msg
 	}
@@ -508,7 +509,7 @@ func entryText(raw json.RawMessage) string {
 // numbers as sent, joined with "."; if that is over maxLocation characters,
 // "…" and its last characters, to that limit, as the end names the field.
 // It is "" unless raw is a list of strings and numbers, not all blank.
-func location(raw json.RawMessage) string {
+func location(raw json.RawMessage, keys []string) string {
 	var parts []json.RawMessage
 	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &parts) != nil {
 		return ""
@@ -529,7 +530,7 @@ func location(raw json.RawMessage) string {
 	if !shows {
 		return ""
 	}
-	joined := strings.Join(texts, ".")
+	joined := maskKey(strings.Join(texts, "."), keys...)
 	if _, whole := fitLine(joined, maxLocation); whole {
 		return joined
 	}
@@ -621,22 +622,10 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit, keys...)
 }
 
-// maskBody masks the keys in body before a message is read from it, so that
-// a cut message keeps no part of a key. A mask that would break JSON (a very
-// short key that matches a number or a name) is not used; the message is
-// then masked after it is read.
-func maskBody(body string, keys ...string) string {
-	masked := maskKey(body, keys...)
-	if masked != body && json.Valid([]byte(body)) && !json.Valid([]byte(masked)) {
-		return body
-	}
-	return masked
-}
-
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, keys ...string) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    maskKey(apiErrorMessage(statusCode, status, maskBody(body, keys...), header, mayBeCut), keys...),
+		Message:    apiErrorMessage(statusCode, status, body, header, mayBeCut, keys...),
 		Body:       body,
 		Header:     header,
 	}

@@ -207,23 +207,42 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 
 // maskKey replaces the client's key and any bearer key used for this call.
 func maskKey(msg string, keys ...string) string {
+	if len(keys) == 1 && keys[0] != "" {
+		return strings.ReplaceAll(msg, keys[0], redacted)
+	}
+	// NewReplacer takes the first match and never scans its replacement.
+	var matches []string
 	for _, key := range keys {
-		if key != "" {
-			msg = strings.ReplaceAll(msg, key, redacted)
+		if key != "" && strings.Contains(msg, key) {
+			matches = append(matches, key)
 		}
 	}
-	return msg
+	if len(matches) == 0 {
+		return msg
+	}
+	slices.SortFunc(matches, func(a, b string) int { return len(b) - len(a) })
+	var pairs []string
+	for _, key := range matches {
+		pairs = append(pairs, key, redacted)
+	}
+	return strings.NewReplacer(pairs...).Replace(msg)
+}
+
+func maskURLKeys(shown string, keys ...string) string {
+	forms := slices.Clone(keys)
+	for _, key := range keys {
+		if escaped := url.PathEscape(key); escaped != key {
+			forms = append(forms, escaped)
+		}
+	}
+	return maskKey(shown, forms...)
 }
 
 func (c *Client) apiKeys(authorization string) []string {
 	// Any space or tab may follow the scheme, as on the wire.
 	fields := strings.Fields(authorization)
 	if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") && fields[1] != c.apiKey {
-		key := fields[1]
-		if len(key) > len(c.apiKey) {
-			return []string{key, c.apiKey}
-		}
-		return []string{c.apiKey, key}
+		return []string{c.apiKey, fields[1]}
 	}
 	return []string{c.apiKey}
 }
@@ -422,8 +441,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header.Set("Location", shown)
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
-			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), shown), a.keys...),
+			Message: maskKey(op.endpoint()+" is redirected to ", a.keys...) + shown +
+				maskKey(", which the SDK does not follow. Check the base URL", a.keys...),
 			Body:   string(data),
 			Header: header,
 		}
@@ -934,9 +953,10 @@ func shownLocation(location string, base *url.URL, keys ...string) string {
 		if path == "" {
 			path = "/"
 		}
-		// Masked before the cut, so that no part of a key is left.
-		shown = maskKey(scheme+"://"+u.Host+path, keys...)
+		shown = scheme + "://" + u.Host + path
 	}
+	// Mask before the cut, so that no part of a key is left.
+	shown = maskURLKeys(shown, keys...)
 	if r := []rune(shown); len(r) > 300 {
 		return string(r[:299]) + "…"
 	}

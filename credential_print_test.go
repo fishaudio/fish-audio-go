@@ -509,3 +509,101 @@ func TestCredentialLongRedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestCredentialDecodedMessage(t *testing.T) {
+	const key = "sk-demo0123456789"
+	const escaped = `sk-\u0064emo0123456789`
+	long := strings.Repeat("x", 288)
+	tail := strings.Repeat("y", 90)
+	for _, tc := range []struct{ name, key, body, want string }{
+		{"escaped", key, `{"message":"` + long + escaped + `"}`, long + "[redacted]"},
+		{"field", "a", `{"message":"insufficient funds"}`, "insufficient funds"},
+		{"limit", "1", `{"message":"` + strings.Repeat("1", 300) + `","count":1}`, strings.Repeat("[redacted]", 29) + "[redacted…"},
+		{"plain", key, key + " missing scope", "[redacted] missing scope"},
+		{"detail", key, `{"detail":{"message":"` + long + escaped + `"}}`, long + "[redacted]"},
+		{"validation", key, `{"detail":[{"loc":["` + escaped + tail + `"],"msg":"` + escaped + `"}]}`, "[redacted]" + tail + ": [redacted]"},
+		{"status", key, "{}", long + "[redacted]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := http.Header{"Content-Type": {"text/plain"}}
+			status := "400 Bad Request"
+			if tc.name == "status" {
+				status = "400 " + long + key
+			}
+			err := buildAPIError(400, status, tc.body, header, false, tc.key)
+			bad, ok := err.(*BadRequestError)
+			if !ok {
+				t.Fatalf("got %T, want *BadRequestError", err)
+			}
+			if bad.Message != tc.want || bad.Body != tc.body || err.Error() != "HTTP 400: "+tc.want {
+				t.Errorf("got %q, want %q", bad.Message, tc.want)
+			}
+		})
+	}
+}
+
+func TestCredentialMaskOnce(t *testing.T) {
+	_, c := newRecorder(t, reply(400, `{"error":"abc a"}`))
+	WithAPIKey("a")(c)
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer abc"}})
+	var api *APIError
+	if !errors.As(err, &api) || api.Message != "[redacted] [redacted]" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCredentialEscapedPath(t *testing.T) {
+	const key = "sk-demo/0123456789"
+	const other = "sk-call/0123456789"
+	c := NewClient(WithAPIKey(key), WithBaseURL("http://127.0.0.1/"+url.PathEscape(key)))
+	if got := fmt.Sprint(c); !strings.Contains(got, "http://127.0.0.1/[redacted]") {
+		t.Errorf("client: %s", got)
+	}
+	_, c = newRecorder(t, reply(302, "", "Location", "/"+url.PathEscape(key)+"/"+url.PathEscape(other)))
+	WithAPIKey(key)(c)
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + other}})
+	var api *APIError
+	if !errors.As(err, &api) || !strings.HasSuffix(api.Header.Get("Location"), "/[redacted]/[redacted]") || !strings.Contains(api.Message, "/[redacted]/[redacted]") {
+		t.Errorf("redirect: %v", err)
+	}
+}
+
+func TestCredentialModelWarning(t *testing.T) {
+	capture := &slogCapture{}
+	previous, writer, flags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(capture))
+	defer func() {
+		slog.SetDefault(previous)
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	}()
+	f := newFakeASRServer(t, func(c *fakeASRConn) {
+		c.recv()
+		c.send(msg{"type": "session_started", "session_id": "id-" + callKey, "config": msg{"model": printKey}})
+		c.done()
+	})
+	c := NewClient(WithAPIKey(printKey), WithBaseURL(f.URL))
+	opts := &WebSocketOptions{Header: http.Header{"Authorization": {"Bearer " + callKey}}}
+	stream, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	collect(t, stream)
+	for deadline := time.Now().Add(time.Second); len(capture.modelWarnings()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	if len(capture.records) != 1 {
+		t.Fatalf("got %d log records, want one warning", len(capture.records))
+	}
+	fields := map[string]string{}
+	capture.records[0].Attrs(func(a slog.Attr) bool {
+		fields[a.Key] = a.Value.String()
+		return true
+	})
+	if fields["served"] != "[redacted]" || fields["session_id"] != "id-[redacted]" || fields["asked"] != "transcribe-stream-2" {
+		t.Errorf("warning fields: %v", fields)
+	}
+}
