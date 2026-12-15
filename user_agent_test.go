@@ -105,6 +105,7 @@ func TestUserAgentWith(t *testing.T) {
 		{"", userAgent},
 		{"   ", userAgent},
 		{"my-app/1.0", userAgent + " my-app/1.0"},
+		{"my-app/1.0\n", userAgent + " my-app/1.0"},
 		{userAgent, userAgent},
 		{userAgent + " my-app/1.0", userAgent + " my-app/1.0"},
 	}
@@ -225,6 +226,18 @@ func TestUserAgent_AdditionalHeaderIsAppendedInAnyCasing(t *testing.T) {
 	values := seen()["GET /model"]
 	if len(values) != 1 || values[0] != userAgent+" my-app/1.0" {
 		t.Errorf("User-Agent = %q, want exactly [%q]", values, userAgent+" my-app/1.0")
+	}
+}
+
+func TestUserAgent_RequestTrimsEdges(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, "{}"))
+	_, err := client.Request(context.Background(), "GET", "/test", nil,
+		RequestOptions{AdditionalHeaders: map[string]string{"user-agent": "my-app/1.0\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.get()[0].header.Get("User-Agent"); got != userAgent+" my-app/1.0" {
+		t.Errorf("User-Agent = %q, want %q", got, userAgent+" my-app/1.0")
 	}
 }
 

@@ -260,36 +260,55 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	return req, nil
 }
 
-// validHeaderName checks the RFC 7230 token rule used by net/http.
-func validHeaderName(name string) bool {
+func checkHeaderValues(header http.Header) error {
+	if problem := headerProblem(header); problem != "" {
+		return inputErrorf("fishaudio: %s", problem)
+	}
+	return nil
+}
+
+// headerProblem names the offending header but never prints its value.
+func headerProblem(header http.Header) string {
+	for name, values := range header {
+		if problem := headerFieldProblem(name, values, false); problem != "" {
+			return problem
+		}
+	}
+	return ""
+}
+
+// Check the RFC 7230 token rule before comparing names. A malformed name
+// may include a credential after the first invalid character.
+func headerFieldProblem(name string, values []string, caller bool) string {
+	if name == "" {
+		return "header name is empty"
+	}
 	for i := 0; i < len(name); i++ {
 		b := name[i]
 		if 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' {
 			continue
 		}
 		if strings.IndexByte("!#$%&'*+-.^_`|~", b) < 0 {
-			return false
+			return fmt.Sprintf("header name contains an invalid character after %q", name[:i])
 		}
 	}
-	return name != ""
-}
-
-// checkHeaderValues rejects invalid names and values before sending. Keep net/http's
-// error text, which names the header but does not show its value.
-func checkHeaderValues(req *http.Request) error {
-	for name, values := range req.Header {
-		if !validHeaderName(name) {
-			return requestURLError(req, inputErrorf("net/http: invalid header field name %q", name))
+	// userAgentWith trims the caller's value. Check final headers as sent.
+	trim := caller && strings.EqualFold(name, "User-Agent")
+	for _, value := range values {
+		if trim {
+			value = strings.TrimSpace(value)
 		}
-		for _, value := range values {
-			for i := 0; i < len(value); i++ {
-				if b := value[i]; b == 0x7f || b < ' ' && b != '\t' {
-					return requestURLError(req, inputErrorf("net/http: invalid header field value for %q", name))
-				}
+		for i := 0; i < len(value); i++ {
+			b := value[i]
+			if b == '\r' || b == '\n' {
+				return fmt.Sprintf("header %q value contains a line break (CR or LF)", name)
+			}
+			if b == 0x7f || b < ' ' && b != '\t' {
+				return fmt.Sprintf("header %q value contains a control character", name)
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
 func requestURLError(req *http.Request, err error) error {
@@ -300,8 +319,8 @@ func requestURLError(req *http.Request, err error) error {
 // send sends req with hc and turns an HTTP error status into an error.
 // note is the writeNote of a write, nil for a read.
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
-	if err := checkHeaderValues(req); err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+	if err := checkHeaderValues(req.Header); err != nil {
+		return nil, err
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

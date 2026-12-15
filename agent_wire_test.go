@@ -281,11 +281,11 @@ func TestClient_KeyHeader(t *testing.T) {
 	if _, ok := rec.get()[0].header["Authorization"]; ok {
 		t.Errorf("Authorization %q", rec.get()[0].header.Get("Authorization"))
 	}
-	if h := handshakeHeader(nil, "", "m"); h.Get("Authorization") != "" || len(h.Values("Authorization")) != 0 {
-		t.Errorf("handshake %v", h)
+	if h, err := handshakeHeader(nil, "", "m"); err != nil || h.Get("Authorization") != "" || len(h.Values("Authorization")) != 0 {
+		t.Errorf("handshake %v, err %v", h, err)
 	}
-	if h := handshakeHeader(http.Header{"Authorization": {"Basic x"}}, "", "m"); h.Get("Authorization") != "Basic x" {
-		t.Errorf("handshake %v", h)
+	if h, err := handshakeHeader(http.Header{"Authorization": {"Basic x"}}, "", "m"); err != nil || h.Get("Authorization") != "Basic x" {
+		t.Errorf("handshake %v, err %v", h, err)
 	}
 	if c := NewClient(WithAPIKey(" k1\n")); c.apiKey != "k1" {
 		t.Errorf("key %q", c.apiKey)

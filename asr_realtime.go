@@ -144,7 +144,10 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if model == "" {
 		model = ASRModelTranscribeStream2
 	}
-	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
+	header, err := handshakeHeader(opts.Header, s.client.apiKey, string(model))
+	if err != nil {
+		return nil, err
+	}
 
 	conn, resp, err := dialRealtime(ctx, s.client.baseURL, asrRealtimePath, header, opts)
 	if err != nil {
