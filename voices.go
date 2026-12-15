@@ -278,17 +278,17 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	req, note := traceWrite(req, "/model", created("voice", "voices"))
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return nil, connectionFailedURL(req.Context(), resp, note.withNote(err))
+		return nil, s.client.connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+		return nil, newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header, s.client.apiKey)
 	}
 
 	var result Voice
-	if err := decodeObject(resp, &result); err != nil {
+	if err := decodeObject(resp, &result, s.client.apiKey); err != nil {
 		return nil, err
 	}
 
@@ -327,13 +327,13 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	req, note := traceWrite(req, "/model/{voice_id}", updated)
 	resp, err := s.client.httpClient.Do(req)
 	if err != nil {
-		return connectionFailedURL(req.Context(), resp, note.withNote(err))
+		return s.client.connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+		return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header, s.client.apiKey)
 	}
 
 	return nil
@@ -415,7 +415,7 @@ func (c *Client) newFormRequest(ctx context.Context, method, path string, build 
 		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, &body)
 	}
 	if err != nil {
-		return nil, err
+		return nil, maskURLError(err, c.apiKey)
 	}
 	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("Content-Type", contentType)

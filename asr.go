@@ -221,7 +221,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	url := s.client.baseURL + "/v1/asr"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &buf)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", maskURLError(err, s.client.apiKey))
 	}
 
 	setAuthorization(req.Header, s.client.apiKey)
@@ -240,7 +240,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	defer func() { _ = resp.Body.Close() }()
 
 	var result ASRResponse
-	if err := decodeObject(resp, &result); err != nil {
+	if err := decodeObject(resp, &result, s.client.apiKey); err != nil {
 		return nil, err
 	}
 	result.Header = resp.Header

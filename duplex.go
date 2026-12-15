@@ -118,7 +118,8 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 		return nil, err
 	}
 
-	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts)
+	keys := s.client.apiKeys(header.Get("Authorization"))
+	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts, keys...)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +170,7 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 
 	conn.SetPingHandler(stream.pong)
 	stream.wg.Add(1)
-	go stream.readLoop()
+	go stream.readLoop(keys)
 
 	select {
 	case <-stream.started:
@@ -770,7 +771,7 @@ func (s *DuplexStream) onStarted(e *DuplexSessionStartedEvent) {
 }
 
 // readLoop turns server frames into events until the session ends.
-func (s *DuplexStream) readLoop() {
+func (s *DuplexStream) readLoop(keys []string) {
 	defer s.wg.Done()
 	defer close(s.events)
 	defer s.markReadEnded()
@@ -783,7 +784,7 @@ func (s *DuplexStream) readLoop() {
 		if err != nil {
 			// Close may be waiting for this, inside end: say so first.
 			s.markReadEnded()
-			s.finish(s.closeError(err, cause, fatal))
+			s.finish(s.closeError(err, cause, fatal, keys))
 			return
 		}
 		var event DuplexEvent
@@ -799,6 +800,8 @@ func (s *DuplexStream) readLoop() {
 				// The session is over. Send nothing more, and wait for the
 				// close frame to report its code with the error.
 				fatal = true
+				e.Code = maskKey(e.Code, keys...)
+				e.Message = maskKey(e.Message, keys...)
 				cause = e
 				s.mu.Lock()
 				s.cause = e
@@ -832,7 +835,7 @@ func (s *DuplexStream) readLoop() {
 }
 
 // closeError turns the error that ended reading into the session's result.
-func (s *DuplexStream) closeError(err error, cause *DuplexErrorEvent, fatal bool) error {
+func (s *DuplexStream) closeError(err error, cause *DuplexErrorEvent, fatal bool, keys []string) error {
 	var closeErr *websocket.CloseError
 	// gorilla reports a connection that ended without a close frame as
 	// 1006, which no server sends: that is a lost connection.
@@ -865,7 +868,7 @@ func (s *DuplexStream) closeError(err error, cause *DuplexErrorEvent, fatal bool
 	}
 	if closed {
 		result.CloseCode = closeErr.Code
-		result.Message = closeErr.Text
+		result.Message = maskKey(closeErr.Text, keys...)
 	}
 	if cause != nil {
 		result.Code = cause.Code

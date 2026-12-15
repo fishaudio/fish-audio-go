@@ -51,7 +51,7 @@ func TestJSONCalls_BodyNotAnObject(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(body.body))
 		}))
-		c := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL))
+		c := NewClient(WithAPIKey("test-key"), WithBaseURL(srv.URL))
 		for _, call := range calls {
 			err := call.call(c)
 			if !call.result {

@@ -149,7 +149,8 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 		return nil, err
 	}
 
-	conn, resp, err := dialRealtime(ctx, s.client.baseURL, asrRealtimePath, header, opts)
+	keys := s.client.apiKeys(header.Get("Authorization"))
+	conn, resp, err := dialRealtime(ctx, s.client.baseURL, asrRealtimePath, header, opts, keys...)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +193,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	conn.SetPingHandler(stream.pong)
 
 	stream.wg.Add(1)
-	go stream.readLoop()
+	go stream.readLoop(keys)
 
 	if asrBeforeStartWait != nil {
 		asrBeforeStartWait(stream)
@@ -227,15 +228,16 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 // failure is a *WebSocketError, whose Err is an *APIConnectionError when the
 // connection could not be opened on its own, and matches ctx's error when ctx
 // ended the dial.
-func dialRealtime(ctx context.Context, baseURL, path string, header http.Header, opts *WebSocketOptions) (*websocket.Conn, *http.Response, error) {
+func dialRealtime(ctx context.Context, baseURL, path string, header http.Header, opts *WebSocketOptions, keys ...string) (*websocket.Conn, *http.Response, error) {
 	wsURL := strings.Replace(strings.Replace(baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + path
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
+		err = maskURLError(err, keys...)
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			apiErr := newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
+			apiErr := newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header, keys...)
 			if ctxErr := dueContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, nil, fmt.Errorf("%w: %w", ctxErr, apiErr)
@@ -245,7 +247,7 @@ func dialRealtime(ctx context.Context, baseURL, path string, header http.Header,
 		ended, err := startupError(ctx, err)
 		if _, invalid := err.(*inputError); !ended && !invalid && resp == nil {
 			// Err holds an *APIConnectionError around the dial's error.
-			err = newAPIConnectionError(err)
+			err = failedWith(err, maskKey(err.Error(), keys...))
 		}
 		return nil, nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
 	}
@@ -643,7 +645,7 @@ func (s *ASRRealtimeStream) abort(err error) {
 }
 
 // readLoop turns server messages into events until the session ends.
-func (s *ASRRealtimeStream) readLoop() {
+func (s *ASRRealtimeStream) readLoop(keys []string) {
 	defer s.wg.Done()
 	defer close(s.events)
 
@@ -658,7 +660,7 @@ func (s *ASRRealtimeStream) readLoop() {
 	for {
 		messageType, data, err := s.conn.ReadMessage()
 		if err != nil {
-			s.finish(asrCloseError(err, lastError, fatal))
+			s.finish(asrCloseError(err, lastError, fatal, keys))
 			return
 		}
 		if messageType != websocket.BinaryMessage {
@@ -721,7 +723,7 @@ func (s *ASRRealtimeStream) readLoop() {
 				// On its own goroutine: a log handler that blocks must not
 				// hold the session, or its end, back.
 				served, _ := e.Config["model"].(string)
-				go warnIfOtherModel(s.model, served, e.SessionID)
+				go warnIfOtherModel(s.model, served, e.SessionID, keys)
 				close(s.started)
 			}
 		}
@@ -845,7 +847,7 @@ func dueContextError(ctx context.Context) error {
 //     not the whole session.
 //   - The server sent an error that ends the session: *ASRRealtimeError with
 //     that error, and the close code if a close frame followed.
-func asrCloseError(err error, lastError ASRErrorEvent, fatal bool) error {
+func asrCloseError(err error, lastError ASRErrorEvent, fatal bool, keys []string) error {
 	var closeErr *websocket.CloseError
 	closed := errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure
 	if !closed && !fatal {
@@ -853,16 +855,16 @@ func asrCloseError(err error, lastError ASRErrorEvent, fatal bool) error {
 	}
 
 	result := &ASRRealtimeError{
-		ErrorType: lastError.ErrorType,
+		ErrorType: maskKey(lastError.ErrorType, keys...),
 		Code:      lastError.Code,
-		RequestID: lastError.RequestID,
+		RequestID: maskKey(lastError.RequestID, keys...),
 	}
 	if closed {
 		result.CloseCode = closeErr.Code
-		result.Message = closeErr.Text
+		result.Message = maskKey(closeErr.Text, keys...)
 	}
 	if lastError.Message != "" {
-		result.Message = lastError.Message
+		result.Message = maskKey(lastError.Message, keys...)
 	}
 	if result.Message == "" {
 		if closed && closeErr.Code == websocket.CloseNormalClosure {
@@ -1016,7 +1018,7 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 // know: it serves the session with transcribe-stream-1 and bills it as such,
 // so a misspelled name would otherwise go unnoticed. The legacy name of
 // transcribe-stream-1 is served by it on purpose.
-func warnIfOtherModel(asked ASRModel, served, sessionID string) {
+func warnIfOtherModel(asked ASRModel, served, sessionID string, keys []string) {
 	// As the server reads the header: without the spaces and tabs around it.
 	asked = ASRModel(strings.Trim(string(asked), " \t"))
 	if served == "" || served == string(asked) {
@@ -1027,7 +1029,7 @@ func warnIfOtherModel(asked ASRModel, served, sessionID string) {
 	}
 	slog.Warn("fishaudio: the realtime speech-to-text session is served by another model than the one asked for; check the spelling of ASRRealtimeParams.Model",
 		slog.String("asked", string(asked)),
-		slog.String("served", served),
-		slog.String("session_id", sessionID),
+		slog.String("served", maskKey(served, keys...)),
+		slog.String("session_id", maskKey(sessionID, keys...)),
 	)
 }

@@ -574,12 +574,15 @@ func (w *wsSession) sendText(textChan <-chan string) {
 
 // readAudio hands audio to audioChan until the stream has ended, and returns
 // how the reader saw it end; nil is a normal finish.
-func (w *wsSession) readAudio(audioChan chan<- []byte) error {
+func (w *wsSession) readAudio(audioChan chan<- []byte, keys []string) error {
 	for {
 		_, data, err := w.conn.ReadMessage()
 		if err != nil {
 			// The connection ended before the server's finish message.
 			// That is an error whatever the close code.
+			if closeErr, ok := err.(*websocket.CloseError); ok {
+				closeErr.Text = maskKey(closeErr.Text, keys...)
+			}
 			return err
 		}
 
@@ -607,7 +610,7 @@ func (w *wsSession) readAudio(audioChan chan<- []byte) error {
 			if msg == "" {
 				msg = "server reported an error"
 			}
-			return &WebSocketError{Message: msg}
+			return &WebSocketError{Message: maskKey(msg, keys...)}
 		case "finish":
 			// "stop" is normal - means we requested the stop
 			// Only treat "error" as an actual error
@@ -664,8 +667,10 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		return nil, err
 	}
 
+	keys := s.client.apiKeys(header.Get("Authorization"))
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
+		err = maskURLError(err, keys...)
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			refused := err
 			if resp.StatusCode >= 400 {
@@ -675,7 +680,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 				body, _ := io.ReadAll(resp.Body)
 				refused = &refusedHandshakeError{
 					dial: err,
-					api:  newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+					api:  newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header, keys...),
 				}
 			}
 			// Any response that did not upgrade, also a proxy's 200 or 302:
@@ -693,7 +698,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		if _, invalid := err.(*inputError); ended || invalid || resp != nil {
 			return nil, fmt.Errorf("websocket dial failed: %w", err)
 		}
-		return nil, failedWith(err, "websocket dial failed: "+err.Error())
+		return nil, failedWith(err, maskKey("websocket dial failed: "+err.Error(), keys...))
 	}
 
 	conn.SetReadLimit(opts.readLimit())
@@ -722,14 +727,14 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 		return nil, fmt.Errorf("failed to send start event: %w", err)
 	}
 
-	stream := startWebSocketStream(conn, textChan, opts.autoFlush())
+	stream := startWebSocketStream(conn, textChan, opts.autoFlush(), keys...)
 	stream.Header = resp.Header
 	return stream, nil
 }
 
 // startWebSocketStream runs a stream on a connection whose start event has
 // been sent. autoFlush is the resolved WebSocketOptions.AutoFlush.
-func startWebSocketStream(conn *websocket.Conn, textChan <-chan string, autoFlush bool) *WebSocketAudioStream {
+func startWebSocketStream(conn *websocket.Conn, textChan <-chan string, autoFlush bool, keys ...string) *WebSocketAudioStream {
 	audioChan := make(chan []byte, 100)
 	sess := &wsSession{
 		conn:       conn,
@@ -757,7 +762,7 @@ func startWebSocketStream(conn *websocket.Conn, textChan <-chan string, autoFlus
 	go func() {
 		defer sess.wg.Done()
 		defer close(audioChan)
-		sess.finish(sess.readAudio(audioChan))
+		sess.finish(sess.readAudio(audioChan, keys))
 		<-sess.released
 	}()
 

@@ -178,7 +178,8 @@ func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOption
 
 // sendOpHeader is sendOp that also returns the headers of the response.
 func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []RequestOptions, result any) (http.Header, error) {
-	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
+	o := mergeOptions(opts)
+	status, header, body, err := c.exchange(ctx, op, o)
 	if err != nil {
 		return nil, err
 	}
@@ -186,31 +187,45 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
 			return header, nil
 		}
-		return nil, unexpected(op, status, header, body, "a body that is not JSON")
+		return nil, c.unexpected(o, op, status, header, body, "a body that is not JSON")
 	}
 	if op.credential != "" {
 		if !isObject(body) {
-			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
+			return nil, c.unexpected(o, op, status, header, nil, "a body that is not a JSON object")
 		}
 		if value, _ := unionTag(body, op.credential); value == "" {
-			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
+			return nil, c.unexpected(o, op, status, header, nil, fmt.Sprintf("no %q", op.credential))
 		}
 	}
 	// isObject has checked the syntax, and the types' UnmarshalJSON
 	// tolerate a value of another type, so Unmarshal fails only for a
 	// result that is not a generated type.
 	if !isObject(body) || json.Unmarshal(body, result) != nil {
-		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
+		return nil, c.unexpected(o, op, status, header, body, "a body that is not a JSON object")
 	}
 	return header, nil
 }
 
-// maskKey replaces the configured key in messages for Agents and Client.Request.
-func maskKey(msg, key string) string {
-	if key == "" {
-		return msg
+// maskKey replaces the client's key and any bearer key used for this call.
+func maskKey(msg string, keys ...string) string {
+	for _, key := range keys {
+		if key != "" {
+			msg = strings.ReplaceAll(msg, key, redacted)
+		}
 	}
-	return strings.ReplaceAll(msg, key, redacted)
+	return msg
+}
+
+func (c *Client) apiKeys(authorization string) []string {
+	scheme, key, _ := strings.Cut(strings.TrimSpace(authorization), " ")
+	key = strings.TrimSpace(key)
+	if strings.EqualFold(scheme, "Bearer") && key != "" && key != c.apiKey {
+		if len(key) > len(c.apiKey) {
+			return []string{key, c.apiKey}
+		}
+		return []string{c.apiKey, key}
+	}
+	return []string{c.apiKey}
 }
 
 // Wrap errors such as a file reader's without changing the caller's error.
@@ -255,13 +270,21 @@ func inputErrorf(format string, args ...any) error {
 
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
-func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
-	return &APIError{
+func (c *Client) unexpected(o callOptions, op *operation, status int, header http.Header, body []byte, problem string) error {
+	keys := []string{c.apiKey}
+	for name, value := range o.headers {
+		if strings.EqualFold(name, "Authorization") {
+			keys = c.apiKeys(value)
+		}
+	}
+	api := &APIError{
 		StatusCode: status,
 		Message:    fmt.Sprintf("%s answered %d with %s", op.endpoint(), status, problem),
 		Body:       string(body),
 		Header:     header,
 	}
+	api.maskKeys(keys...)
+	return api
 }
 
 func isObject(body []byte) bool {
@@ -324,6 +347,11 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 		}
 		delay, again := retryDelay(err, op, retries)
 		if !again || retries >= maxRetries || ctx.Err() != nil {
+			// retryDelay needs the reason as the server sent it.
+			var api *APIError
+			if errors.As(err, &api) {
+				api.maskKeys(a.keys...)
+			}
 			return 0, nil, nil, err
 		}
 		timer := time.NewTimer(delay)
@@ -338,6 +366,7 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 
 // attempt is the part of a call that every attempt shares.
 type attempt struct {
+	keys        []string
 	client      *Client
 	op          *operation
 	url         string
@@ -373,9 +402,10 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	})
 	req, err := http.NewRequestWithContext(attemptCtx, op.method, a.url, reader)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("fishaudio: cannot build %s: %w", op.endpoint(), err)
+		return 0, nil, nil, fmt.Errorf("fishaudio: cannot build %s: %w", op.endpoint(), maskURLError(err, c.apiKey))
 	}
 	a.setHeaders(req)
+	a.keys = c.apiKeys(req.Header.Get("Authorization"))
 	if op.retry == retryNever {
 		hideIdempotencyKey(req.Header)
 	}
@@ -405,8 +435,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header.Set("Location", shown)
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
-			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), shown), c.apiKey),
+			Message: fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
+				op.endpoint(), shown),
 			Body:   string(data),
 			Header: header,
 		}
@@ -419,7 +449,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
-		return 0, nil, nil, buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
+		return 0, nil, nil, newAPIError(resp.StatusCode, resp.Status, string(data), resp.Header)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
@@ -429,6 +459,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 
 // failure is the error of an attempt that got no complete answer.
 func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, err error) error {
+	keys := a.keys
+	err = maskURLError(err, keys...)
 	op := a.op
 	if ctx.Err() != nil {
 		// The caller canceled or its deadline passed.
@@ -444,13 +476,13 @@ func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, 
 		// as ResponseHeaderTimeout.
 		msg := fmt.Sprintf("%s did not answer within %s. Set RequestOptions.Timeout to wait longer%s",
 			op.endpoint(), limit, check)
-		msg = maskKey(msg, a.client.apiKey)
+		msg = maskKey(msg, keys...)
 		return &timeoutError{msg: msg, err: err, conn: &APIConnectionError{err: err, msg: msg, timeout: true}}
 	}
 	// A failed attempt that got no response, or whose response was lost
 	// before its end. It is sent again for a read.
 	err = fmt.Errorf("%s: connection failed: %w%s", op.endpoint(), err, check)
-	return &APIConnectionError{err: err, msg: maskKey(err.Error(), a.client.apiKey)}
+	return &APIConnectionError{err: err, msg: maskKey(err.Error(), keys...)}
 }
 
 // timeoutError is an attempt that did not get its answer within its time

@@ -229,7 +229,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 
 	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", maskURLError(err, c.apiKey))
 	}
 
 	// Set headers
@@ -324,7 +324,7 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, requestFailed(req.Context(), resp, err, note.text())
+		return nil, c.requestFailed(req.Context(), resp, err, note.text())
 	}
 	if resp.StatusCode >= 400 {
 		return nil, c.responseError(resp)
@@ -336,7 +336,7 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 func (c *Client) responseError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
 	bodyBytes, _ := io.ReadAll(resp.Body)
-	return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+	return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header, c.apiKey)
 }
 
 // doJSONRequest performs an HTTP request and decodes the JSON response.
@@ -348,7 +348,7 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	defer func() { _ = resp.Body.Close() }()
 
 	if result != nil {
-		return decodeObject(resp, result)
+		return decodeObject(resp, result, c.apiKey)
 	}
 
 	return nil
@@ -363,16 +363,18 @@ const maxNotObjectBody = 64 << 10
 // a proxy's HTML page sent with 200, gives an *APIError with the response's
 // status and headers and at most maxNotObjectBody bytes of the body, as the
 // body holds no result. The body is read only until that is known.
-func decodeObject(resp *http.Response, result any) error {
+func decodeObject(resp *http.Response, result any, keys ...string) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
 	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
 	notObject := func() error {
-		return &APIError{
+		api := &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    "the response body is not a JSON object",
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
+		api.maskKeys(keys...)
+		return api
 	}
 	for skipped := 0; ; skipped++ {
 		b, err := r.ReadByte()
