@@ -86,9 +86,9 @@ func isCommentSafe(c byte) bool {
 // Audio SDKs, so an app can name itself without hiding which SDK made the
 // request.
 func userAgentWith(caller string) string {
-	caller = strings.Trim(caller, " \t")
+	caller = strings.TrimSpace(caller)
 	if caller == userAgent || strings.HasPrefix(caller, userAgent+" ") {
-		caller = strings.Trim(caller[len(userAgent):], " \t")
+		caller = strings.TrimSpace(caller[len(userAgent):])
 	}
 	if caller == "" {
 		return userAgent
@@ -260,20 +260,6 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 	return req, nil
 }
 
-// validHeaderName checks the RFC 7230 token rule used by net/http.
-func validHeaderName(name string) bool {
-	for i := 0; i < len(name); i++ {
-		b := name[i]
-		if 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' {
-			continue
-		}
-		if strings.IndexByte("!#$%&'*+-.^_`|~", b) < 0 {
-			return false
-		}
-	}
-	return name != ""
-}
-
 func checkHeaderValues(header http.Header) error {
 	if problem := headerProblem(header); problem != "" {
 		return inputErrorf("fishaudio: %s", problem)
@@ -284,18 +270,41 @@ func checkHeaderValues(header http.Header) error {
 // headerProblem names the offending header but never prints its value.
 func headerProblem(header http.Header) string {
 	for name, values := range header {
-		if !validHeaderName(name) {
-			return fmt.Sprintf("%q is not a valid header name", name)
+		if problem := headerFieldProblem(name, values, false); problem != "" {
+			return problem
 		}
-		for _, value := range values {
-			for i := 0; i < len(value); i++ {
-				b := value[i]
-				if b == '\r' || b == '\n' {
-					return fmt.Sprintf("header %q value contains a line break (CR or LF)", name)
-				}
-				if b == 0x7f || b < ' ' && b != '\t' {
-					return fmt.Sprintf("header %q value contains a control character", name)
-				}
+	}
+	return ""
+}
+
+// Check the RFC 7230 token rule before comparing names. A malformed name
+// may include a credential after the first invalid character.
+func headerFieldProblem(name string, values []string, caller bool) string {
+	if name == "" {
+		return "header name is empty"
+	}
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' {
+			continue
+		}
+		if strings.IndexByte("!#$%&'*+-.^_`|~", b) < 0 {
+			return fmt.Sprintf("header name contains an invalid character after %q", name[:i])
+		}
+	}
+	// userAgentWith trims the caller's value. Check final headers as sent.
+	trim := caller && strings.EqualFold(name, "User-Agent")
+	for _, value := range values {
+		if trim {
+			value = strings.TrimSpace(value)
+		}
+		for i := 0; i < len(value); i++ {
+			b := value[i]
+			if b == '\r' || b == '\n' {
+				return fmt.Sprintf("header %q value contains a line break (CR or LF)", name)
+			}
+			if b == 0x7f || b < ' ' && b != '\t' {
+				return fmt.Sprintf("header %q value contains a control character", name)
 			}
 		}
 	}

@@ -144,7 +144,10 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 	if model == "" {
 		model = ASRModelTranscribeStream2
 	}
-	header := handshakeHeader(opts.Header, s.client.apiKey, string(model))
+	header, err := handshakeHeader(opts.Header, s.client.apiKey, string(model))
+	if err != nil {
+		return nil, err
+	}
 
 	conn, resp, err := dialRealtime(ctx, s.client.baseURL, asrRealtimePath, header, opts)
 	if err != nil {
@@ -219,8 +222,7 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 }
 
 // dialRealtime opens the WebSocket of a realtime session at path, with the
-// read limit of opts. Invalid headers return an input error before dialing.
-// A refused upgrade is the error of its HTTP status
+// read limit of opts. A refused upgrade is the error of its HTTP status
 // (*AuthenticationError, *RateLimitError, ...), as on the HTTP API; any other
 // failure is a *WebSocketError, whose Err is an *APIConnectionError when the
 // connection could not be opened on its own, and matches ctx's error when ctx
@@ -228,9 +230,6 @@ func (s *ASRService) StreamWebSocket(ctx context.Context, audio <-chan []byte, p
 func dialRealtime(ctx context.Context, baseURL, path string, header http.Header, opts *WebSocketOptions) (*websocket.Conn, *http.Response, error) {
 	wsURL := strings.Replace(strings.Replace(baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + path
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
-	if _, invalid := err.(*inputError); invalid {
-		return nil, nil, err
-	}
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
@@ -244,7 +243,7 @@ func dialRealtime(ctx context.Context, baseURL, path string, header http.Header,
 			return nil, nil, apiErr
 		}
 		ended, err := startupError(ctx, err)
-		if !ended && resp == nil {
+		if _, invalid := err.(*inputError); !ended && !invalid && resp == nil {
 			// Err holds an *APIConnectionError around the dial's error.
 			err = newAPIConnectionError(err)
 		}

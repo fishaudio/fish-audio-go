@@ -17,7 +17,8 @@ import (
 
 // FishAudioError marks the error types of the SDK: *APIError and the typed
 // errors that wrap it, *APIConnectionError, *WebSocketError, *ASRRealtimeError,
-// *BatchTimeoutError, and the errors of client.Agents's own checks of a call.
+// *BatchTimeoutError, the errors of client.Agents's own checks of a call,
+// and input errors for invalid header names or values on any service.
 // Match it with errors.As. Not every error a call returns is one: an ended
 // context of the caller's, some checks of a call's arguments, and some
 // failures while a response that has arrived is read come without it, so
@@ -187,7 +188,8 @@ func (e *ServerError) Unwrap() error {
 	return e.APIError
 }
 
-// WebSocketError is a WebSocket failure.
+// WebSocketError is a WebSocket failure. All streams return an input error
+// directly if a header name or value is invalid before the handshake.
 //
 // On a TTS WebSocket stream it is the error of a stream that the server ended
 // with an error. For a server "error" message, Message is the message's text,

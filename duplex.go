@@ -113,7 +113,11 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 		return nil, fmt.Errorf("failed to marshal session.start: %w", err)
 	}
 
-	header := handshakeHeader(opts.Header, s.client.apiKey, "")
+	header, err := handshakeHeader(opts.Header, s.client.apiKey, "")
+	if err != nil {
+		return nil, err
+	}
+
 	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts)
 	if err != nil {
 		return nil, err

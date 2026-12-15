@@ -66,7 +66,7 @@ func TestWebSocketOptionsHeader_OnBothHandshakes(t *testing.T) {
 		},
 		{
 			name:   "User-Agent is appended",
-			header: http.Header{"User-Agent": {"my-app/2.0"}},
+			header: http.Header{"User-Agent": {"my-app/2.0\n"}},
 			check: func(t *testing.T, _ string, h http.Header) {
 				if got, want := h.Get("User-Agent"), userAgent+" my-app/2.0"; got != want {
 					t.Errorf("User-Agent = %q, want %q", got, want)
@@ -132,9 +132,13 @@ func TestWebSocketInvalidHeaders(t *testing.T) {
 	}{
 		{"extra", "test-key", http.Header{"X-Test": {"ok", "a\r\nb"}}, `fishaudio: header "X-Test" value contains a line break (CR or LF)`},
 		{"authorization", "test-key", http.Header{"Authorization": {"Bearer bad\rtoken"}}, `fishaudio: header "Authorization" value contains a line break (CR or LF)`},
+		{"discarded-model", "test-key", http.Header{"Model": {"a\r\nb"}}, `fishaudio: header "Model" value contains a line break (CR or LF)`},
+		{"earlier-authorization", "test-key", http.Header{"Authorization": {"Bearer bad\r\ntoken", "Bearer good"}}, `fishaudio: header "Authorization" value contains a line break (CR or LF)`},
+		{"folded-name", "test-key", http.Header{"Uſer-Agent": {"app"}}, `fishaudio: header name contains an invalid character after "U"`},
+		{"secret-in-name", "test-key", http.Header{"Authorization: Bearer sk-secret": nil}, `fishaudio: header name contains an invalid character after "Authorization"`},
 		{"api-key", "a\nb", nil, `fishaudio: header "Authorization" value contains a line break (CR or LF)`},
-		{"user-agent", "test-key", http.Header{"User-Agent": {"app\r"}}, `fishaudio: header "User-Agent" value contains a line break (CR or LF)`},
-		{"name", "test-key", http.Header{"Bad Key": {"secret"}}, `fishaudio: "Bad Key" is not a valid header name`},
+		{"user-agent", "test-key", http.Header{"User-Agent": {"app\rx"}}, `fishaudio: header "User-Agent" value contains a line break (CR or LF)`},
+		{"name", "test-key", http.Header{"Bad Key": {"secret"}}, `fishaudio: header name contains an invalid character after "Bad"`},
 		{"control", "test-key", http.Header{"X-Test": {"a\x01b"}}, `fishaudio: header "X-Test" value contains a control character`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

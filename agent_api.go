@@ -284,6 +284,17 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 	if err != nil {
 		return 0, nil, nil, err
 	}
+	// Check the merged options before Set folds names or replaces a key.
+	for name, value := range o.headers {
+		if problem := headerFieldProblem(name, []string{value}, true); problem != "" {
+			return 0, nil, nil, inputErrorf("fishaudio: %s: %s", op.endpoint(), problem)
+		}
+	}
+	if key, ok := o.idempotencyKey.Get(); ok {
+		if problem := headerFieldProblem("Idempotency-Key", []string{key}, true); problem != "" {
+			return 0, nil, nil, inputErrorf("fishaudio: %s: %s", op.endpoint(), problem)
+		}
+	}
 	query := buildQuery(op, o)
 	body, contentType, err := buildBody(op, o)
 	if err != nil {

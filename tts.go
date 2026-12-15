@@ -659,12 +659,12 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	// Build WebSocket URL from baseURL
 	wsURL := strings.Replace(strings.Replace(s.client.baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + "/v1/tts/live"
 
-	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
-
-	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
-	if _, invalid := err.(*inputError); invalid {
+	header, err := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
+	if err != nil {
 		return nil, err
 	}
+
+	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			refused := err
@@ -690,7 +690,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			return nil, fmt.Errorf("websocket dial failed: %w", refused)
 		}
 		ended, err := startupError(ctx, err)
-		if ended || resp != nil {
+		if _, invalid := err.(*inputError); ended || invalid || resp != nil {
 			return nil, fmt.Errorf("websocket dial failed: %w", err)
 		}
 		return nil, failedWith(err, "websocket dial failed: "+err.Error())
@@ -1093,7 +1093,12 @@ func (s *WebSocketAudioStream) Done() <-chan struct{} {
 // extra headers (WebSocketOptions.Header), then auth, User-Agent and model.
 // A caller's Authorization replaces the API key; model is always the one
 // given here. A caller's User-Agent is appended to the SDK's.
-func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
+func handshakeHeader(extra http.Header, apiKey, model string) (http.Header, error) {
+	for name, values := range extra {
+		if problem := headerFieldProblem(name, values, true); problem != "" {
+			return nil, inputErrorf("fishaudio: %s", problem)
+		}
+	}
 	header := http.Header{}
 	var userAgentKeys, authorizationKeys []string
 	for k, v := range extra {
@@ -1132,7 +1137,7 @@ func handshakeHeader(extra http.Header, apiKey, model string) http.Header {
 	if model != "" {
 		header.Set("model", model)
 	}
-	return header
+	return header, checkHeaderValues(header)
 }
 
 // closeDialOnCancel makes the end of ctx interrupt dialer's dial, the HTTP
