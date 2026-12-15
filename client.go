@@ -348,7 +348,7 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	defer func() { _ = resp.Body.Close() }()
 
 	if result != nil {
-		return decodeObject(resp, result, c.apiKey)
+		return decodeObject(resp, result)
 	}
 
 	return nil
@@ -363,18 +363,16 @@ const maxNotObjectBody = 64 << 10
 // a proxy's HTML page sent with 200, gives an *APIError with the response's
 // status and headers and at most maxNotObjectBody bytes of the body, as the
 // body holds no result. The body is read only until that is known.
-func decodeObject(resp *http.Response, result any, keys ...string) error {
+func decodeObject(resp *http.Response, result any) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
 	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
 	notObject := func() error {
-		api := &APIError{
+		return &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    "the response body is not a JSON object",
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
-		api.maskKeys(keys...)
-		return api
 	}
 	for skipped := 0; ; skipped++ {
 		b, err := r.ReadByte()

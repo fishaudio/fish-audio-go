@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,12 +73,28 @@ func checkPrintedError(t *testing.T, err error) {
 	if err == nil {
 		t.Fatal("missing error")
 	}
-	for ; err != nil; err = errors.Unwrap(err) {
-		if reflect.TypeOf(err).Kind() == reflect.Pointer {
-			checkPrinting(t, err)
-		} else {
-			checkPrinting(t, &err)
-		}
+	var buf bytes.Buffer
+	buf.WriteString(err.Error())
+	fmt.Fprintf(&buf, " %v %s", err, err)
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("request failed", "error", err)
+	}
+	var api *APIError
+	if errors.As(err, &api) {
+		buf.WriteString(api.Message)
+	}
+	switch e := err.(type) {
+	case *WebSocketError:
+		buf.WriteString(e.Message)
+	case *ASRRealtimeError:
+		buf.WriteString(e.Message)
+	case *DuplexError:
+		buf.WriteString(e.Message)
+	case *websocket.CloseError:
+		buf.WriteString(e.Text)
+	}
+	if strings.Contains(buf.String(), printKey) || strings.Contains(buf.String(), callKey) {
+		t.Errorf("%T shows a key: %s", err, buf.String())
 	}
 }
 
@@ -153,6 +171,7 @@ func TestCredentialStatus(t *testing.T) {
 					t.Error("wrong authorization")
 				}
 				w.Header().Set("Content-Type", tc.kind)
+				w.Header().Set("X-Request-Id", printKey)
 				w.WriteHeader(tc.status)
 				_, _ = w.Write([]byte(tc.body))
 			}))
@@ -166,9 +185,9 @@ func TestCredentialStatus(t *testing.T) {
 					if !errors.As(err, &api) || api.StatusCode != tc.status {
 						t.Fatalf("wrong status: %v", err)
 					}
-					checkPrinting(t, api)
-					if api.Message != tc.message || api.Body != strings.ReplaceAll(tc.body, printKey, "[redacted]") || !strings.Contains(err.Error(), tc.message) {
-						t.Errorf("message %q, body %q", api.Message, api.Body)
+					checkPrintedError(t, api)
+					if api.Message != tc.message || api.Body != tc.body || api.Header.Get("X-Request-Id") != printKey || !strings.Contains(err.Error(), tc.message) {
+						t.Errorf("message %q, body %q, header %v", api.Message, api.Body, api.Header)
 					}
 				})
 			}
@@ -197,7 +216,7 @@ func TestCredentialConnection(t *testing.T) {
 				if !errors.As(err, &ce) || ce.Timeout() != (tc.name == "timeout") {
 					t.Fatalf("wrong connection error: %v", err)
 				}
-				checkPrinting(t, ce)
+				checkPrintedError(t, ce)
 				var u *url.Error
 				if !p.ws && (!errors.As(err, &u) || !strings.Contains(u.URL, "api_key=[redacted]&other=keep")) {
 					t.Errorf("URL: %v", u)
@@ -212,7 +231,7 @@ func TestCredentialExtraErrors(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if status == 302 {
-					w.Header().Set("Location", "/next")
+					w.Header().Set("Location", "/next/"+printKey+"/"+callKey)
 				}
 				w.Header().Set("X-Request-Id", printKey)
 				w.WriteHeader(status)
@@ -221,10 +240,15 @@ func TestCredentialExtraErrors(t *testing.T) {
 			defer server.Close()
 			c := NewClient(WithBaseURL(server.URL), WithAPIKey(printKey), WithMaxRetries(0))
 			ctx := context.Background()
-			_, err := c.Agents.Get(ctx, "a")
+			opts := RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + callKey}}
+			_, err := c.Agents.Get(ctx, "a", opts)
 			checkPrintedError(t, err)
+			var api *APIError
+			if !errors.As(err, &api) || api.Body != `[{"message":"Bearer `+callKey+`"}]` || api.Header.Get("X-Request-Id") != printKey {
+				t.Errorf("unexpected response: %#v", api)
+			}
 			if status == 200 {
-				_, err = c.Agents.List(ctx, nil, RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + callKey}})
+				_, err = c.Agents.List(ctx, nil, opts)
 				checkPrintedError(t, err)
 				_, err = c.Voices.Get(ctx, "v")
 				checkPrintedError(t, err)
@@ -235,24 +259,32 @@ func TestCredentialExtraErrors(t *testing.T) {
 
 func TestCredentialOverride(t *testing.T) {
 	const auth = "Bearer " + callKey
+	body := fmt.Sprintf(`{"message":"%s %s","reason":"%s","errors":[{"message":"%s"}],"other":"keep"}`, printKey, callKey, printKey, callKey)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != auth {
 			t.Error("wrong authorization")
 		}
+		w.Header().Set("X-Request-Id", callKey)
 		w.WriteHeader(422)
-		_, _ = fmt.Fprintf(w, `{"message":"%s %s","reason":"%s","errors":[{"message":"%s"}],"other":"keep"}`, printKey, callKey, printKey, callKey)
+		_, _ = io.WriteString(w, body)
 	}))
 	defer server.Close()
 	c := NewClient(WithAPIKey(printKey), WithBaseURL(server.URL))
 	ctx := context.Background()
 	_, err := c.Agents.Get(ctx, "a", RequestOptions{AdditionalHeaders: map[string]string{"authorization": auth}})
-	checkPrintedError(t, err)
-	var api *APIError
-	if !errors.As(err, &api) || api.Body != `{"message":"[redacted] [redacted]","reason":"[redacted]","errors":[{"message":"[redacted]"}],"other":"keep"}` {
-		t.Errorf("unexpected body: %+v", api)
+	check := func(err error) {
+		t.Helper()
+		checkPrintedError(t, err)
+		var api *APIError
+		if !errors.As(err, &api) || api.Message != "[redacted] [redacted]" || api.Body != body ||
+			api.Header.Get("X-Request-Id") != callKey || api.RequestID != callKey || api.Reason != printKey ||
+			len(api.Errors) != 1 || api.Errors[0].Message != callKey {
+			t.Errorf("unexpected response: %#v", api)
+		}
 	}
+	check(err)
 	_, err = c.ASR.StreamWebSocket(ctx, make(chan []byte), nil, &WebSocketOptions{Header: http.Header{"authorization": {auth}}})
-	checkPrintedError(t, err)
+	check(err)
 }
 
 func TestCredentialStreams(t *testing.T) {
@@ -377,7 +409,7 @@ func TestCredentialModelWarning(t *testing.T) {
 	for len(capture.modelWarnings()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	if got := capture.modelWarnings(); len(got) != 1 || got[0][1] != "[redacted]" {
+	if got := capture.modelWarnings(); len(got) != 1 || got[0][1] != printKey {
 		t.Errorf("warnings: %v", got)
 	}
 }
@@ -394,10 +426,109 @@ func TestCredentialTransportMessage(t *testing.T) {
 			if !errors.As(err, &ce) || !strings.Contains(ce.Error(), "Bearer [redacted]") || strings.Contains(err.Error(), printKey) {
 				t.Errorf("%v", err)
 			}
-			checkPrinting(t, err)
+			checkPrintedError(t, err)
 			if ce != nil {
-				checkPrinting(t, ce)
+				checkPrintedError(t, ce)
 			}
 		})
+	}
+}
+
+func TestCredentialShortKey(t *testing.T) {
+	const body = "{\"message\":\"bad 1\", \"count\":10}\n"
+	header := http.Header{"Retry-After": {"10"}, "X-Request-Id": {"request-1"}}
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 429, Header: header.Clone(), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	c := NewClient(WithAPIKey("1"), WithBaseURL("http://127.0.0.1"), WithHTTPClient(&http.Client{Transport: rt}), WithMaxRetries(0))
+	_, err := c.Agents.Get(context.Background(), "a")
+	var api *APIError
+	if !errors.As(err, &api) || api.Message != "bad [redacted]" || api.Body != body || !reflect.DeepEqual(api.Header, header) || api.RequestID != "request-1" {
+		t.Fatalf("unexpected response: %#v", api)
+	}
+	if wait, ok := api.RetryAfter.Get(); !ok || wait != 10*time.Second {
+		t.Errorf("RetryAfter: %v", api.RetryAfter)
+	}
+}
+
+func runTwoCalls(call func()) {
+	var wg sync.WaitGroup
+	wg.Add(2)
+	for range 2 {
+		go func() {
+			defer wg.Done()
+			call()
+		}()
+	}
+	wg.Wait()
+}
+
+func TestCredentialSharedCloseError(t *testing.T) {
+	// After the start message, drop TCP without a close frame. Gorilla
+	// returns the same *CloseError to both readers.
+	c, _ := wsEndServer(t, func(conn *websocket.Conn) { _ = conn.Close() })
+	runTwoCalls(func() {
+		s, err := c.TTS.StreamWebSocket(context.Background(), make(chan string), nil, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, err = s.Collect()
+		_ = s.Close()
+		if !websocket.IsCloseError(err, websocket.CloseAbnormalClosure) {
+			t.Errorf("unexpected stream error: %v", err)
+		}
+	})
+}
+
+func TestCredentialSharedAPIError(t *testing.T) {
+	shared := &APIError{StatusCode: 400, Message: "sample"}
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, shared })
+	c := NewClient(WithAPIKey(printKey), WithBaseURL("http://127.0.0.1"), WithHTTPClient(&http.Client{Transport: rt}), WithMaxRetries(0))
+	runTwoCalls(func() {
+		_, err := c.Agents.Get(context.Background(), "a")
+		if !errors.Is(err, shared) {
+			t.Errorf("lost transport error: %v", err)
+		}
+	})
+}
+
+func TestCredentialSharedURLError(t *testing.T) {
+	const target = "http://127.0.0.1/?key=" + printKey
+	shared := &url.Error{Op: "read", URL: target, Err: io.ErrUnexpectedEOF}
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(&errAfter{err: shared})}, nil
+	})
+	c := NewClient(WithAPIKey(printKey), WithBaseURL("http://127.0.0.1"), WithHTTPClient(&http.Client{Transport: rt}), WithMaxRetries(0))
+	runTwoCalls(func() {
+		_, err := c.Agents.Get(context.Background(), "a")
+		var u *url.Error
+		if !errors.As(err, &u) || !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("lost read error: %v", err)
+		}
+	})
+	if shared.URL != target {
+		t.Errorf("changed the reader's URL to %q", shared.URL)
+	}
+}
+
+type proxyError string
+
+func (e proxyError) Error() string { return string(e) }
+
+func TestCredentialConnectionGoSyntax(t *testing.T) {
+	// Voices wraps the transport error directly. A value error, unlike
+	// a pointer, prints its contents inside the struct with %#v.
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, proxyError("proxy refused " + r.Header.Get("Authorization"))
+	})
+	c := NewClient(WithAPIKey(printKey), WithBaseURL("http://127.0.0.1"), WithHTTPClient(&http.Client{Transport: rt}))
+	err := c.Voices.Update(context.Background(), "v", &UpdateVoiceParams{Title: "t"})
+	var ce *APIConnectionError
+	if !errors.As(err, &ce) {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%#v", ce); strings.Contains(got, printKey) {
+		t.Errorf("connection error shows key: %s", got)
 	}
 }

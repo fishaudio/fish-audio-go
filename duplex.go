@@ -800,7 +800,6 @@ func (s *DuplexStream) readLoop(keys []string) {
 				// The session is over. Send nothing more, and wait for the
 				// close frame to report its code with the error.
 				fatal = true
-				e.Code = maskKey(e.Code, keys...)
 				e.Message = maskKey(e.Message, keys...)
 				cause = e
 				s.mu.Lock()

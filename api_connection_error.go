@@ -75,7 +75,11 @@ func (e *APIConnectionError) IsFishAudioError() {}
 // Mask the URL before wrapping it: errors.Unwrap exposes the *url.Error too.
 func maskURLError(err error, keys ...string) error {
 	if u, ok := err.(*url.Error); ok {
-		u.URL = maskKey(u.URL, keys...)
+		if masked := maskKey(u.URL, keys...); masked != u.URL {
+			cp := *u
+			cp.URL = masked
+			return &cp
+		}
 	}
 	return err
 }

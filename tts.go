@@ -581,7 +581,11 @@ func (w *wsSession) readAudio(audioChan chan<- []byte, keys []string) error {
 			// The connection ended before the server's finish message.
 			// That is an error whatever the close code.
 			if closeErr, ok := err.(*websocket.CloseError); ok {
-				closeErr.Text = maskKey(closeErr.Text, keys...)
+				if masked := maskKey(closeErr.Text, keys...); masked != closeErr.Text {
+					cp := *closeErr
+					cp.Text = masked
+					return &cp
+				}
 			}
 			return err
 		}

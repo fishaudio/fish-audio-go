@@ -723,7 +723,7 @@ func (s *ASRRealtimeStream) readLoop(keys []string) {
 				// On its own goroutine: a log handler that blocks must not
 				// hold the session, or its end, back.
 				served, _ := e.Config["model"].(string)
-				go warnIfOtherModel(s.model, served, e.SessionID, keys)
+				go warnIfOtherModel(s.model, served, e.SessionID)
 				close(s.started)
 			}
 		}
@@ -855,9 +855,9 @@ func asrCloseError(err error, lastError ASRErrorEvent, fatal bool, keys []string
 	}
 
 	result := &ASRRealtimeError{
-		ErrorType: maskKey(lastError.ErrorType, keys...),
+		ErrorType: lastError.ErrorType,
 		Code:      lastError.Code,
-		RequestID: maskKey(lastError.RequestID, keys...),
+		RequestID: lastError.RequestID,
 	}
 	if closed {
 		result.CloseCode = closeErr.Code
@@ -1018,7 +1018,7 @@ func (s *ASRRealtimeStream) sendFailed(err error) {
 // know: it serves the session with transcribe-stream-1 and bills it as such,
 // so a misspelled name would otherwise go unnoticed. The legacy name of
 // transcribe-stream-1 is served by it on purpose.
-func warnIfOtherModel(asked ASRModel, served, sessionID string, keys []string) {
+func warnIfOtherModel(asked ASRModel, served, sessionID string) {
 	// As the server reads the header: without the spaces and tabs around it.
 	asked = ASRModel(strings.Trim(string(asked), " \t"))
 	if served == "" || served == string(asked) {
@@ -1029,7 +1029,7 @@ func warnIfOtherModel(asked ASRModel, served, sessionID string, keys []string) {
 	}
 	slog.Warn("fishaudio: the realtime speech-to-text session is served by another model than the one asked for; check the spelling of ASRRealtimeParams.Model",
 		slog.String("asked", string(asked)),
-		slog.String("served", maskKey(served, keys...)),
-		slog.String("session_id", maskKey(sessionID, keys...)),
+		slog.String("served", served),
+		slog.String("session_id", sessionID),
 	)
 }

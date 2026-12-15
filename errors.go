@@ -605,33 +605,8 @@ func isSpace(r rune) bool { return unicode.IsSpace(r) || (0x1c <= r && r <= 0x1f
 // strip is s without leading and trailing whitespace (isSpace).
 func strip(s string) string { return strings.TrimFunc(s, isSpace) }
 
-// A server can echo Authorization in the body, the parsed fields or a header.
-func (e *APIError) maskKeys(keys ...string) {
-	e.Message = maskKey(e.Message, keys...)
-	e.Body = maskKey(e.Body, keys...)
-	e.Reason = maskKey(e.Reason, keys...)
-	e.RequestID = maskKey(e.RequestID, keys...)
-	for i := range e.Errors {
-		f := &e.Errors[i]
-		f.Field = maskKey(f.Field, keys...)
-		f.In = maskKey(f.In, keys...)
-		f.Code = maskKey(f.Code, keys...)
-		f.Message = maskKey(f.Message, keys...)
-	}
-	e.Header = e.Header.Clone()
-	for name, values := range e.Header {
-		for i, v := range values {
-			values[i] = maskKey(v, keys...)
-		}
-		if masked := maskKey(name, keys...); masked != name {
-			delete(e.Header, name)
-			e.Header[masked] = values
-		}
-	}
-}
-
 // newAPIError creates the appropriate error type based on status code. Its
-// Message and Body omit the API key if the server echoed it.
+// Message is the API's reason (apiErrorMessage); Body is the body as received.
 func newAPIError(statusCode int, status, body string, header http.Header, keys ...string) error {
 	return buildAPIError(statusCode, status, body, header, false, keys...)
 }
@@ -649,14 +624,11 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, keys ...string) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    apiErrorMessage(statusCode, status, body, header, mayBeCut),
+		Message:    maskKey(apiErrorMessage(statusCode, status, body, header, mayBeCut), keys...),
 		Body:       body,
 		Header:     header,
 	}
 	addErrorDetails(base, body, header)
-	if len(keys) > 0 {
-		base.maskKeys(keys...)
-	}
 
 	switch statusCode {
 	case 400:

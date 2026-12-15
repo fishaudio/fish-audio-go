@@ -70,13 +70,12 @@ func list[T any](ctx context.Context, c *Client, op *operation, items string, op
 }
 
 func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error) {
-	o := mergeOptions(l.opts)
-	status, header, body, err := l.client.exchange(ctx, op, o)
+	status, header, body, err := l.client.exchange(ctx, op, mergeOptions(l.opts))
 	if err != nil {
 		return nil, err
 	}
 	if !isObject(body) {
-		return nil, l.client.unexpected(o, op, status, header, body, "a body that is not a JSON object")
+		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
 	}
 	var envelope map[string]json.RawMessage
 	_ = json.Unmarshal(body, &envelope)
@@ -86,7 +85,7 @@ func (l *pageList[T]) fetch(ctx context.Context, op *operation) (*Page[T], error
 	// tolerate a value of another type, so the list fails only when it is
 	// not a list.
 	if !ok || len(items) == 0 || items[0] != '[' || json.Unmarshal(items, &page.Items) != nil {
-		return nil, l.client.unexpected(o, op, status, header, body, fmt.Sprintf("no list in %q", l.items))
+		return nil, unexpected(op, status, header, body, fmt.Sprintf("no list in %q", l.items))
 	}
 	// A paging field of another type counts as absent: the list ends.
 	_ = json.Unmarshal(envelope["has_more"], &page.HasMore)

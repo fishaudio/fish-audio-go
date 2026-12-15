@@ -288,7 +288,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	}
 
 	var result Voice
-	if err := decodeObject(resp, &result, s.client.apiKey); err != nil {
+	if err := decodeObject(resp, &result); err != nil {
 		return nil, err
 	}
 

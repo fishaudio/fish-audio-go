@@ -178,8 +178,7 @@ func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOption
 
 // sendOpHeader is sendOp that also returns the headers of the response.
 func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []RequestOptions, result any) (http.Header, error) {
-	o := mergeOptions(opts)
-	status, header, body, err := c.exchange(ctx, op, o)
+	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
 	if err != nil {
 		return nil, err
 	}
@@ -187,21 +186,21 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
 			return header, nil
 		}
-		return nil, c.unexpected(o, op, status, header, body, "a body that is not JSON")
+		return nil, unexpected(op, status, header, body, "a body that is not JSON")
 	}
 	if op.credential != "" {
 		if !isObject(body) {
-			return nil, c.unexpected(o, op, status, header, nil, "a body that is not a JSON object")
+			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
 		}
 		if value, _ := unionTag(body, op.credential); value == "" {
-			return nil, c.unexpected(o, op, status, header, nil, fmt.Sprintf("no %q", op.credential))
+			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
 		}
 	}
 	// isObject has checked the syntax, and the types' UnmarshalJSON
 	// tolerate a value of another type, so Unmarshal fails only for a
 	// result that is not a generated type.
 	if !isObject(body) || json.Unmarshal(body, result) != nil {
-		return nil, c.unexpected(o, op, status, header, body, "a body that is not a JSON object")
+		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
 	}
 	return header, nil
 }
@@ -270,21 +269,13 @@ func inputErrorf(format string, args ...any) error {
 
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
-func (c *Client) unexpected(o callOptions, op *operation, status int, header http.Header, body []byte, problem string) error {
-	keys := []string{c.apiKey}
-	for name, value := range o.headers {
-		if strings.EqualFold(name, "Authorization") {
-			keys = c.apiKeys(value)
-		}
-	}
-	api := &APIError{
+func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
+	return &APIError{
 		StatusCode: status,
 		Message:    fmt.Sprintf("%s answered %d with %s", op.endpoint(), status, problem),
 		Body:       string(body),
 		Header:     header,
 	}
-	api.maskKeys(keys...)
-	return api
 }
 
 func isObject(body []byte) bool {
@@ -347,11 +338,6 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 		}
 		delay, again := retryDelay(err, op, retries)
 		if !again || retries >= maxRetries || ctx.Err() != nil {
-			// retryDelay needs the reason as the server sent it.
-			var api *APIError
-			if errors.As(err, &api) {
-				api.maskKeys(a.keys...)
-			}
 			return 0, nil, nil, err
 		}
 		timer := time.NewTimer(delay)
@@ -435,8 +421,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header.Set("Location", shown)
 		return 0, nil, nil, &APIError{
 			StatusCode: resp.StatusCode,
-			Message: fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
-				op.endpoint(), shown),
+			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
+				op.endpoint(), shown), a.keys...),
 			Body:   string(data),
 			Header: header,
 		}
@@ -449,7 +435,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
-		return 0, nil, nil, newAPIError(resp.StatusCode, resp.Status, string(data), resp.Header)
+		return 0, nil, nil, buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, a.keys...)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
