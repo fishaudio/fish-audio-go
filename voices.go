@@ -121,7 +121,9 @@ type VoicesService struct {
 	client *Client
 }
 
-// List returns available voices/models.
+// List returns one page of voices: your own (SelfOnly) or those of the
+// public voice library. Request the next page while HasMore is non-nil and
+// true; read Total as a count only when TotalIsExact is non-nil and true.
 func (s *VoicesService) List(ctx context.Context, params *ListVoicesParams) (*PaginatedResponse[Voice], error) {
 	if params == nil {
 		params = &ListVoicesParams{}
