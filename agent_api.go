@@ -209,8 +209,33 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 // Overlapping matches become one [redacted], and text already replaced by
 // [redacted] is not replaced again.
 func maskKey(msg string, keys ...string) string {
+	return maskSpans(msg, false, keys)
+}
+
+// maskCutKey is maskKey for text that was cut before it was read: the start
+// of a key at its end, where a whole key can no longer be found, is masked
+// too.
+func maskCutKey(text string, keys ...string) string {
+	return maskSpans(text, true, keys)
+}
+
+func maskSpans(msg string, cut bool, keys []string) string {
 	type span struct{ start, end int }
 	var found []span
+	if cut {
+		n := 0
+		for _, key := range keys {
+			for m := len(key) - 1; m >= 4 && m > n; m-- {
+				if strings.HasSuffix(msg, key[:m]) {
+					n = m
+					break
+				}
+			}
+		}
+		if n > 0 {
+			found = append(found, span{len(msg) - n, len(msg)})
+		}
+	}
 	for _, key := range keys {
 		for i := 0; key != ""; {
 			j := strings.Index(msg[i:], key)
@@ -266,24 +291,6 @@ func maskURL(u *url.URL, keys ...string) string {
 
 // escapedRedacted is [redacted] as a URL path prints it.
 var escapedRedacted = url.PathEscape(redacted)
-
-// maskCutKey masks the start of a key at the end of text that was cut
-// before it was read, where a whole key can no longer be found.
-func maskCutKey(text string, keys ...string) string {
-	cut := 0
-	for _, key := range keys {
-		for n := len(key) - 1; n >= 4 && n > cut; n-- {
-			if strings.HasSuffix(text, key[:n]) {
-				cut = n
-				break
-			}
-		}
-	}
-	if cut == 0 {
-		return text
-	}
-	return text[:len(text)-cut] + redacted
-}
 
 func (c *Client) apiKeys(authorization string) []string {
 	// Any space or tab may follow the scheme, as on the wire.

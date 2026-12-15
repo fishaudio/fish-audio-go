@@ -690,3 +690,32 @@ func TestCredentialCutOverlap(t *testing.T) {
 		t.Errorf("cut key printed: %v", err)
 	}
 }
+
+func TestCredentialCutAndWhole(t *testing.T) {
+	const key = "sk-demo-0123456789ABCD"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(400)
+		_, _ = io.WriteString(w, strings.Repeat(" ", 1002)+key+"another")
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey(key), WithBaseURL(server.URL))
+	_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, &WebSocketOptions{Header: http.Header{"Authorization": {"Bearer ABCDanother"}}})
+	if err == nil || strings.Contains(err.Error(), "sk-demo") {
+		t.Errorf("key printed: %v", err)
+	}
+}
+
+func TestCredentialLongPlainBody(t *testing.T) {
+	_, c := newRecorder(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(400)
+		_, _ = io.WriteString(w, strings.Repeat("a", 1<<20))
+	})
+	WithAPIKey("sk-x-" + strings.Repeat("a", 40))(c)
+	_, err := c.Agents.Get(context.Background(), "a")
+	var api *APIError
+	if !errors.As(err, &api) || len([]rune(api.Message)) > 300 || !strings.HasPrefix(api.Message, "aaaa") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
