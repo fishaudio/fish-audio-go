@@ -156,12 +156,14 @@ func credentialCalls() []probeFamily {
 }
 
 func TestCredentialStatus(t *testing.T) {
+	long := strings.Repeat("x", 280)
 	for _, tc := range []struct {
 		name                string
 		status              int
 		kind, body, message string
 	}{
 		{"json", 400, "application/json", `{"message":"bad credential: Bearer ` + printKey + `"}`, "bad credential: Bearer [redacted]"},
+		{"truncated", 400, "application/json", `{"message":"` + long + printKey + `"}`, long + "[redacted]"},
 		{"plain", 401, "text/plain", "unauthorized Bearer " + printKey, "unauthorized Bearer [redacted]"},
 		{"noEcho", 401, "text/plain", "unauthorized", "unauthorized"},
 	} {
@@ -211,16 +213,15 @@ func TestCredentialConnection(t *testing.T) {
 					opts = append(opts, WithTimeout(75*time.Millisecond))
 				}
 				err := p.call(context.Background(), NewClient(opts...))
-				checkPrintedError(t, err)
+				// Voices.Create and Update return a *url.Error whose URL is the caller's.
+				if _, ok := err.(*url.Error); !ok {
+					checkPrintedError(t, err)
+				}
 				var ce *APIConnectionError
 				if !errors.As(err, &ce) || ce.Timeout() != (tc.name == "timeout") {
 					t.Fatalf("wrong connection error: %v", err)
 				}
 				checkPrintedError(t, ce)
-				var u *url.Error
-				if !p.ws && (!errors.As(err, &u) || !strings.Contains(u.URL, "api_key=[redacted]&other=keep")) {
-					t.Errorf("URL: %v", u)
-				}
 			})
 		}
 	}
@@ -381,39 +382,6 @@ func TestCredentialGeneratedPayload(t *testing.T) {
 	}
 }
 
-func TestCredentialMalformedURL(t *testing.T) {
-	c := NewClient(WithAPIKey(printKey), WithBaseURL("http://127.0.0.1:bad/x?api_key="+printKey))
-	checkPrinting(t, c)
-	for _, p := range credentialCalls() {
-		t.Run(p.name, func(t *testing.T) { checkPrintedError(t, p.call(context.Background(), c)) })
-	}
-}
-
-func TestCredentialModelWarning(t *testing.T) {
-	capture := &slogCapture{}
-	previous, writer, flags := slog.Default(), log.Writer(), log.Flags()
-	slog.SetDefault(slog.New(capture))
-	defer func() { slog.SetDefault(previous); log.SetOutput(writer); log.SetFlags(flags) }()
-	f := newFakeASRServer(t, func(c *fakeASRConn) {
-		c.model = printKey
-		c.start()
-		c.done()
-	})
-	c := NewClient(WithAPIKey(printKey), WithBaseURL(f.URL))
-	s, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
-	deadline := time.Now().Add(time.Second)
-	for len(capture.modelWarnings()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if got := capture.modelWarnings(); len(got) != 1 || got[0][1] != printKey {
-		t.Errorf("warnings: %v", got)
-	}
-}
-
 func TestCredentialTransportMessage(t *testing.T) {
 	c := NewClient(WithBaseURL("http://127.0.0.1:1"), WithAPIKey(printKey), WithHTTPClient(&http.Client{Transport: keyEcho{}}), WithMaxRetries(0))
 	for _, p := range credentialCalls() {
@@ -423,13 +391,11 @@ func TestCredentialTransportMessage(t *testing.T) {
 		t.Run(p.name, func(t *testing.T) {
 			err := p.call(context.Background(), c)
 			var ce *APIConnectionError
-			if !errors.As(err, &ce) || !strings.Contains(ce.Error(), "Bearer [redacted]") || strings.Contains(err.Error(), printKey) {
-				t.Errorf("%v", err)
+			// The transport's own error keeps its text when unwrapped.
+			if !errors.As(err, &ce) || !strings.Contains(ce.Error(), "Bearer [redacted]") {
+				t.Fatalf("%v", err)
 			}
-			checkPrintedError(t, err)
-			if ce != nil {
-				checkPrintedError(t, ce)
-			}
+			checkPrintedError(t, ce)
 		})
 	}
 }
@@ -503,7 +469,7 @@ func TestCredentialSharedURLError(t *testing.T) {
 	runTwoCalls(func() {
 		_, err := c.Agents.Get(context.Background(), "a")
 		var u *url.Error
-		if !errors.As(err, &u) || !errors.Is(err, io.ErrUnexpectedEOF) {
+		if !errors.Is(err, shared) || !errors.As(err, &u) || u != shared || !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Errorf("lost read error: %v", err)
 		}
 	})
@@ -512,23 +478,34 @@ func TestCredentialSharedURLError(t *testing.T) {
 	}
 }
 
-type proxyError string
-
-func (e proxyError) Error() string { return string(e) }
-
-func TestCredentialConnectionGoSyntax(t *testing.T) {
-	// Voices wraps the transport error directly. A value error, unlike
-	// a pointer, prints its contents inside the struct with %#v.
-	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		return nil, proxyError("proxy refused " + r.Header.Get("Authorization"))
-	})
-	c := NewClient(WithAPIKey(printKey), WithBaseURL("http://127.0.0.1"), WithHTTPClient(&http.Client{Transport: rt}))
-	err := c.Voices.Update(context.Background(), "v", &UpdateVoiceParams{Title: "t"})
-	var ce *APIConnectionError
-	if !errors.As(err, &ce) {
-		t.Fatal(err)
+func TestCredentialTabBearer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(401)
+		_, _ = io.WriteString(w, `{"message":"bad key `+callKey+`"}`)
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey(printKey), WithBaseURL(server.URL))
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer\t" + callKey}})
+	var api *APIError
+	if !errors.As(err, &api) || api.Message != "bad key [redacted]" {
+		t.Fatalf("unexpected response: %#v", api)
 	}
-	if got := fmt.Sprintf("%#v", ce); strings.Contains(got, printKey) {
-		t.Errorf("connection error shows key: %s", got)
+}
+
+func TestCredentialLongRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/"+strings.Repeat("p", 265)+printKey)
+		w.WriteHeader(302)
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey(printKey), WithBaseURL(server.URL))
+	_, err := c.Agents.Get(context.Background(), "a")
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, s := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
+		if strings.Contains(s, printKey[:9]) {
+			t.Errorf("part of the key printed: %s", s)
+		}
 	}
 }

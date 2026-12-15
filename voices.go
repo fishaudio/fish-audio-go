@@ -415,7 +415,7 @@ func (c *Client) newFormRequest(ctx context.Context, method, path string, build 
 		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, &body)
 	}
 	if err != nil {
-		return nil, maskURLError(err, c.apiKey)
+		return nil, err
 	}
 	setAuthorization(req.Header, c.apiKey)
 	req.Header.Set("Content-Type", contentType)

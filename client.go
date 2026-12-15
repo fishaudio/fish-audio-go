@@ -229,7 +229,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body inter
 
 	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", maskURLError(err, c.apiKey))
+		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	// Set headers

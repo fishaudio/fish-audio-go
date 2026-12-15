@@ -621,10 +621,22 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit, keys...)
 }
 
+// maskBody masks the keys in body before a message is read from it, so that
+// a cut message keeps no part of a key. A mask that would break JSON (a very
+// short key that matches a number or a name) is not used; the message is
+// then masked after it is read.
+func maskBody(body string, keys ...string) string {
+	masked := maskKey(body, keys...)
+	if masked != body && json.Valid([]byte(body)) && !json.Valid([]byte(masked)) {
+		return body
+	}
+	return masked
+}
+
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, keys ...string) error {
 	base := &APIError{
 		StatusCode: statusCode,
-		Message:    maskKey(apiErrorMessage(statusCode, status, body, header, mayBeCut), keys...),
+		Message:    maskKey(apiErrorMessage(statusCode, status, maskBody(body, keys...), header, mayBeCut), keys...),
 		Body:       body,
 		Header:     header,
 	}

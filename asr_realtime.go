@@ -232,7 +232,6 @@ func dialRealtime(ctx context.Context, baseURL, path string, header http.Header,
 	wsURL := strings.Replace(strings.Replace(baseURL, "https://", "wss://", 1), "http://", "ws://", 1) + path
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
-		err = maskURLError(err, keys...)
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
 			body, _ := io.ReadAll(resp.Body)
@@ -249,7 +248,7 @@ func dialRealtime(ctx context.Context, baseURL, path string, header http.Header,
 			// Err holds an *APIConnectionError around the dial's error.
 			err = failedWith(err, maskKey(err.Error(), keys...))
 		}
-		return nil, nil, &WebSocketError{Message: "websocket dial failed: " + err.Error(), Err: err}
+		return nil, nil, &WebSocketError{Message: maskKey("websocket dial failed: "+err.Error(), keys...), Err: err}
 	}
 	conn.SetReadLimit(opts.readLimit())
 	return conn, resp, nil

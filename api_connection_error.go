@@ -72,18 +72,6 @@ func (e *APIConnectionError) Timeout() bool { return e.timeout }
 // IsFishAudioError marks it as an error of the SDK.
 func (e *APIConnectionError) IsFishAudioError() {}
 
-// Mask the URL before wrapping it: errors.Unwrap exposes the *url.Error too.
-func maskURLError(err error, keys ...string) error {
-	if u, ok := err.(*url.Error); ok {
-		if masked := maskKey(u.URL, keys...); masked != u.URL {
-			cp := *u
-			cp.URL = masked
-			return &cp
-		}
-	}
-	return err
-}
-
 // requestFailed is the error of a failed http.Client.Do: "request failed: ",
 // err's text and note. It is an *APIConnectionError that unwraps to err when no
 // response arrived; when ctx, the caller's, has ended, or a response did
@@ -91,7 +79,6 @@ func maskURLError(err error, keys ...string) error {
 // redirects or a CheckRedirect error), it is the plain wrap of err it was
 // before APIConnectionError existed.
 func (c *Client) requestFailed(ctx context.Context, resp *http.Response, err error, note string) error {
-	err = maskURLError(err, c.apiKey)
 	if ctx.Err() != nil || resp != nil {
 		return fmt.Errorf("request failed: %w%s", err, note)
 	}
@@ -120,7 +107,6 @@ func newAPIConnectionError(err error) *APIConnectionError {
 // it, around its Err. The wrapper between them answers url.Error's Timeout
 // and Temporary as Err did.
 func (c *Client) connectionFailedURL(ctx context.Context, resp *http.Response, err error) error {
-	err = maskURLError(err, c.apiKey)
 	var ue *url.Error
 	if ctx.Err() != nil || resp != nil || !errors.As(err, &ue) || ue != err {
 		return err

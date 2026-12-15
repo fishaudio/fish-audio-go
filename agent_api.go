@@ -216,9 +216,10 @@ func maskKey(msg string, keys ...string) string {
 }
 
 func (c *Client) apiKeys(authorization string) []string {
-	scheme, key, _ := strings.Cut(strings.TrimSpace(authorization), " ")
-	key = strings.TrimSpace(key)
-	if strings.EqualFold(scheme, "Bearer") && key != "" && key != c.apiKey {
+	// Any space or tab may follow the scheme, as on the wire.
+	fields := strings.Fields(authorization)
+	if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") && fields[1] != c.apiKey {
+		key := fields[1]
 		if len(key) > len(c.apiKey) {
 			return []string{key, c.apiKey}
 		}
@@ -388,7 +389,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	})
 	req, err := http.NewRequestWithContext(attemptCtx, op.method, a.url, reader)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("fishaudio: cannot build %s: %w", op.endpoint(), maskURLError(err, c.apiKey))
+		return 0, nil, nil, fmt.Errorf("fishaudio: cannot build %s: %w", op.endpoint(), err)
 	}
 	a.setHeaders(req)
 	a.keys = c.apiKeys(req.Header.Get("Authorization"))
@@ -415,7 +416,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if location := resp.Header.Get(locationHeader); resp.StatusCode >= 300 && resp.StatusCode < 400 && location != "" {
 		// The error keeps only the shown form, in its message and its
 		// Header, so that printing it with %#v shows no secret either.
-		shown := shownLocation(location, req.URL)
+		shown := shownLocation(location, req.URL, a.keys...)
 		header := resp.Header.Clone()
 		header.Del(locationHeader)
 		header.Set("Location", shown)
@@ -446,7 +447,6 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 // failure is the error of an attempt that got no complete answer.
 func (a *attempt) failure(ctx, attemptCtx context.Context, limit time.Duration, err error) error {
 	keys := a.keys
-	err = maskURLError(err, keys...)
 	op := a.op
 	if ctx.Err() != nil {
 		// The caller canceled or its deadline passed.
@@ -910,7 +910,7 @@ func unionTag(data []byte, key string) (string, bool) {
 // address. The user and password, the query and the fragment can hold
 // credentials (signed URLs, tokens), and error messages end up in logs. It
 // is cut at 300 characters, as in the Python and TypeScript SDKs.
-func shownLocation(location string, base *url.URL) string {
+func shownLocation(location string, base *url.URL, keys ...string) string {
 	location = strings.TrimSpace(location)
 	if i := strings.IndexByte(location, ':'); i > 0 {
 		// For http and https a browser reads "http:host/path" and
@@ -934,7 +934,8 @@ func shownLocation(location string, base *url.URL) string {
 		if path == "" {
 			path = "/"
 		}
-		shown = scheme + "://" + u.Host + path
+		// Masked before the cut, so that no part of a key is left.
+		shown = maskKey(scheme+"://"+u.Host+path, keys...)
 	}
 	if r := []rune(shown); len(r) > 300 {
 		return string(r[:299]) + "…"

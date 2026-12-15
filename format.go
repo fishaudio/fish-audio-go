@@ -48,9 +48,3 @@ func (s AccountService) Format(f fmt.State, _ rune) { formatService(f, "AccountS
 
 // Format prints the service without the client's API key.
 func (s DuplexService) Format(f fmt.State, _ rune) { formatService(f, "DuplexService", s.client) }
-
-// Format prints the masked message even for verbs that would print the
-// underlying transport error instead of calling Error.
-func (e APIConnectionError) Format(f fmt.State, verb rune) {
-	_, _ = fmt.Fprintf(f, fmt.FormatString(f, verb), e.Error())
-}

@@ -674,7 +674,6 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	keys := s.client.apiKeys(header.Get("Authorization"))
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
 	if err != nil {
-		err = maskURLError(err, keys...)
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			refused := err
 			if resp.StatusCode >= 400 {
