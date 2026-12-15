@@ -650,7 +650,28 @@ func TestCredentialRedactedNotMaskedAgain(t *testing.T) {
 }
 
 func TestCredentialOverlappingKeys(t *testing.T) {
-	if got := maskKey("xsk-demo0123456789", "xsk-", "sk-demo0123456789"); got != "[redacted]" {
-		t.Errorf("got %q", got)
+	_, c := newRecorder(t, reply(401, `{"message":"xsk-demo0123456789"}`))
+	WithAPIKey("xsk-")(c)
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer sk-demo0123456789"}})
+	var api *APIError
+	if !errors.As(err, &api) || api.Message != "[redacted]" {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+func TestCredentialCutCallKey(t *testing.T) {
+	// The cut body ends with "sk-call-01": also the start of the client key's
+	// "ll-01…", but the longer match is the one to mask.
+	const call = "sk-call-0123456789"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(401)
+		_, _ = io.WriteString(w, strings.Repeat(" ", 1014)+call)
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey("ll-01zzzz"), WithBaseURL(server.URL))
+	_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, &WebSocketOptions{Header: http.Header{"Authorization": {"Bearer " + call}}})
+	if err == nil || strings.Contains(err.Error(), "sk-ca") {
+		t.Errorf("cut key printed: %v", err)
 	}
 }

@@ -267,14 +267,19 @@ var escapedRedacted = url.PathEscape(redacted)
 // maskCutKey masks the start of a key at the end of text that was cut
 // before it was read, where a whole key can no longer be found.
 func maskCutKey(text string, keys ...string) string {
+	cut := 0
 	for _, key := range keys {
-		for n := len(key) - 1; n >= 4; n-- {
+		for n := len(key) - 1; n >= 4 && n > cut; n-- {
 			if strings.HasSuffix(text, key[:n]) {
-				return text[:len(text)-n] + redacted
+				cut = n
+				break
 			}
 		}
 	}
-	return text
+	if cut == 0 {
+		return text
+	}
+	return text[:len(text)-cut] + redacted
 }
 
 func (c *Client) apiKeys(authorization string) []string {
