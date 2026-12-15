@@ -22,10 +22,36 @@ const (
 	LatencyLow LatencyMode = "low"
 )
 
-// PaginatedResponse wraps paginated API responses.
+// PaginatedResponse is one page of a list, such as Voices.List. The paging
+// fields after Items are nil when the response does not include them.
 type PaginatedResponse[T any] struct {
+	// Total is the number of items in this result, only when TotalIsExact
+	// points to true (a title search of the public library keeps at most its
+	// 200 best matches, and counts those). Otherwise it is a paging hint, not
+	// a count: when you browse the public voice library it stops at about
+	// 1,000 (for example 1020 with PageSize 30), however many voices match.
 	Total int `json:"total"`
+	// Items are the items of this page.
 	Items []T `json:"items"`
+	// HasMore tells whether you can request the next page. It is false on the
+	// last page you can reach, even when more items match (see
+	// WindowLimited). Use it, not Total, to stop paging: go on only while it
+	// is non-nil and true. nil when the response does not say.
+	HasMore *bool `json:"has_more,omitempty"`
+	// TotalIsExact is true when Total is the exact number of items in this
+	// result.
+	TotalIsExact *bool `json:"total_is_exact,omitempty"`
+	// WindowLimited is true when items of this result lie past the window
+	// that paging can reach (see MaxOffset), or when this page starts at or
+	// past MaxOffset. To reach them, narrow the query, for example with Title.
+	WindowLimited *bool `json:"window_limited,omitempty"`
+	// MaxOffset is the zero-based item offset a page must start before; a
+	// page that starts at or past it has no items. nil when the list sets no
+	// such limit.
+	MaxOffset *int `json:"max_offset,omitempty"`
+	// AccessibleUpperBound is the most items you can reach by paging with
+	// this page size. nil when the list sets no such limit.
+	AccessibleUpperBound *int `json:"accessible_upper_bound,omitempty"`
 }
 
 // Visibility specifies the visibility of a voice model.

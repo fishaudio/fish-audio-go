@@ -165,6 +165,44 @@ func TestVoicesService_List_Response(t *testing.T) {
 	}
 }
 
+func TestVoicesService_List_PagingFields(t *testing.T) {
+	// By page size: 30 has the paging fields the public voice library sends on
+	// its last reachable page; 1 has none of the paging fields, 2 sends them as null.
+	bodies := map[string]string{
+		"30": `{"total":1020,"items":[],"has_more":false,"total_is_exact":false,"window_limited":true,"max_offset":1000,"accessible_upper_bound":1020}`,
+		"1":  `{"total":1,"items":[]}`,
+		"2":  `{"total":1,"items":[],"has_more":null,"total_is_exact":null,"window_limited":null,"max_offset":null,"accessible_upper_bound":null}`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, bodies[r.URL.Query().Get("page_size")])
+	}))
+	defer server.Close()
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+
+	page, err := client.Voices.List(context.Background(), &ListVoicesParams{PageSize: 30, PageNumber: 34})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if page.HasMore == nil || *page.HasMore || page.TotalIsExact == nil || *page.TotalIsExact ||
+		page.WindowLimited == nil || !*page.WindowLimited ||
+		page.MaxOffset == nil || *page.MaxOffset != 1000 ||
+		page.AccessibleUpperBound == nil || *page.AccessibleUpperBound != 1020 {
+		t.Errorf("paging fields = %+v, want has_more false, total_is_exact false, window_limited true, 1000, 1020", page)
+	}
+
+	for _, size := range []int{1, 2} {
+		page, err := client.Voices.List(context.Background(), &ListVoicesParams{PageSize: size})
+		if err != nil {
+			t.Fatalf("List() error = %v", err)
+		}
+		if page.Total != 1 || page.HasMore != nil || page.TotalIsExact != nil || page.WindowLimited != nil ||
+			page.MaxOffset != nil || page.AccessibleUpperBound != nil {
+			t.Errorf("page size %d: got %+v, want Total 1 and nil paging fields", size, page)
+		}
+	}
+}
+
 func TestVoicesService_Get(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

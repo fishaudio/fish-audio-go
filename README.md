@@ -110,7 +110,7 @@ if errors.As(err, &connErr) && !connErr.Timeout() {
 if err != nil {
 	return err
 }
-fmt.Println(voices.Total, "voices")
+fmt.Println(len(voices.Items), "voices on this page")
 ```
 
 `client.Agents` and `Client.Request` already send a read again on a failed connection. More in the [guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling).

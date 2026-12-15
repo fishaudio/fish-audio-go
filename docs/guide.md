@@ -467,7 +467,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-**Find a voice ID:** list your own voices, then pass a voice's `ID` as `ReferenceID`. Voices from the public library at [fish.audio](https://fish.audio) work too; the ID is in the voice page's URL. `List` returns one page (10 voices unless you set `PageSize`); set `PageNumber` for the next. A scoped API key needs the `models:read` scope for this.
+**Find a voice ID:** list your own voices, then pass a voice's `ID` as `ReferenceID`. Voices from the public library at [fish.audio](https://fish.audio) work too; the ID is in the voice page's URL. `List` returns one page (10 voices unless you set `PageSize`); set `PageNumber` for the next while `HasMore` is true (`voices.HasMore != nil && *voices.HasMore`). Read `Total` as a count only when `TotalIsExact` is true: when you browse the public voice library, it is a paging hint that stops at about 1,000. Both are `*bool`, nil when the response leaves them out. A scoped API key needs the `models:read` scope for this.
 
 ```go
 voices, err := client.Voices.List(ctx, &fishaudio.ListVoicesParams{SelfOnly: true})
