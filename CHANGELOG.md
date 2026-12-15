@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.11.0](https://github.com/fishaudio/fish-audio-go/compare/v1.10.0...v1.11.0) (2026-12-15)
+
+
+### Features
+
+* **agents:** set a custom LLM endpoint's response timeout (llm.custom.response_timeout_ms) ([#100](https://github.com/fishaudio/fish-audio-go/issues/100)) ([00a384d](https://github.com/fishaudio/fish-audio-go/commit/00a384df864c47919179a5a920016f25698ab17c))
+* **voices:** return the paging fields of the voice list (has_more, total_is_exact, window_limited, max_offset, accessible_upper_bound) ([#102](https://github.com/fishaudio/fish-audio-go/issues/102)) ([77c4b2c](https://github.com/fishaudio/fish-audio-go/commit/77c4b2c444f49b869653b9b1bd46fbbd579f4a99))
+
+
+### Bug Fixes
+
+* refuse invalid headers as input errors on HTTP and WebSocket calls ([#103](https://github.com/fishaudio/fish-audio-go/issues/103)) ([c1f5c78](https://github.com/fishaudio/fish-audio-go/commit/c1f5c781d383dc512a33430ce38bb92ce9644d75))
+
 ## [1.10.0](https://github.com/fishaudio/fish-audio-go/compare/v1.9.0...v1.10.0) (2026-12-14)
 
 
