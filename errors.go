@@ -318,7 +318,11 @@ func apiErrorMessage(statusCode int, status, body string, header http.Header, ma
 		}
 	}
 	if text, ok := readableText(body, header, mayBeCut); ok {
-		return fit(maskKey(text, keys...))
+		text = maskKey(text, keys...)
+		if mayBeCut {
+			text = maskCutKey(text, keys...)
+		}
+		return fit(text)
 	}
 	return fit(maskKey(statusReason(statusCode, status), keys...))
 }

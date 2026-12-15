@@ -206,36 +206,75 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 }
 
 // maskKey replaces the client's key and any bearer key used for this call.
+// Overlapping matches become one [redacted], and text already replaced by
+// [redacted] is not replaced again.
 func maskKey(msg string, keys ...string) string {
-	if len(keys) == 1 && keys[0] != "" {
-		return strings.ReplaceAll(msg, keys[0], redacted)
-	}
-	// NewReplacer takes the first match and never scans its replacement.
-	var matches []string
+	type span struct{ start, end int }
+	var found []span
 	for _, key := range keys {
-		if key != "" && strings.Contains(msg, key) {
-			matches = append(matches, key)
+		for i := 0; key != ""; {
+			j := strings.Index(msg[i:], key)
+			if j < 0 {
+				break
+			}
+			found = append(found, span{i + j, i + j + len(key)})
+			i += j + 1
 		}
 	}
-	if len(matches) == 0 {
+	if len(found) == 0 {
 		return msg
 	}
-	slices.SortFunc(matches, func(a, b string) int { return len(b) - len(a) })
-	var pairs []string
-	for _, key := range matches {
-		pairs = append(pairs, key, redacted)
+	var done []span
+	for i := 0; ; {
+		j := strings.Index(msg[i:], redacted)
+		if j < 0 {
+			break
+		}
+		done = append(done, span{i + j, i + j + len(redacted)})
+		i += j + len(redacted)
 	}
-	return strings.NewReplacer(pairs...).Replace(msg)
+	slices.SortFunc(found, func(a, b span) int { return a.start - b.start })
+	var b strings.Builder
+	last := 0
+	for k := 0; k < len(found); {
+		cur := found[k]
+		for k++; k < len(found) && found[k].start < cur.end; k++ {
+			cur.end = max(cur.end, found[k].end)
+		}
+		if slices.ContainsFunc(done, func(d span) bool { return d.start <= cur.start && cur.end <= d.end }) {
+			continue
+		}
+		b.WriteString(msg[last:cur.start])
+		b.WriteString(redacted)
+		last = cur.end
+	}
+	b.WriteString(msg[last:])
+	return b.String()
 }
 
-func maskURLKeys(shown string, keys ...string) string {
-	forms := slices.Clone(keys)
+// maskURL masks the keys in u, also where its path holds a key in any
+// escaped form: the path is then printed from its masked decoded form.
+func maskURL(u *url.URL, keys ...string) string {
+	if masked := maskKey(u.Path, keys...); masked != u.Path {
+		u.Path, u.RawPath = masked, ""
+	}
+	return maskKey(strings.ReplaceAll(u.String(), escapedRedacted, redacted), keys...)
+}
+
+// escapedRedacted is [redacted] as a URL path prints it.
+var escapedRedacted = url.PathEscape(redacted)
+
+// maskCutKey masks the start of a key at the end of text that was cut
+// before it was read, where a whole key can no longer be found.
+func maskCutKey(text string, keys ...string) string {
 	for _, key := range keys {
-		if escaped := url.PathEscape(key); escaped != key {
-			forms = append(forms, escaped)
+		for n := len(key) - 1; n >= 4; n-- {
+			if strings.HasSuffix(text, key[:n]) {
+				return text[:len(text)-n] + redacted
+			}
 		}
 	}
-	return maskKey(shown, forms...)
+	return text
 }
 
 func (c *Client) apiKeys(authorization string) []string {
@@ -949,6 +988,10 @@ func shownLocation(location string, base *url.URL, keys ...string) string {
 	scheme := strings.ToLower(u.Scheme)
 	shown := "a " + scheme + ": address"
 	if scheme == "http" || scheme == "https" {
+		if masked := maskKey(u.Path, keys...); masked != u.Path {
+			// A key in any escaped form: print the masked decoded path.
+			u.Path, u.RawPath = masked, ""
+		}
 		path := u.EscapedPath()
 		if path == "" {
 			path = "/"
@@ -956,7 +999,7 @@ func shownLocation(location string, base *url.URL, keys ...string) string {
 		shown = scheme + "://" + u.Host + path
 	}
 	// Mask before the cut, so that no part of a key is left.
-	shown = maskURLKeys(shown, keys...)
+	shown = maskKey(strings.ReplaceAll(shown, escapedRedacted, redacted), keys...)
 	if r := []rune(shown); len(r) > 300 {
 		return string(r[:299]) + "…"
 	}

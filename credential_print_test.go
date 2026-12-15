@@ -607,3 +607,50 @@ func TestCredentialModelWarning(t *testing.T) {
 		t.Errorf("warning fields: %v", fields)
 	}
 }
+
+func TestCredentialOtherEscapes(t *testing.T) {
+	const key = "sk-demo/0123456789"
+	for _, path := range []string{"sk-demo%2f0123456789", "%73k-demo%2F0123456789"} {
+		c := NewClient(WithAPIKey(key), WithBaseURL("http://127.0.0.1/"+path))
+		for _, got := range []string{fmt.Sprint(c), fmt.Sprint(c.Duplex)} {
+			if strings.Contains(got, "0123456789") {
+				t.Errorf("client %s: %s", path, got)
+			}
+		}
+		_, c = newRecorder(t, reply(302, "", "Location", "/next/"+path))
+		WithAPIKey(key)(c)
+		_, err := c.Agents.Get(context.Background(), "a")
+		if err == nil || strings.Contains(err.Error(), "0123456789") {
+			t.Errorf("redirect %s: %v", path, err)
+		}
+	}
+}
+
+func TestCredentialCutHandshake(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(401)
+		_, _ = io.WriteString(w, strings.Repeat(" ", 1013)+printKey)
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey(printKey), WithBaseURL(server.URL))
+	_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, nil)
+	if err == nil || strings.Contains(err.Error(), printKey[:8]) {
+		t.Errorf("cut key printed: %v", err)
+	}
+}
+
+func TestCredentialRedactedNotMaskedAgain(t *testing.T) {
+	_, c := newRecorder(t, reply(400, `{"message":"bad sk-call-ABC"}`))
+	WithAPIKey("red")(c)
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer sk-call-ABC"}})
+	if _, ok := err.(*BadRequestError); !ok || err.Error() != "HTTP 400: bad [redacted]" {
+		t.Fatalf("unexpected error %T: %v", err, err)
+	}
+}
+
+func TestCredentialOverlappingKeys(t *testing.T) {
+	if got := maskKey("xsk-demo0123456789", "xsk-", "sk-demo0123456789"); got != "[redacted]" {
+		t.Errorf("got %q", got)
+	}
+}

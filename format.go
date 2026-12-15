@@ -18,7 +18,7 @@ func (c Client) describe() string {
 	base := ""
 	if u, err := url.Parse(c.baseURL); err == nil {
 		u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.Opaque = nil, "", false, "", ""
-		base = maskURLKeys(u.String(), c.apiKey)
+		base = maskURL(u, c.apiKey)
 	}
 	return "fishaudio.Client{baseURL: " + strconv.Quote(base) + ", timeout: " + c.timeout.String() + ", apiKey: <hidden>}"
 }
