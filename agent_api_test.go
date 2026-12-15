@@ -246,6 +246,36 @@ func TestAgents_AbsentIsLeftOutAndNullIsSent(t *testing.T) {
 	}
 }
 
+func TestAgents_CustomLLMResponseTimeoutIsSentOnlyWhenGiven(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, `{}`), reply(200, `{}`))
+	for _, timeout := range []Opt[int]{Value(5000), {}} {
+		custom := AgentLLMCustomConfig{BaseURL: "https://llm.test/v1", Model: "m", ResponseTimeoutMs: timeout}
+		_, err := client.Agents.Config.Update(context.Background(), "a1", &AgentConfigPatch{LLM: Value(AgentLLMPatch{Custom: Value(custom)})})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := rec.get()
+	if got[0].body != `{"llm":{"custom":{"base_url":"https://llm.test/v1","model":"m","response_timeout_ms":5000}}}` ||
+		got[1].body != `{"llm":{"custom":{"base_url":"https://llm.test/v1","model":"m"}}}` {
+		t.Errorf("bodies %s %s", got[0].body, got[1].body)
+	}
+}
+
+func TestAgents_CustomLLMResponseTimeoutIsRead(t *testing.T) {
+	for body, want := range map[string]Opt[int]{`5000`: Value(5000), `null`: Null[int]()} {
+		_, client := newRecorder(t, reply(200, `{"llm":{"custom":{"base_url":"https://llm.test/v1","model":"m","response_timeout_ms":`+body+`}}}`))
+		config, err := client.Agents.Config.Get(context.Background(), "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		custom, _ := config.LLM.Custom.Get()
+		if custom.ResponseTimeoutMs != want {
+			t.Errorf("%s: read %+v", body, custom.ResponseTimeoutMs)
+		}
+	}
+}
+
 func TestAgents_UnexpectedSuccessBodiesAreErrors(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string

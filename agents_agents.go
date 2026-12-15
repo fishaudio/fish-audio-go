@@ -248,12 +248,16 @@ func (s *AgentsService) Clone(ctx context.Context, agentID string, params *Agent
 // llm_endpoint_errors in the session detail, so an error found here is the one
 // you would see on a call. error stays as a readable explanation.
 //
-// The test itself has fixed limits. It sends one turn and does not retry. Fish
-// waits up to 10 seconds for the response headers and up to 10 seconds for the
-// first content, and gives up after 20 seconds in total. It reads at most 256
-// KB of the response and does not follow redirects. The API key and your
-// custom headers are never written to logs or echoed back; where your
-// endpoint's reply quotes them, they are masked in error.
+// The test sends one turn and does not retry. Fish waits for the response
+// headers for the endpoint's llm.custom.response_timeout_ms, 10 seconds when
+// it is not set. The first content then has up to 10 seconds more, and the
+// test gives up at the sum of the two, 20 seconds by default. The test does
+// not apply llm.fallback: with mode manual a call gives the endpoint
+// llm.fallback.primary.ttft_timeout_ms to produce its first token, which can
+// be shorter than what passes here. It reads at most 256 KB of the response
+// and does not follow redirects. The API key and your custom headers are never
+// written to logs or echoed back; where your endpoint's reply quotes them,
+// they are masked in error.
 //
 // Each team can make 30 of these calls per minute; the 31st within the same
 // minute returns 429 and the count starts again the next minute.

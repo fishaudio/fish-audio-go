@@ -2354,6 +2354,13 @@ type AgentLLMCustomConfig struct {
 	// x-vercel-protection-bypass. Reads return the stored map. Omit to keep the
 	// stored headers, {} clears them.
 	Headers Opt[map[string]string] `json:"headers" fishaudio:"sensitive"`
+	// Milliseconds each request waits for your endpoint to start its response (the
+	// response headers, not the first token), 1000 to 60000. Past it the request
+	// fails as a timeout and is sent once more; once the response has started
+	// nothing limits it. Default 10000 (10 seconds). Omit to keep the stored
+	// value; send 10000 to go back to the default. With llm.fallback.mode manual
+	// the endpoint's llm.fallback.primary.ttft_timeout_ms applies instead.
+	ResponseTimeoutMs Opt[int] `json:"response_timeout_ms"`
 
 	raw json.RawMessage
 }
@@ -2388,6 +2395,9 @@ type AgentLLMCustomConfigRedacted struct {
 	Model   string                 `json:"model"`
 	APIKey  Opt[any]               `json:"api_key"`
 	Headers Opt[map[string]string] `json:"headers" fishaudio:"sensitive"`
+	// Milliseconds each request waits for your endpoint to start its response.
+	// Null: the default, 10000 ms (10 seconds).
+	ResponseTimeoutMs Opt[int] `json:"response_timeout_ms"`
 
 	raw json.RawMessage
 }
@@ -2429,6 +2439,13 @@ type AgentLLMCustomPayload struct {
 	// x-vercel-protection-bypass. Reads return the stored map. Omit to keep the
 	// stored headers, {} clears them.
 	Headers Opt[map[string]string] `json:"headers"`
+	// Milliseconds each request waits for your endpoint to start its response (the
+	// response headers, not the first token), 1000 to 60000. Past it the request
+	// fails as a timeout and is sent once more; once the response has started
+	// nothing limits it. Default 10000 (10 seconds). Omit to keep the stored
+	// value; send 10000 to go back to the default. With llm.fallback.mode manual
+	// the endpoint's llm.fallback.primary.ttft_timeout_ms applies instead.
+	ResponseTimeoutMs Opt[int] `json:"response_timeout_ms"`
 
 	raw json.RawMessage
 }
