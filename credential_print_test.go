@@ -675,3 +675,18 @@ func TestCredentialCutCallKey(t *testing.T) {
 		t.Errorf("cut key printed: %v", err)
 	}
 }
+
+func TestCredentialCutOverlap(t *testing.T) {
+	const call = "sk-call-0123456789"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(401)
+		_, _ = io.WriteString(w, strings.Repeat(" ", 1011)+call)
+	}))
+	defer server.Close()
+	c := NewClient(WithAPIKey("01234"), WithBaseURL(server.URL))
+	_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, &WebSocketOptions{Header: http.Header{"Authorization": {"Bearer " + call}}})
+	if err == nil || strings.Contains(err.Error(), "sk-call") {
+		t.Errorf("cut key printed: %v", err)
+	}
+}

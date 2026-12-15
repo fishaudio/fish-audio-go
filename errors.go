@@ -318,10 +318,11 @@ func apiErrorMessage(statusCode int, status, body string, header http.Header, ma
 		}
 	}
 	if text, ok := readableText(body, header, mayBeCut); ok {
-		text = maskKey(text, keys...)
 		if mayBeCut {
+			// Before the whole keys, which could hide a longer cut one.
 			text = maskCutKey(text, keys...)
 		}
+		text = maskKey(text, keys...)
 		return fit(text)
 	}
 	return fit(maskKey(statusReason(statusCode, status), keys...))

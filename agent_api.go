@@ -241,7 +241,10 @@ func maskKey(msg string, keys ...string) string {
 		for k++; k < len(found) && found[k].start < cur.end; k++ {
 			cur.end = max(cur.end, found[k].end)
 		}
-		if slices.ContainsFunc(done, func(d span) bool { return d.start <= cur.start && cur.end <= d.end }) {
+		for len(done) > 0 && done[0].end <= cur.start {
+			done = done[1:]
+		}
+		if len(done) > 0 && done[0].start <= cur.start && cur.end <= done[0].end {
 			continue
 		}
 		b.WriteString(msg[last:cur.start])
