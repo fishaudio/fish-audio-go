@@ -140,6 +140,7 @@ func TestWebSocketInvalidHeaders(t *testing.T) {
 		{"user-agent", "test-key", http.Header{"User-Agent": {"app\rx"}}, `fishaudio: header "User-Agent" value contains a line break (CR or LF)`},
 		{"name", "test-key", http.Header{"Bad Key": {"secret"}}, `fishaudio: header name contains an invalid character after "Bad"`},
 		{"control", "test-key", http.Header{"X-Test": {"a\x01b"}}, `fishaudio: header "X-Test" value contains a control character`},
+		{"empty-name", "test-key", http.Header{"": {"x"}}, `fishaudio: header name is empty`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec, server := newRecorder(t, reply(400, "{}"))
