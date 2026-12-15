@@ -662,6 +662,9 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 	header := handshakeHeader(opts.Header, s.client.apiKey, string(s.getModel(params)))
 
 	conn, resp, err := dialWebSocket(ctx, wsURL, header, opts)
+	if _, invalid := err.(*inputError); invalid {
+		return nil, err
+	}
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && resp != nil {
 			refused := err
@@ -687,7 +690,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 			return nil, fmt.Errorf("websocket dial failed: %w", refused)
 		}
 		ended, err := startupError(ctx, err)
-		if _, invalid := err.(*inputError); ended || invalid || resp != nil {
+		if ended || resp != nil {
 			return nil, fmt.Errorf("websocket dial failed: %w", err)
 		}
 		return nil, failedWith(err, "websocket dial failed: "+err.Error())

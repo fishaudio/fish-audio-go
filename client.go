@@ -86,9 +86,9 @@ func isCommentSafe(c byte) bool {
 // Audio SDKs, so an app can name itself without hiding which SDK made the
 // request.
 func userAgentWith(caller string) string {
-	caller = strings.TrimSpace(caller)
+	caller = strings.Trim(caller, " \t")
 	if caller == userAgent || strings.HasPrefix(caller, userAgent+" ") {
-		caller = strings.TrimSpace(caller[len(userAgent):])
+		caller = strings.Trim(caller[len(userAgent):], " \t")
 	}
 	if caller == "" {
 		return userAgent
@@ -274,22 +274,32 @@ func validHeaderName(name string) bool {
 	return name != ""
 }
 
-// checkHeaderValues rejects invalid names and values before sending. Keep net/http's
-// error text, which names the header but does not show its value.
-func checkHeaderValues(req *http.Request) error {
-	for name, values := range req.Header {
+func checkHeaderValues(header http.Header) error {
+	if problem := headerProblem(header); problem != "" {
+		return inputErrorf("fishaudio: %s", problem)
+	}
+	return nil
+}
+
+// headerProblem names the offending header but never prints its value.
+func headerProblem(header http.Header) string {
+	for name, values := range header {
 		if !validHeaderName(name) {
-			return requestURLError(req, inputErrorf("net/http: invalid header field name %q", name))
+			return fmt.Sprintf("%q is not a valid header name", name)
 		}
 		for _, value := range values {
 			for i := 0; i < len(value); i++ {
-				if b := value[i]; b == 0x7f || b < ' ' && b != '\t' {
-					return requestURLError(req, inputErrorf("net/http: invalid header field value for %q", name))
+				b := value[i]
+				if b == '\r' || b == '\n' {
+					return fmt.Sprintf("header %q value contains a line break (CR or LF)", name)
+				}
+				if b == 0x7f || b < ' ' && b != '\t' {
+					return fmt.Sprintf("header %q value contains a control character", name)
 				}
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
 func requestURLError(req *http.Request, err error) error {
@@ -300,8 +310,8 @@ func requestURLError(req *http.Request, err error) error {
 // send sends req with hc and turns an HTTP error status into an error.
 // note is the writeNote of a write, nil for a read.
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
-	if err := checkHeaderValues(req); err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+	if err := checkHeaderValues(req.Header); err != nil {
+		return nil, err
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

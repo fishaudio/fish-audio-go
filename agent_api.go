@@ -369,8 +369,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		hideIdempotencyKey(req.Header)
 	}
 
-	if err := checkHeaderValues(req); err != nil {
-		return 0, nil, nil, fmt.Errorf("%s: connection failed: %w", op.endpoint(), err)
+	if problem := headerProblem(req.Header); problem != "" {
+		return 0, nil, nil, inputErrorf("fishaudio: %s: %s", op.endpoint(), problem)
 	}
 	resp, err := c.agentHTTP.Do(req)
 	if err != nil {

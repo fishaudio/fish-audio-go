@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -142,33 +141,45 @@ func TestAPIConnectionError_InvalidCompression(t *testing.T) {
 	}
 }
 
+func checkHeaderError(t *testing.T, err error, want string) {
+	t.Helper()
+	input, ok := err.(*inputError)
+	if !ok || input.Unwrap() != nil || err.Error() != want {
+		t.Errorf("got %T (%v), want only an input error: %s", err, err, want)
+	}
+}
+
 func TestAPIConnectionError_InvalidHeaders(t *testing.T) {
 	rec, client := newRecorder(t, reply(400, "{}"))
 	ctx := context.Background()
-	check := func(err error, want string) {
-		t.Helper()
-		var ce *APIConnectionError
-		if err == nil || err.Error() != want || errors.As(err, &ce) {
-			t.Errorf("err = %T (%v), want %q without a connection error", err, err, want)
-		}
-	}
 	opts := &WebSocketOptions{Header: http.Header{"Connection": {"Upgrade"}}}
 	const duplicate = "websocket dial failed: websocket: duplicate header not allowed: Connection"
 	_, err := client.TTS.StreamWebSocket(ctx, closedTextChan(), nil, opts)
-	check(err, duplicate)
+	checkHeaderError(t, err, duplicate)
 	_, err = client.ASR.StreamWebSocket(ctx, make(chan []byte), nil, opts)
-	check(err, duplicate)
+	checkHeaderError(t, err, duplicate)
+
+	const model = `fishaudio: header "Model" value contains a line break (CR or LF)`
 	_, err = client.TTS.Convert(ctx, &ConvertParams{Text: "hello", Model: "m\nx"})
-	check(err, fmt.Sprintf(`request failed: Post "%s/v1/tts": net/http: invalid header field value for "Model"`, client.baseURL))
+	checkHeaderError(t, err, model)
 	_, err = client.ASR.Transcribe(ctx, []byte("audio"), &TranscribeParams{Model: "m\nx"})
-	check(err, fmt.Sprintf(`request failed: Post "%s/v1/asr": net/http: invalid header field value for "Model"`, client.baseURL))
-	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"X-Test": "a\nb"}, MaxRetries: Value(0)})
-	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field value for "X-Test"`, client.baseURL))
+	checkHeaderError(t, err, model)
+
+	bad := RequestOptions{AdditionalHeaders: map[string]string{"X-Test": "a\nb"}, MaxRetries: Value(2)}
+	const reason = `header "X-Test" value contains a line break (CR or LF)`
+	_, err = client.Agents.List(ctx, nil, bad)
+	checkHeaderError(t, err, "fishaudio: GET /v1/agent/agents: "+reason)
+	if _, again := retryDelay(err, &operation{retry: retryRead}, 0); again {
+		t.Error("invalid header would be retried")
+	}
+	_, err = client.Request(ctx, "GET", "/test", nil, bad)
+	checkHeaderError(t, err, "fishaudio: GET /test: "+reason)
 	_, err = client.Request(ctx, "GET", "/test", nil, RequestOptions{AdditionalHeaders: map[string]string{"Bad Key": "x"}})
-	check(err, fmt.Sprintf(`GET /test: connection failed: Get "%s/test": net/http: invalid header field name "Bad Key"`, client.baseURL))
+	checkHeaderError(t, err, `fishaudio: GET /test: "Bad Key" is not a valid header name`)
+
 	voiceClient := NewClient(WithAPIKey("a\x7fb"), WithBaseURL(client.baseURL))
 	_, err = voiceClient.Voices.Create(ctx, &CreateVoiceParams{Title: "v", Voices: [][]byte{[]byte("audio")}})
-	check(err, fmt.Sprintf(`Post "%s/model": net/http: invalid header field value for "Authorization"`, client.baseURL))
+	checkHeaderError(t, err, `fishaudio: header "Authorization" value contains a control character`)
 	if rec.n() != 0 {
 		t.Errorf("got %d requests, want none", rec.n())
 	}

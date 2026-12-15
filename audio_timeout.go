@@ -119,8 +119,8 @@ func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, er
 	if c.audioLimit <= 0 {
 		return c.send(c.httpClient, req, note)
 	}
-	if err := checkHeaderValues(req); err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+	if err := checkHeaderValues(req.Header); err != nil {
+		return nil, err
 	}
 	ctx, w := newAudioWatch(req.Context(), c.audioLimit)
 	w.begin()
