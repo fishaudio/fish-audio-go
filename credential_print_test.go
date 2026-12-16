@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -717,5 +718,81 @@ func TestCredentialLongPlainBody(t *testing.T) {
 	var api *APIError
 	if !errors.As(err, &api) || len([]rune(api.Message)) > 300 || !strings.HasPrefix(api.Message, "aaaa") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func plainServer(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestCredentialManyLongKeys(t *testing.T) {
+	const key = "sk-fish-SECRET0123456789abcdefghijklmnopqrstuvwx"
+	c := NewClient(WithAPIKey(key), WithBaseURL(plainServer(t, 400, strings.Repeat(key+" ", 25)+key+" trailing").URL), WithMaxRetries(0))
+	_, err := c.Agents.Get(context.Background(), "a")
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("key printed: %v", err)
+	}
+	jwt := "eyJhbGciOiJSUzI1NiJ9.SECRET_CLAIMS_" + strings.Repeat("A", 1265)
+	c = NewClient(WithAPIKey("sk-client-0123456789"), WithBaseURL(plainServer(t, 401, "bad token: "+jwt+"; retry token: "+jwt+" (expired)").URL), WithMaxRetries(0))
+	_, err = c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + jwt}})
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("token printed: %.200s", err)
+	}
+	c = NewClient(WithAPIKey(key), WithBaseURL(plainServer(t, 502, strings.Repeat(key, 26)+": upstream gateway timeout").URL), WithMaxRetries(0))
+	_, err = c.Agents.Get(context.Background(), "a")
+	var api *APIError
+	if !errors.As(err, &api) || api.Message != strings.Repeat("[redacted]", 26)+": upstream gateway timeout" {
+		t.Errorf("message damaged: %v", err)
+	}
+}
+
+func TestCredentialTornMarker(t *testing.T) {
+	_, c := newRecorder(t, reply(400, `{"message":"sk-123[redacted]"}`))
+	WithAPIKey("sk-123[red")(c)
+	_, err := c.Agents.Get(context.Background(), "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer acted"}})
+	var api *APIError
+	if !errors.As(err, &api) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rest := strings.ReplaceAll(api.Message, "[redacted]", ""); strings.Contains(rest, "acted") || strings.Contains(rest, "sk-123") {
+		t.Errorf("unexpected message: %v", err)
+	}
+}
+
+func TestCredentialNoFalseCut(t *testing.T) {
+	const key = "sk-fish-0123456789abcdef"
+	for _, body := range []string{
+		"worker failed on task-f\n" + strings.Repeat(" ", 1020),
+		strings.Repeat(" ", 1000) + "worker failed on sk-fish",
+	} {
+		c := NewClient(WithAPIKey(key), WithBaseURL(plainServer(t, 502, body).URL))
+		_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, nil)
+		var api *APIError
+		if !errors.As(err, &api) || strings.Contains(api.Message, "[redacted]") {
+			t.Errorf("text that is not a key masked: %v", err)
+		}
+	}
+}
+
+func TestCredentialURLsWithoutKey(t *testing.T) {
+	_, c := newRecorder(t, reply(302, "", "Location", "/items/%5Bredacted%5D"))
+	WithAPIKey("sk-fish-0123456789")(c)
+	_, err := c.Agents.Get(context.Background(), "a")
+	var api *APIError
+	if !errors.As(err, &api) || !strings.HasSuffix(api.Header.Get("Location"), "/items/%5Bredacted%5D") {
+		t.Errorf("location changed: %v", err)
+	}
+	for _, base := range []string{"https://host/путь", "http:127.0.0.1:8080/v1"} {
+		c := NewClient(WithAPIKey("sk-fish-0123456789"), WithBaseURL(base))
+		if got := fmt.Sprint(c); !strings.Contains(got, strconv.Quote(base)) {
+			t.Errorf("base URL changed: %s", got)
+		}
 	}
 }

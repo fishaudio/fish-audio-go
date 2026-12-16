@@ -219,13 +219,17 @@ func maskCutKey(text string, keys ...string) string {
 	return maskSpans(text, true, keys)
 }
 
+// minCutKey is the shortest start of a key that maskCutKey masks: a shorter
+// one (such as "sk-f") is common in ordinary text and tells little.
+const minCutKey = 8
+
 func maskSpans(msg string, cut bool, keys []string) string {
 	type span struct{ start, end int }
 	var found []span
 	if cut {
 		n := 0
 		for _, key := range keys {
-			for m := len(key) - 1; m >= 4 && m > n; m-- {
+			for m := len(key) - 1; m >= minCutKey && m > n; m-- {
 				if strings.HasSuffix(msg, key[:m]) {
 					n = m
 					break
@@ -243,7 +247,7 @@ func maskSpans(msg string, cut bool, keys []string) string {
 				break
 			}
 			found = append(found, span{i + j, i + j + len(key)})
-			i += j + 1
+			i += j + len(key)
 		}
 	}
 	if len(found) == 0 {
@@ -275,6 +279,10 @@ func maskSpans(msg string, cut bool, keys []string) string {
 		b.WriteString(msg[last:cur.start])
 		b.WriteString(redacted)
 		last = cur.end
+		// A marker this replacement cut into is no longer one.
+		for len(done) > 0 && done[0].start < cur.end {
+			done = done[1:]
+		}
 	}
 	b.WriteString(msg[last:])
 	return b.String()
@@ -283,10 +291,21 @@ func maskSpans(msg string, cut bool, keys []string) string {
 // maskURL masks the keys in u, also where its path holds a key in any
 // escaped form: the path is then printed from its masked decoded form.
 func maskURL(u *url.URL, keys ...string) string {
-	if masked := maskKey(u.Path, keys...); masked != u.Path {
-		u.Path, u.RawPath = masked, ""
+	if !maskPath(u, keys...) {
+		return maskKey(u.String(), keys...)
 	}
 	return maskKey(strings.ReplaceAll(u.String(), escapedRedacted, redacted), keys...)
+}
+
+// maskPath masks a key in u's path, in any escaped form, and reports whether
+// it did; the path then prints from its masked decoded form.
+func maskPath(u *url.URL, keys ...string) bool {
+	masked := maskKey(u.Path, keys...)
+	if masked == u.Path {
+		return false
+	}
+	u.Path, u.RawPath = masked, ""
+	return true
 }
 
 // escapedRedacted is [redacted] as a URL path prints it.
@@ -1003,18 +1022,18 @@ func shownLocation(location string, base *url.URL, keys ...string) string {
 	scheme := strings.ToLower(u.Scheme)
 	shown := "a " + scheme + ": address"
 	if scheme == "http" || scheme == "https" {
-		if masked := maskKey(u.Path, keys...); masked != u.Path {
-			// A key in any escaped form: print the masked decoded path.
-			u.Path, u.RawPath = masked, ""
-		}
+		masked := maskPath(u, keys...)
 		path := u.EscapedPath()
 		if path == "" {
 			path = "/"
 		}
 		shown = scheme + "://" + u.Host + path
+		if masked {
+			shown = strings.ReplaceAll(shown, escapedRedacted, redacted)
+		}
 	}
 	// Mask before the cut, so that no part of a key is left.
-	shown = maskKey(strings.ReplaceAll(shown, escapedRedacted, redacted), keys...)
+	shown = maskKey(shown, keys...)
 	if r := []rune(shown); len(r) > 300 {
 		return string(r[:299]) + "…"
 	}

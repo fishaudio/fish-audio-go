@@ -318,11 +318,9 @@ func apiErrorMessage(statusCode int, status, body string, header http.Header, ma
 		}
 	}
 	if text, ok := readableText(body, header, mayBeCut); ok {
-		// Only the start is shown: a longer text is cut first, at a length
-		// that its shown part, with every key in it masked, never reaches.
-		if limit := 4*(maxMessage+1) + longest(keys); len(text) > limit {
-			text = maskKey(dropCutRune(text[:limit]), keys...)
-		} else if mayBeCut {
+		// The start of a key can end a body the transport cut, but only
+		// where the text still ends where the body does.
+		if mayBeCut && strings.HasSuffix(body, text) {
 			text = maskCutKey(text, keys...)
 		} else {
 			text = maskKey(text, keys...)
@@ -379,15 +377,6 @@ func readableText(body string, header http.Header, cut bool) (string, bool) {
 		return "", false
 	}
 	return text, true
-}
-
-// longest is the length of the longest key.
-func longest(keys []string) int {
-	n := 0
-	for _, key := range keys {
-		n = max(n, len(key))
-	}
-	return n
 }
 
 // isJSONScalar reports whether text is a JSON number, true, false or null.
