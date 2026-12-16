@@ -590,8 +590,28 @@ func TestAgents_CampaignCreateIsSentAgain(t *testing.T) {
 		}
 	}
 
-	rec, client = newRecorder(t, hangUp, reply(200, `{}`))
-	if _, err := client.Agents.DoNotCall.Add(context.Background(), &DoNotCallAddParams{PhoneNumbers: []string{"+15555550123"}}); err == nil || rec.n() != 1 {
-		t.Fatalf("err %v after %d requests, want an error after 1", err, rec.n())
+	if !strings.Contains(reqs[0].body, `"name":"Renewals"`) {
+		t.Fatalf("body %q", reqs[0].body)
+	}
+
+	ctx := context.Background()
+	numbers := []string{"+15555550123"}
+	for name, write := range map[string]func(*Client) error{
+		"DoNotCall.Add": func(c *Client) error {
+			_, err := c.Agents.DoNotCall.Add(ctx, &DoNotCallAddParams{PhoneNumbers: numbers})
+			return err
+		},
+		"DoNotCall.Remove": func(c *Client) error {
+			_, err := c.Agents.DoNotCall.Remove(ctx, &DoNotCallRemoveParams{PhoneNumbers: numbers})
+			return err
+		},
+		"Campaigns.Contacts.Delete": func(c *Client) error {
+			return c.Agents.Campaigns.Contacts.Delete(ctx, "c1", "p1")
+		},
+	} {
+		rec, client := newRecorder(t, hangUp, reply(200, `{}`))
+		if err := write(client); err == nil || rec.n() != 1 {
+			t.Fatalf("%s: err %v after %d requests, want an error after 1", name, err, rec.n())
+		}
 	}
 }

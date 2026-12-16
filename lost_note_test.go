@@ -476,3 +476,31 @@ func TestLostNote_VoicesDeleteBadBaseURL(t *testing.T) {
 		t.Errorf("err = %v, want the request that cannot be built", err)
 	}
 }
+
+// Each campaign, do-not-call and batch session delete write by name, so
+// that two swapped tags fail too.
+func TestLostNote_CampaignAndDoNotCallTags(t *testing.T) {
+	c := "/v1/agent/campaigns/{campaign_id}"
+	want := map[string]noteKind{
+		"POST /v1/agent/campaigns":                noteKeyed,
+		"PATCH " + c:                              noteUpdate,
+		"DELETE " + c:                             noteDelete,
+		"POST " + c + "/start":                    noteUpdate,
+		"POST " + c + "/pause":                    noteOther,
+		"POST " + c + "/resume":                   noteOther,
+		"POST " + c + "/stop":                     noteOther,
+		"POST " + c + "/contacts":                 noteUpdate,
+		"DELETE " + c + "/contacts":               noteOther,
+		"DELETE " + c + "/contacts/{contact_id}":  noteOther,
+		"POST /v1/agent/do-not-call":              noteUpdate,
+		"POST /v1/agent/do-not-call/remove":       noteOther,
+		"DELETE /v1/agent/do-not-call/{entry_id}": noteDelete,
+		"POST /v1/agent/sessions/delete":          noteUpdate,
+	}
+	for endpoint, kind := range want {
+		n, ok := agentWriteNotes[endpoint]
+		if !ok || n.kind != kind {
+			t.Errorf("%s: tag %v (found %v), want %v", endpoint, n.kind, ok, kind)
+		}
+	}
+}
