@@ -320,7 +320,7 @@ func apiErrorMessage(statusCode int, status, body string, header http.Header, ma
 	if text, ok := readableText(body, header, mayBeCut); ok {
 		// The start of a key can end a body the transport cut, but only
 		// where the text still ends where the body does.
-		if mayBeCut && strings.HasSuffix(body, text) {
+		if mayBeCut && strings.HasSuffix(dropCutRune(body), text) {
 			text = maskCutKey(text, keys...)
 		} else {
 			text = maskKey(text, keys...)

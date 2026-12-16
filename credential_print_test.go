@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -789,10 +788,47 @@ func TestCredentialURLsWithoutKey(t *testing.T) {
 	if !errors.As(err, &api) || !strings.HasSuffix(api.Header.Get("Location"), "/items/%5Bredacted%5D") {
 		t.Errorf("location changed: %v", err)
 	}
-	for _, base := range []string{"https://host/путь", "http:127.0.0.1:8080/v1"} {
-		c := NewClient(WithAPIKey("sk-fish-0123456789"), WithBaseURL(base))
-		if got := fmt.Sprint(c); !strings.Contains(got, strconv.Quote(base)) {
-			t.Errorf("base URL changed: %s", got)
+	const key = "sk-fish-SECRET0123"
+	for _, base := range []string{
+		"http:user:OTHERSECRET@127.0.0.1:8080/%73k-fish-SECRET0123",
+		"https://user:OTHERSECRET@example.com/%73k-fish-SECRET0123/%zz?token=SIGNED",
+	} {
+		c := NewClient(WithAPIKey(key), WithBaseURL(base))
+		if got := fmt.Sprint(c); strings.Contains(got, "SECRET") {
+			t.Errorf("base URL printed a secret: %s", got)
 		}
+	}
+}
+
+func TestCredentialOddOverlaps(t *testing.T) {
+	cases := []struct{ client, call, message string }{
+		{"[redacte", "d]-sk-12345", "[redacted]-sk-12345"},
+		{"sk-fish-SECRET0123-sk-", "", "bad sk-fish-SECRET0123-sk-fish-SECRET0123-sk-"},
+	}
+	for _, c := range cases {
+		_, cl := newRecorder(t, reply(400, `{"message":"`+c.message+`"}`))
+		WithAPIKey(c.client)(cl)
+		var opts []RequestOptions
+		if c.call != "" {
+			opts = append(opts, RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + c.call}})
+		}
+		_, err := cl.Agents.Get(context.Background(), "a", opts...)
+		var api *APIError
+		if !errors.As(err, &api) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if rest := strings.ReplaceAll(api.Message, "[redacted]", ""); strings.Contains(rest, "SECRET") || strings.Contains(rest, "redacte") || strings.Contains(rest, "sk-12345") {
+			t.Errorf("key left in %q", api.Message)
+		}
+	}
+}
+
+func TestCredentialCutInRune(t *testing.T) {
+	const key = "sk-fish-SECRET-ключ"
+	body := strings.Repeat(" ", 1024-len("bad key sk-fish-SECRET-")-1) + "bad key " + key
+	c := NewClient(WithAPIKey(key), WithBaseURL(plainServer(t, 401, body).URL))
+	_, err := c.ASR.StreamWebSocket(context.Background(), make(chan []byte), nil, nil)
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("cut key printed: %v", err)
 	}
 }

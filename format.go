@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
 // Format prints a Client with every verb as its base URL (scheme, host and
@@ -16,11 +15,9 @@ func (c Client) Format(f fmt.State, _ rune) {
 }
 
 func (c Client) describe() string {
-	base := maskKey(c.baseURL, c.apiKey)
-	if u, err := url.Parse(c.baseURL); err == nil && (u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || c.apiKey != "" && strings.Contains(u.Path, c.apiKey)) {
-		// Only a URL with a part to drop, or with the key in its path in any
-		// escaped form, is rebuilt; any other prints as given.
-		u.User, u.RawQuery, u.ForceQuery, u.Fragment = nil, "", false, ""
+	base := ""
+	if u, err := url.Parse(c.baseURL); err == nil {
+		u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.Opaque = nil, "", false, "", ""
 		base = maskURL(u, c.apiKey)
 	}
 	return "fishaudio.Client{baseURL: " + strconv.Quote(base) + ", timeout: " + c.timeout.String() + ", apiKey: <hidden>}"

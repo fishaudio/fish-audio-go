@@ -241,18 +241,32 @@ func maskSpans(msg string, cut bool, keys []string) string {
 		}
 	}
 	for _, key := range keys {
+		// The next match can start one period of the key later, so that
+		// overlapping echoes are all found.
+		step := period(key)
 		for i := 0; key != ""; {
 			j := strings.Index(msg[i:], key)
 			if j < 0 {
 				break
 			}
 			found = append(found, span{i + j, i + j + len(key)})
-			i += j + len(key)
+			i += j + step
 		}
 	}
 	if len(found) == 0 {
 		return msg
 	}
+	slices.SortFunc(found, func(a, b span) int { return a.start - b.start })
+	var merged []span
+	for _, s := range found {
+		if n := len(merged); n > 0 && s.start < merged[n-1].end {
+			merged[n-1].end = max(merged[n-1].end, s.end)
+			continue
+		}
+		merged = append(merged, s)
+	}
+	// Text that already reads [redacted] is left alone, unless a
+	// replacement cuts into it: then it is no longer a marker.
 	var done []span
 	for i := 0; ; {
 		j := strings.Index(msg[i:], redacted)
@@ -262,30 +276,55 @@ func maskSpans(msg string, cut bool, keys []string) string {
 		done = append(done, span{i + j, i + j + len(redacted)})
 		i += j + len(redacted)
 	}
-	slices.SortFunc(found, func(a, b span) int { return a.start - b.start })
+	intact := make([]bool, len(done))
+	for d := range done {
+		intact[d] = true
+	}
+	for d, k := 0, 0; d < len(done); d++ {
+		for k < len(merged) && merged[k].end <= done[d].start {
+			k++
+		}
+		for m := k; m < len(merged) && merged[m].start < done[d].end; m++ {
+			if merged[m].start < done[d].start || merged[m].end > done[d].end {
+				intact[d] = false
+			}
+		}
+	}
 	var b strings.Builder
 	last := 0
-	for k := 0; k < len(found); {
-		cur := found[k]
-		for k++; k < len(found) && found[k].start < cur.end; k++ {
-			cur.end = max(cur.end, found[k].end)
+	for k, d := 0, 0; k < len(merged); k++ {
+		cur := merged[k]
+		for d < len(done) && done[d].end <= cur.start {
+			d++
 		}
-		for len(done) > 0 && done[0].end <= cur.start {
-			done = done[1:]
-		}
-		if len(done) > 0 && done[0].start <= cur.start && cur.end <= done[0].end {
+		if d < len(done) && intact[d] && done[d].start <= cur.start && cur.end <= done[d].end {
 			continue
 		}
 		b.WriteString(msg[last:cur.start])
 		b.WriteString(redacted)
 		last = cur.end
-		// A marker this replacement cut into is no longer one.
-		for len(done) > 0 && done[0].start < cur.end {
-			done = done[1:]
-		}
 	}
 	b.WriteString(msg[last:])
 	return b.String()
+}
+
+// period is the shortest shift at which key can overlap itself: its length
+// less its longest proper prefix that is also a suffix.
+func period(key string) int {
+	border := make([]int, len(key))
+	for i, k := 1, 0; i < len(key); i++ {
+		for k > 0 && key[i] != key[k] {
+			k = border[k-1]
+		}
+		if key[i] == key[k] {
+			k++
+		}
+		border[i] = k
+	}
+	if len(key) == 0 {
+		return 1
+	}
+	return len(key) - border[len(key)-1]
 }
 
 // maskURL masks the keys in u, also where its path holds a key in any
