@@ -250,6 +250,55 @@ func shortDuplexWaits(t *testing.T) {
 
 // Opening a session.
 
+func TestDuplex_TranscribedSessionStartBytes(t *testing.T) {
+	const fields = "\xa4type\xadsession.start\xa5audio\x82\xa8encoding\xa9pcm_s16le\xabsample_rate\xcd\x3e\x80"
+	for _, tc := range []struct {
+		turns *DuplexTurns
+		want  string
+	}{
+		{nil, "\x82" + fields},
+		{&DuplexTurns{Eager: true, Backchannel: true, Interim: true, SpeechStarted: true},
+			"\x83" + fields + "\xa5turns\x84\xa5eager\xc3\xabbackchannel\xc3\xa7interim\xc3\xaespeech_started\xc3"},
+	} {
+		p := pcm16Params()
+		p.Turns = tc.turns
+		got, err := msgpack.Marshal(newDuplexStartMessage(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != tc.want {
+			t.Errorf("session.start with turns %+v = %x, want %x", tc.turns, got, tc.want)
+		}
+	}
+}
+
+func TestDuplex_SessionStartSendsTranscriptionAndEagerness(t *testing.T) {
+	asrTestDeadline(t)
+	for _, tc := range []struct {
+		turns DuplexTurns
+		want  msg
+	}{
+		{DuplexTurns{Transcription: Bool(false), Eagerness: DuplexEagernessLow, Eager: true}, msg{"transcription": false, "eagerness": "low", "eager": true}},
+		{DuplexTurns{Transcription: Bool(false)}, msg{"transcription": false}},
+		{DuplexTurns{Transcription: Bool(true)}, msg{"transcription": true}},
+		{DuplexTurns{Transcription: nil, Eager: true}, msg{"eager": true}},
+		{DuplexTurns{Eagerness: DuplexEagernessDefault}, msg{"eagerness": "default"}},
+	} {
+		starts := make(chan msg, 1)
+		f := newFakeDuplexServer(t, func(c *fakeDuplexConn) {
+			starts <- c.start(nil)
+			c.waitClosed(2 * time.Second)
+		})
+		p := pcm16Params()
+		p.Turns = &tc.turns
+		stream := mustConverse(t, f, context.Background(), make(chan []byte), p)
+		_ = stream.Close()
+		if got := (<-starts)["turns"]; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("turns = %v, want %v", got, tc.want)
+		}
+	}
+}
+
 func TestDuplex_SessionStartIsTheFirstFrameWithOnlyGivenFields(t *testing.T) {
 	asrTestDeadline(t)
 	tests := []struct {
@@ -682,13 +731,13 @@ func everyDuplexEvent() ([]msg, []DuplexEvent) {
 	wire := []msg{
 		started,
 		{"type": "audio", "data": []byte{1, 2, 3, 4}},
-		{"type": "turn.eager", "eager_id": "e_01", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "agent": agent},
+		{"type": "turn.eager", "eager_id": "e_01", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "audio_start_ms": nil, "audio_end_ms": nil, "agent": agent},
 		{"type": "turn.resumed", "eager_id": "e_01"},
-		{"type": "turn.committed", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "kind": "turn", "approved_eager_id": "e_01", "lead_ms": 280, "agent": agent},
+		{"type": "turn.committed", "turn_id": "t_01", "text": "Can I get a burger meal", "language": "en", "audio_start_ms": nil, "audio_end_ms": nil, "kind": "turn", "approved_eager_id": "e_01", "lead_ms": 280, "agent": agent},
 		{"type": "turn.dropped", "turn_id": "t_02", "reason": "echo", "agent": agent},
 		{"type": "turn.backchannel", "text": "mm-hm", "at_ms": 5120},
 		{"type": "turn.interim", "turn_id": "t_03", "text": "and a", "language": "en"},
-		{"type": "turn.speech_started", "turn_id": "t_03", "at_ms": 6000},
+		{"type": "turn.speech_started", "turn_id": "t_03", "at_ms": 6000, "audio_start_ms": nil},
 		{"type": "turn.speech_ended", "turn_id": "t_03"},
 		{"type": "reply.started", "reply_id": "r-1-9f3a", "at_ms": 3100},
 		{"type": "reply.progress", "reply_id": "r-1-9f3a", "spoken_chars": 12, "basis": "estimated"},
@@ -708,13 +757,13 @@ func everyDuplexEvent() ([]msg, []DuplexEvent) {
 			NoiseCancellation: DuplexNoiseCancellation{On: Bool(true), DelayMS: &delay},
 		},
 		&DuplexAudioEvent{Seq: 1, Data: []byte{1, 2, 3, 4}},
-		&DuplexTurnEagerEvent{Seq: 2, EagerID: "e_01", TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", Agent: agentWant},
+		&DuplexTurnEagerEvent{Seq: 2, EagerID: "e_01", TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", AudioStartMS: nil, AudioEndMS: nil, Agent: agentWant},
 		&DuplexTurnResumedEvent{Seq: 3, EagerID: "e_01"},
-		&DuplexTurnCommittedEvent{Seq: 4, TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", Kind: "turn", ApprovedEagerID: "e_01", LeadMS: &lead, Agent: agentWant},
+		&DuplexTurnCommittedEvent{Seq: 4, TurnID: "t_01", Text: "Can I get a burger meal", Language: "en", AudioStartMS: nil, AudioEndMS: nil, Kind: "turn", ApprovedEagerID: "e_01", LeadMS: &lead, Agent: agentWant},
 		&DuplexTurnDroppedEvent{Seq: 5, TurnID: "t_02", Reason: "echo", Agent: agentWant},
 		&DuplexTurnBackchannelEvent{Seq: 6, Text: "mm-hm", AtMS: 5120},
 		&DuplexTurnInterimEvent{Seq: 7, TurnID: "t_03", Text: "and a", Language: "en"},
-		&DuplexTurnSpeechStartedEvent{Seq: 8, TurnID: "t_03", AtMS: 6000},
+		&DuplexTurnSpeechStartedEvent{Seq: 8, TurnID: "t_03", AtMS: 6000, AudioStartMS: nil},
 		&DuplexTurnSpeechEndedEvent{Seq: 9, TurnID: "t_03"},
 		&DuplexReplyStartedEvent{Seq: 10, ReplyID: "r-1-9f3a", AtMS: 3100},
 		&DuplexReplyProgressEvent{Seq: 11, ReplyID: "r-1-9f3a", SpokenChars: 12, Basis: "estimated"},
@@ -764,6 +813,44 @@ func TestDuplex_EveryServerEventDecodesIntoItsType(t *testing.T) {
 	}
 }
 
+func TestDuplex_AudioOnlyTurnEventsDecode(t *testing.T) {
+	asrTestDeadline(t)
+	p := noFill()
+	p.Turns = &DuplexTurns{Transcription: Bool(false), Eager: true, Backchannel: true, SpeechStarted: true}
+	stream := mustConverse(t, sendAndEnd(t,
+		duplexStarted(),
+		msg{"seq": 41, "type": "turn.speech_started", "turn_id": "t_01", "at_ms": 2000, "audio_start_ms": 1920},
+		msg{"seq": 42, "type": "turn.eager", "eager_id": "e_01", "turn_id": "t_01",
+			"text": nil, "language": nil, "audio_start_ms": 1920, "audio_end_ms": 10720,
+			"agent": msg{"reply_id": nil, "state": "idle", "heard_text": "", "basis": "aligned"}},
+		msg{"seq": 49, "type": "turn.committed", "turn_id": "t_01",
+			"text": nil, "language": nil, "audio_start_ms": 1920, "audio_end_ms": 11200,
+			"kind": "turn", "approved_eager_id": "e_01", "lead_ms": 480,
+			"agent": msg{"reply_id": "r-1-9f3a", "state": "pending", "heard_text": "", "basis": "aligned"}},
+		msg{"seq": 50, "type": "turn.backchannel", "text": nil, "at_ms": 12000},
+	), context.Background(), make(chan []byte), p)
+	got := collectDuplex(t, stream)
+	if len(got) != 5 || stream.Err() != nil {
+		t.Fatalf("events = %v, err = %v", duplexTypes(got), stream.Err())
+	}
+	s := got[1].(*DuplexTurnSpeechStartedEvent)
+	e := got[2].(*DuplexTurnEagerEvent)
+	c := got[3].(*DuplexTurnCommittedEvent)
+	b := got[4].(*DuplexTurnBackchannelEvent)
+	if s.AudioStartMS == nil || *s.AudioStartMS != 1920 || s.AtMS != 2000 {
+		t.Errorf("turn.speech_started = %+v", s)
+	}
+	if e.Text != "" || e.Language != "" || e.AudioStartMS == nil || *e.AudioStartMS != 1920 || e.AudioEndMS == nil || *e.AudioEndMS != 10720 {
+		t.Errorf("turn.eager = %+v", e)
+	}
+	if c.Text != "" || c.Language != "" || c.AudioStartMS == nil || *c.AudioStartMS != 1920 || c.AudioEndMS == nil || *c.AudioEndMS != 11200 {
+		t.Errorf("turn.committed = %+v", c)
+	}
+	if b.Text != "" {
+		t.Errorf("turn.backchannel text = %q", b.Text)
+	}
+}
+
 func TestDuplex_OmittedAndNullFieldsAreNone(t *testing.T) {
 	asrTestDeadline(t)
 	agent := msg{"reply_id": nil, "state": "idle", "heard_text": "", "basis": "aligned"}
@@ -807,6 +894,27 @@ func TestDuplex_OmittedAndNullFieldsAreNone(t *testing.T) {
 	// requested format and the default limits.
 	if stream.maxTextBytes != 4096 || stream.maxMessageBytes != 131072 || stream.bytesPerSecond != 32000 {
 		t.Errorf("limits = %d, %d, rate %d", stream.maxTextBytes, stream.maxMessageBytes, stream.bytesPerSecond)
+	}
+	for _, null := range []bool{false, true} {
+		eager := msg{"type": "turn.eager", "eager_id": "e", "turn_id": "t", "text": nil, "agent": agent}
+		committed := msg{"type": "turn.committed", "turn_id": "t", "kind": "turn", "text": nil, "agent": agent}
+		speech := msg{"type": "turn.speech_started", "turn_id": "t", "at_ms": 0}
+		if null {
+			eager["audio_start_ms"], eager["audio_end_ms"] = nil, nil
+			committed["audio_start_ms"], committed["audio_end_ms"] = nil, nil
+			speech["audio_start_ms"] = nil
+		}
+		stream := mustConverse(t, sendAndEnd(t, duplexStarted(), speech, eager, committed), context.Background(), make(chan []byte), noFill())
+		events := collectDuplex(t, stream)
+		if len(events) != 4 || stream.Err() != nil {
+			t.Fatalf("events = %v, err = %v", duplexTypes(events), stream.Err())
+		}
+		start := events[1].(*DuplexTurnSpeechStartedEvent)
+		e := events[2].(*DuplexTurnEagerEvent)
+		c := events[3].(*DuplexTurnCommittedEvent)
+		if start.AudioStartMS != nil || e.Text != "" || e.AudioStartMS != nil || e.AudioEndMS != nil || c.Text != "" || c.AudioStartMS != nil || c.AudioEndMS != nil {
+			t.Errorf("null offsets = %t, got %+v, %+v, %+v", null, start, e, c)
+		}
 	}
 }
 
@@ -2202,13 +2310,21 @@ func TestDuplex_ListedValuesAreCheckedOnlyInPython(t *testing.T) {
 		starts <- c.start(nil)
 		c.waitClosed(2 * time.Second)
 	})
-	mustConverse(t, f, context.Background(), make(chan []byte), &DuplexParams{
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), &DuplexParams{
 		Audio: DuplexAudioConfig{Encoding: DuplexEncodingMulaw, SampleRate: 16000}, Language: "xx", OwnSpeech: "loud",
 	})
+	_ = stream.Close()
 	got := normalize(<-starts)
 	want := msg{"type": "session.start", "audio": map[string]interface{}{"encoding": "mulaw", "sample_rate": int64(16000)}, "language": "xx", "own_speech": "loud"}
 	if !reflect.DeepEqual(got, normalize(want)) {
 		t.Errorf("session.start = %v, want %v", got, want)
+	}
+
+	p := pcm16Params()
+	p.Turns = &DuplexTurns{Eagerness: "medium"}
+	mustConverse(t, f, context.Background(), make(chan []byte), p)
+	if turns := (<-starts)["turns"]; !reflect.DeepEqual(turns, msg{"eagerness": "medium"}) {
+		t.Errorf("turns = %v, want eagerness medium", turns)
 	}
 }
 
