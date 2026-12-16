@@ -59,7 +59,7 @@ func WithTimeout(timeout time.Duration) ClientOption {
 // read, on an *APIConnectionError that is not a timeout (no answer, or one lost
 // while it was read), 408, 429 or 5xx, and the two writes that carry an
 // Idempotency-Key (Agents.Calls.Create, Agents.Campaigns.Create) also on a
-// 409. The default is 2; 0 turns it off.
+// 409 whose reason is idempotency_key_conflict. The default is 2; 0 turns it off.
 // Other writes, and Client.Request with another method, are always sent
 // once. Text to speech, speech to text, voices and account calls are not
 // affected.

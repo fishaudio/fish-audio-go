@@ -129,7 +129,7 @@ func TestLostNote_Keyed(t *testing.T) {
 		client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
 		_, err := client.Agents.Campaigns.Create(context.Background(), &CampaignCreatePayload{},
 			RequestOptions{IdempotencyKey: Value("campaign-1"), MaxRetries: Value(0)})
-		wantNote(t, err, "Send the same request again with the same idempotency key within 24 hours to get the campaign already created.")
+		wantNote(t, err, "Send it again with the same idempotency key and body within 24 hours: the API returns the campaign already created.")
 	})
 	t.Run("the caller's key", func(t *testing.T) {
 		client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
@@ -285,7 +285,7 @@ func TestLostNote_EveryAgentWriteHasATag(t *testing.T) {
 	for _, n := range agentWriteNotes {
 		counts[n.kind]++
 	}
-	want := map[noteKind]int{noteCreate: 6, noteUpdate: 15, noteDelete: 11, noteKeyed: 2, noteOther: 35}
+	want := map[noteKind]int{noteCreate: 6, noteUpdate: 14, noteDelete: 10, noteKeyed: 2, noteOther: 37}
 	for kind, n := range want {
 		if counts[kind] != n {
 			t.Errorf("%d writes of kind %d, want %d", counts[kind], kind, n)

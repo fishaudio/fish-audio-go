@@ -80,7 +80,7 @@ func (n lostNote) sentence(method, path string, callerKey bool) string {
 	case noteKeyed:
 		if callerKey {
 			if path == "/v1/agent/campaigns" {
-				return "Send the same request again with the same idempotency key within 24 hours to get the campaign already created."
+				return "Send it again with the same idempotency key and body within 24 hours: the API returns the campaign already created."
 			}
 			return "Send it again with the same idempotency key within 24 hours: the API places the call once per key in that time."
 		}
@@ -118,7 +118,9 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/sessions/{session_id}/analysis/rerun": other,   // Agents.Sessions.RerunAnalysis
 	"POST /v1/agent/sessions/delete":                      updated, // Agents.Sessions.Delete
 
-	// Campaigns and contacts
+	// Campaigns and contacts. Contacts.Delete is other: a contact on a call is
+	// removed when the call ends and a removed contact stays listed, so a
+	// second send may not answer 404.
 	"POST /v1/agent/campaigns":                                       keyed,   // Agents.Campaigns.Create
 	"PATCH /v1/agent/campaigns/{campaign_id}":                        updated, // Agents.Campaigns.Update
 	"DELETE /v1/agent/campaigns/{campaign_id}":                       deleted, // Agents.Campaigns.Delete
@@ -128,11 +130,12 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/campaigns/{campaign_id}/stop":                    other,   // Agents.Campaigns.Stop
 	"POST /v1/agent/campaigns/{campaign_id}/contacts":                updated, // Agents.Campaigns.Contacts.Add
 	"DELETE /v1/agent/campaigns/{campaign_id}/contacts":              other,   // Agents.Campaigns.Contacts.Clear
-	"DELETE /v1/agent/campaigns/{campaign_id}/contacts/{contact_id}": deleted, // Agents.Campaigns.Contacts.Delete
+	"DELETE /v1/agent/campaigns/{campaign_id}/contacts/{contact_id}": other,   // Agents.Campaigns.Contacts.Delete
 
-	// Do-not-call list
+	// Do-not-call list. Remove is other: a number put back on the list in
+	// between would come off it again.
 	"POST /v1/agent/do-not-call":              updated, // Agents.DoNotCall.Add
-	"POST /v1/agent/do-not-call/remove":       updated, // Agents.DoNotCall.Remove
+	"POST /v1/agent/do-not-call/remove":       other,   // Agents.DoNotCall.Remove
 	"DELETE /v1/agent/do-not-call/{entry_id}": deleted, // Agents.DoNotCall.Delete
 
 	// Knowledge

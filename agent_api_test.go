@@ -566,3 +566,32 @@ func TestAgents_CampaignExport(t *testing.T) {
 		t.Errorf("err %v, want APIError with status 404", err)
 	}
 }
+
+// Campaigns.Create is sent again after a lost connection and on an
+// in-flight 409, with one Idempotency-Key and the same body each time; the
+// other campaign and do-not-call writes are sent once.
+func TestAgents_CampaignCreateIsSentAgain(t *testing.T) {
+	rec, client := newRecorder(t,
+		hangUp,
+		reply(409, `{"reason":"idempotency_key_conflict"}`, "Retry-After", "0"),
+		reply(201, `{"id":"c1"}`))
+	draft := &CampaignCreatePayload{Name: "Renewals", AgentID: "a1", PhoneNumberIDs: []string{"p1"}, CallingHours: CallingHours{Timezone: "UTC"}}
+	if _, err := client.Agents.Campaigns.Create(context.Background(), draft); err != nil {
+		t.Fatal(err)
+	}
+	reqs := rec.get()
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
+	}
+	key := reqs[0].header.Get("Idempotency-Key")
+	for i, r := range reqs {
+		if key == "" || r.header.Get("Idempotency-Key") != key || r.body != reqs[0].body {
+			t.Fatalf("request %d: key %q body %q, first key %q body %q", i, r.header.Get("Idempotency-Key"), r.body, key, reqs[0].body)
+		}
+	}
+
+	rec, client = newRecorder(t, hangUp, reply(200, `{}`))
+	if _, err := client.Agents.DoNotCall.Add(context.Background(), &DoNotCallAddParams{PhoneNumbers: []string{"+15555550123"}}); err == nil || rec.n() != 1 {
+		t.Fatalf("err %v after %d requests, want an error after 1", err, rec.n())
+	}
+}
