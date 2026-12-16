@@ -1226,6 +1226,14 @@ const (
 
 // AgentCreatePayload is an object of the Agent API.
 type AgentCreatePayload struct {
+	// Guard creation against a changed default workspace. A mismatch returns 409
+	// before writing.
+	ExpectedWorkspaceID Opt[string] `json:"expected_workspace_id"`
+	// Optional random 32-character lowercase hex transfer ID. Reuse for retries.
+	// Only one agent can be created for this ID per team. Replays return 409.
+	// After a timeout, GET the first 32 hex digits of SHA-256 of the UTF-8 string
+	// agent-import-v1:{team_id}:{import_id} as the agent ID and verify the draft.
+	ImportID    Opt[string] `json:"import_id"`
 	Name        string      `json:"name"`
 	Description Opt[string] `json:"description"`
 	// Start from a published template. The agent's config is laid in this order,
@@ -3351,8 +3359,8 @@ const (
 // AgentPromptPatch is an object of the Agent API.
 type AgentPromptPatch struct {
 	// Limited to 64000 tokens (o200k_base), 32000 when llm.model is
-	// google/gemma-4-26b-a4b-it; keeping it under 2000 tokens is recommended for
-	// latency and cost.
+	// google/gemma-4-26b-a4b-it, 32000 on realtime-1-mini when mode is realtime;
+	// keeping it under 2000 tokens is recommended for latency and cost.
 	SystemPrompt       Opt[string]                           `json:"system_prompt"`
 	FirstMessageMode   Opt[AgentPromptPatchFirstMessageMode] `json:"first_message_mode"`
 	FirstMessage       Opt[string]                           `json:"first_message"`
@@ -3740,9 +3748,10 @@ type AgentSession struct {
 	// the caller's problem was solved; escalated was transferred to a person;
 	// missed is a call nobody connected to, or one the caller left before the
 	// agent started; error is a conversation the platform ended because something
-	// failed. New values may be added, so treat an unknown value as a status you
-	// do not recognise rather than an error. Filter the list with
-	// conversation_status, which accepts only the values above.
+	// failed; deleted is a session your team deleted (see deleted_at). New values
+	// may be added, so treat an unknown value as a status you do not recognise
+	// rather than an error. Filter the list with conversation_status, which
+	// accepts every value above but deleted.
 	ConversationStatus string `json:"conversation_status"`
 	// Why an inbound phone call was refused before entering a session (when
 	// end_reason is call_rejected). Null on all other sessions.
@@ -3806,13 +3815,22 @@ type AgentSession struct {
 	// string with six decimals, for example 0.066500: the price of
 	// silence_duration_seconds at the session's own agent minute, less what they
 	// were billed. Null whenever silence_duration_seconds is null.
-	SilenceSavedAmount       Opt[string]                 `json:"silence_saved_amount"`
-	ParticipantIdentity      Opt[string]                 `json:"participant_identity"`
-	AgentParticipantIdentity Opt[string]                 `json:"agent_participant_identity"`
-	AgentJoinedAt            Opt[string]                 `json:"agent_joined_at"`
-	Metadata                 Opt[map[string]any]         `json:"metadata"`
-	ContentPurgedAt          Opt[string]                 `json:"content_purged_at"`
-	KeypadMenu               Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
+	SilenceSavedAmount       Opt[string]         `json:"silence_saved_amount"`
+	ParticipantIdentity      Opt[string]         `json:"participant_identity"`
+	AgentParticipantIdentity Opt[string]         `json:"agent_participant_identity"`
+	AgentJoinedAt            Opt[string]         `json:"agent_joined_at"`
+	Metadata                 Opt[map[string]any] `json:"metadata"`
+	ContentPurgedAt          Opt[string]         `json:"content_purged_at"`
+	// When your team deleted the session, as an RFC 3339 timestamp in UTC. Null on
+	// a session that was not deleted. A deleted session stays in the list and in
+	// total. Its conversation_status is deleted and it keeps session_id, agent_id,
+	// agent_name, status, source, direction, created_at and campaign. Every other
+	// field is null or empty, and its detail has no items, analysis or recording.
+	DeletedAt  Opt[string]                 `json:"deleted_at"`
+	KeypadMenu Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
+	// The outbound campaign that placed this call and the contact it called. Null
+	// on every other session.
+	Campaign Opt[SessionCampaign] `json:"campaign"`
 	// The stretches of the session that were billed at the silence rate, oldest
 	// first, never overlapping. Each lies inside the seconds billed at the agent
 	// rate. Their time adds up to silence_duration_seconds in whole seconds,
@@ -4112,6 +4130,105 @@ func (t AgentSessionCreatePayload) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON keeps the object in RawJSON.
 func (t *AgentSessionCreatePayload) UnmarshalJSON(data []byte) error {
 	type plain AgentSessionCreatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionDeleteOutcome is an object of the Agent API.
+type AgentSessionDeleteOutcome struct {
+	SessionID string `json:"session_id"`
+	// What happened to this session. deleted: the session is deleted, by this
+	// request or an earlier one. not_found: your team has no session with this ID.
+	// in_progress: the call, or the work that follows it, is still running, so the
+	// session was not deleted. Send the request again shortly. failed: the session
+	// could not be deleted this time and was left unchanged. Treat a value you do
+	// not know as not deleted.
+	Outcome AgentSessionDeleteOutcomeOutcome `json:"outcome"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionDeleteOutcome) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionDeleteOutcome) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionDeleteOutcome) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionDeleteOutcome
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionDeleteOutcome) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionDeleteOutcome
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionDeleteOutcomeOutcome is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentSessionDeleteOutcomeOutcome string
+
+const (
+	AgentSessionDeleteOutcomeOutcomeDeleted    AgentSessionDeleteOutcomeOutcome = "deleted"
+	AgentSessionDeleteOutcomeOutcomeNotFound   AgentSessionDeleteOutcomeOutcome = "not_found"
+	AgentSessionDeleteOutcomeOutcomeInProgress AgentSessionDeleteOutcomeOutcome = "in_progress"
+	AgentSessionDeleteOutcomeOutcomeFailed     AgentSessionDeleteOutcomeOutcome = "failed"
+)
+
+// AgentSessionDeletePayload is an object of the Agent API.
+type AgentSessionDeletePayload struct {
+	// IDs of the sessions to delete, between 1 and 100. One ID deletes one
+	// session. An ID listed more than once is handled once.
+	SessionIDs []string `json:"session_ids"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionDeletePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionDeletePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionDeletePayload) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionDeletePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionDeletePayload) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionDeletePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// AgentSessionDeleteResult is an object of the Agent API.
+type AgentSessionDeleteResult struct {
+	// One result per requested session ID, in the order the IDs were first listed.
+	Results []AgentSessionDeleteOutcome `json:"results"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t AgentSessionDeleteResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t AgentSessionDeleteResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t AgentSessionDeleteResult) MarshalJSON() ([]byte, error) {
+	type plain AgentSessionDeleteResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *AgentSessionDeleteResult) UnmarshalJSON(data []byte) error {
+	type plain AgentSessionDeleteResult
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
@@ -4760,10 +4877,10 @@ const (
 	AgentSessionMessageItemRoleAssistant AgentSessionMessageItemRole = "assistant"
 )
 
-// Wire twin of @fishaudio/agent-protocol SessionOverrides (session.ts).
-//
-// Every field must be allow-listed in Agent.overrides_allowed; unauthorized
-// fields fail session creation loudly rather than being silently dropped.
+// Agent settings to change for this session only. The agent's
+// overrides_allowed must cover each override; if one is not covered, session
+// creation fails with 400. Without an API key, only language and voice_id can
+// be overridden.
 type AgentSessionOverridesPayload struct {
 	FirstMessage       Opt[string] `json:"first_message"`
 	FirstMessagePrompt Opt[string] `json:"first_message_prompt"`
@@ -4782,8 +4899,8 @@ type AgentSessionOverridesPayload struct {
 	// send null to keep the agent's value.
 	FirstMessageInterruptible Opt[bool] `json:"first_message_interruptible"`
 	// Limited to 64000 tokens (o200k_base), 32000 when llm.model is
-	// google/gemma-4-26b-a4b-it (the agent's), same budget as the configured
-	// prompt it replaces.
+	// google/gemma-4-26b-a4b-it, 32000 on realtime-1-mini when mode is realtime
+	// (the agent's), same budget as the configured prompt it replaces.
 	SystemPrompt Opt[string] `json:"system_prompt"`
 	// The voice this session speaks instead of the agent's: a Voice Library voice
 	// or one of your clones by id, or one of the live3 speech model's own voices
@@ -5077,9 +5194,10 @@ type AgentSessionSummary struct {
 	// the caller's problem was solved; escalated was transferred to a person;
 	// missed is a call nobody connected to, or one the caller left before the
 	// agent started; error is a conversation the platform ended because something
-	// failed. New values may be added, so treat an unknown value as a status you
-	// do not recognise rather than an error. Filter the list with
-	// conversation_status, which accepts only the values above.
+	// failed; deleted is a session your team deleted (see deleted_at). New values
+	// may be added, so treat an unknown value as a status you do not recognise
+	// rather than an error. Filter the list with conversation_status, which
+	// accepts every value above but deleted.
 	ConversationStatus string `json:"conversation_status"`
 	// Why an inbound phone call was refused before entering a session (when
 	// end_reason is call_rejected). Null on all other sessions.
@@ -5143,13 +5261,22 @@ type AgentSessionSummary struct {
 	// string with six decimals, for example 0.066500: the price of
 	// silence_duration_seconds at the session's own agent minute, less what they
 	// were billed. Null whenever silence_duration_seconds is null.
-	SilenceSavedAmount       Opt[string]                 `json:"silence_saved_amount"`
-	ParticipantIdentity      Opt[string]                 `json:"participant_identity"`
-	AgentParticipantIdentity Opt[string]                 `json:"agent_participant_identity"`
-	AgentJoinedAt            Opt[string]                 `json:"agent_joined_at"`
-	Metadata                 Opt[map[string]any]         `json:"metadata"`
-	ContentPurgedAt          Opt[string]                 `json:"content_purged_at"`
-	KeypadMenu               Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
+	SilenceSavedAmount       Opt[string]         `json:"silence_saved_amount"`
+	ParticipantIdentity      Opt[string]         `json:"participant_identity"`
+	AgentParticipantIdentity Opt[string]         `json:"agent_participant_identity"`
+	AgentJoinedAt            Opt[string]         `json:"agent_joined_at"`
+	Metadata                 Opt[map[string]any] `json:"metadata"`
+	ContentPurgedAt          Opt[string]         `json:"content_purged_at"`
+	// When your team deleted the session, as an RFC 3339 timestamp in UTC. Null on
+	// a session that was not deleted. A deleted session stays in the list and in
+	// total. Its conversation_status is deleted and it keeps session_id, agent_id,
+	// agent_name, status, source, direction, created_at and campaign. Every other
+	// field is null or empty, and its detail has no items, analysis or recording.
+	DeletedAt  Opt[string]                 `json:"deleted_at"`
+	KeypadMenu Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
+	// The outbound campaign that placed this call and the contact it called. Null
+	// on every other session.
+	Campaign Opt[SessionCampaign] `json:"campaign"`
 
 	raw json.RawMessage
 }
@@ -5261,8 +5388,7 @@ const (
 	AgentSessionSummaryStatusUnknown   AgentSessionSummaryStatus = "unknown"
 )
 
-// Wire twin of @fishaudio/agent-protocol SessionToken (session.ts); keep in
-// sync.
+// A created session and what a client needs to join it.
 type AgentSessionToken struct {
 	SessionID          string `json:"session_id"`
 	ExpiresAt          string `json:"expires_at"`
@@ -8759,14 +8885,27 @@ type AgentTransferDestination struct {
 	// default, the destination is left out of that call. A warm transfer sends the
 	// headers on the call the agent places to the destination. A cold transfer
 	// hands them to the caller's carrier, which decides whether to pass them on.
-	Headers                   Opt[map[string]string]                   `json:"headers" fishaudio:"sensitive"`
-	Description               Opt[string]                              `json:"description"`
-	Mode                      Opt[AgentTransferDestinationMode]        `json:"mode"`
-	WarmConnect               Opt[AgentTransferDestinationWarmConnect] `json:"warm_connect"`
-	WarmBriefingInstructions  Opt[string]                              `json:"warm_briefing_instructions"`
-	WarmBriefingSpeed         Opt[float64]                             `json:"warm_briefing_speed"`
-	WarmRingTimeoutSeconds    Opt[int]                                 `json:"warm_ring_timeout_seconds"`
-	WarmConfirmTimeoutSeconds Opt[int]                                 `json:"warm_confirm_timeout_seconds"`
+	Headers                  Opt[map[string]string]                   `json:"headers" fishaudio:"sensitive"`
+	Description              Opt[string]                              `json:"description"`
+	Mode                     Opt[AgentTransferDestinationMode]        `json:"mode"`
+	WarmConnect              Opt[AgentTransferDestinationWarmConnect] `json:"warm_connect"`
+	WarmBriefingInstructions Opt[string]                              `json:"warm_briefing_instructions"`
+	// How warm_briefing_instructions is used. Applies to warm transfers whose
+	// warm_connect is confirm or briefing, and is ignored for cold transfers and
+	// direct. prompt (the default): the instructions guide the agent, which words
+	// the briefing itself and adds what it knows about the call. fixed: the
+	// instructions, with {{variable}} placeholders filled in, are exactly what the
+	// agent says to the person who answers, with nothing added. With briefing, the
+	// caller is connected once it is said. With confirm, the agent then waits for
+	// the person's answer and can still tell them more about the call if they ask.
+	// When warm_briefing_instructions is empty, or only whitespace once
+	// placeholders are filled in, fixed works like prompt. With warm_press_keys on
+	// and warm_human_detection off, the agent first gets through the phone menu
+	// and says the instructions once a person answers.
+	WarmBriefingType          Opt[AgentTransferDestinationWarmBriefingType] `json:"warm_briefing_type"`
+	WarmBriefingSpeed         Opt[float64]                                  `json:"warm_briefing_speed"`
+	WarmRingTimeoutSeconds    Opt[int]                                      `json:"warm_ring_timeout_seconds"`
+	WarmConfirmTimeoutSeconds Opt[int]                                      `json:"warm_confirm_timeout_seconds"`
 	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
 	// ignored for cold transfers and direct. When true, once the destination
 	// answers, the agent stays silent until the other side speaks, then classifies
@@ -8781,7 +8920,11 @@ type AgentTransferDestination struct {
 	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
 	// ignored for cold transfers and direct. It has no effect while
 	// warm_human_detection is true, because that setting ends the transfer when a
-	// phone menu answers. The time spent in the menu counts toward
+	// phone menu answers. With warm_briefing_type fixed, the agent gets through
+	// the menu first and says warm_briefing_instructions word for word once a
+	// person answers, unless that text is empty or only whitespace once
+	// placeholders are filled in, in which case it words the briefing itself as
+	// with prompt. The time spent in the menu counts toward
 	// warm_confirm_timeout_seconds, so such a destination usually needs a longer
 	// one. Absent means off. The list of destinations is replaced as a whole, so a
 	// destination sent without the field has it off.
@@ -8795,11 +8938,13 @@ type AgentTransferDestination struct {
 	// (voice.speaking_language) settings as on the call with the caller. False:
 	// that call keeps the older fixed behavior. Destinations that existed before
 	// this setting were set to false so their behavior did not change. Either way
-	// the destination can always interrupt the agent on that call, whatever
-	// interruptible is set to. A destination sent without the field keeps the
-	// value of the existing destination it replaces (same label, else a renamed
-	// one with the same phone number or SIP URI) and is true when it is new. Send
-	// true to switch a destination to the agent's settings.
+	// the destination can interrupt the agent on that call, whatever interruptible
+	// is set to, except while the agent says warm_briefing_instructions word for
+	// word under warm_briefing_type fixed; talking over that line does not stop
+	// it. A destination sent without the field keeps the value of the existing
+	// destination it replaces (same label, else a renamed one with the same phone
+	// number or SIP URI) and is true when it is new. Send true to switch a
+	// destination to the agent's settings.
 	WarmConsultUsesAgentSettings Opt[bool]                                     `json:"warm_consult_uses_agent_settings"`
 	OnFailure                    Opt[AgentTransferOnFailure]                   `json:"on_failure"`
 	AnnouncementMode             Opt[AgentTransferDestinationAnnouncementMode] `json:"announcement_mode"`
@@ -8895,14 +9040,27 @@ type AgentTransferDestinationPatch struct {
 	// default, the destination is left out of that call. A warm transfer sends the
 	// headers on the call the agent places to the destination. A cold transfer
 	// hands them to the caller's carrier, which decides whether to pass them on.
-	Headers                   Opt[map[string]string]                        `json:"headers" fishaudio:"sensitive"`
-	Description               Opt[string]                                   `json:"description"`
-	Mode                      Opt[AgentTransferDestinationPatchMode]        `json:"mode"`
-	WarmConnect               Opt[AgentTransferDestinationPatchWarmConnect] `json:"warm_connect"`
-	WarmBriefingInstructions  Opt[string]                                   `json:"warm_briefing_instructions"`
-	WarmBriefingSpeed         Opt[float64]                                  `json:"warm_briefing_speed"`
-	WarmRingTimeoutSeconds    Opt[int]                                      `json:"warm_ring_timeout_seconds"`
-	WarmConfirmTimeoutSeconds Opt[int]                                      `json:"warm_confirm_timeout_seconds"`
+	Headers                  Opt[map[string]string]                        `json:"headers" fishaudio:"sensitive"`
+	Description              Opt[string]                                   `json:"description"`
+	Mode                     Opt[AgentTransferDestinationPatchMode]        `json:"mode"`
+	WarmConnect              Opt[AgentTransferDestinationPatchWarmConnect] `json:"warm_connect"`
+	WarmBriefingInstructions Opt[string]                                   `json:"warm_briefing_instructions"`
+	// How warm_briefing_instructions is used. Applies to warm transfers whose
+	// warm_connect is confirm or briefing, and is ignored for cold transfers and
+	// direct. prompt (the default): the instructions guide the agent, which words
+	// the briefing itself and adds what it knows about the call. fixed: the
+	// instructions, with {{variable}} placeholders filled in, are exactly what the
+	// agent says to the person who answers, with nothing added. With briefing, the
+	// caller is connected once it is said. With confirm, the agent then waits for
+	// the person's answer and can still tell them more about the call if they ask.
+	// When warm_briefing_instructions is empty, or only whitespace once
+	// placeholders are filled in, fixed works like prompt. With warm_press_keys on
+	// and warm_human_detection off, the agent first gets through the phone menu
+	// and says the instructions once a person answers.
+	WarmBriefingType          Opt[AgentTransferDestinationPatchWarmBriefingType] `json:"warm_briefing_type"`
+	WarmBriefingSpeed         Opt[float64]                                       `json:"warm_briefing_speed"`
+	WarmRingTimeoutSeconds    Opt[int]                                           `json:"warm_ring_timeout_seconds"`
+	WarmConfirmTimeoutSeconds Opt[int]                                           `json:"warm_confirm_timeout_seconds"`
 	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
 	// ignored for cold transfers and direct. When true, once the destination
 	// answers, the agent stays silent until the other side speaks, then classifies
@@ -8917,7 +9075,11 @@ type AgentTransferDestinationPatch struct {
 	// Applies to warm transfers whose warm_connect is confirm or briefing, and is
 	// ignored for cold transfers and direct. It has no effect while
 	// warm_human_detection is true, because that setting ends the transfer when a
-	// phone menu answers. The time spent in the menu counts toward
+	// phone menu answers. With warm_briefing_type fixed, the agent gets through
+	// the menu first and says warm_briefing_instructions word for word once a
+	// person answers, unless that text is empty or only whitespace once
+	// placeholders are filled in, in which case it words the briefing itself as
+	// with prompt. The time spent in the menu counts toward
 	// warm_confirm_timeout_seconds, so such a destination usually needs a longer
 	// one. Absent means off. The list of destinations is replaced as a whole, so a
 	// destination sent without the field has it off.
@@ -8931,11 +9093,13 @@ type AgentTransferDestinationPatch struct {
 	// (voice.speaking_language) settings as on the call with the caller. False:
 	// that call keeps the older fixed behavior. Destinations that existed before
 	// this setting were set to false so their behavior did not change. Either way
-	// the destination can always interrupt the agent on that call, whatever
-	// interruptible is set to. A destination sent without the field keeps the
-	// value of the existing destination it replaces (same label, else a renamed
-	// one with the same phone number or SIP URI) and is true when it is new. Send
-	// true to switch a destination to the agent's settings.
+	// the destination can interrupt the agent on that call, whatever interruptible
+	// is set to, except while the agent says warm_briefing_instructions word for
+	// word under warm_briefing_type fixed; talking over that line does not stop
+	// it. A destination sent without the field keeps the value of the existing
+	// destination it replaces (same label, else a renamed one with the same phone
+	// number or SIP URI) and is true when it is new. Send true to switch a
+	// destination to the agent's settings.
 	WarmConsultUsesAgentSettings Opt[bool]                                          `json:"warm_consult_uses_agent_settings"`
 	OnFailure                    Opt[AgentTransferOnFailurePatch]                   `json:"on_failure"`
 	AnnouncementMode             Opt[AgentTransferDestinationPatchAnnouncementMode] `json:"announcement_mode"`
@@ -9017,6 +9181,15 @@ const (
 	AgentTransferDestinationPatchTypeSIP   AgentTransferDestinationPatchType = "sip"
 )
 
+// AgentTransferDestinationPatchWarmBriefingType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTransferDestinationPatchWarmBriefingType string
+
+const (
+	AgentTransferDestinationPatchWarmBriefingTypePrompt AgentTransferDestinationPatchWarmBriefingType = "prompt"
+	AgentTransferDestinationPatchWarmBriefingTypeFixed  AgentTransferDestinationPatchWarmBriefingType = "fixed"
+)
+
 // AgentTransferDestinationPatchWarmConnect is a value the API knows; it may also send or accept a value
 // that this version of the SDK has no constant for.
 type AgentTransferDestinationPatchWarmConnect string
@@ -9034,6 +9207,15 @@ type AgentTransferDestinationType string
 const (
 	AgentTransferDestinationTypePhone AgentTransferDestinationType = "phone"
 	AgentTransferDestinationTypeSIP   AgentTransferDestinationType = "sip"
+)
+
+// AgentTransferDestinationWarmBriefingType is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type AgentTransferDestinationWarmBriefingType string
+
+const (
+	AgentTransferDestinationWarmBriefingTypePrompt AgentTransferDestinationWarmBriefingType = "prompt"
+	AgentTransferDestinationWarmBriefingTypeFixed  AgentTransferDestinationWarmBriefingType = "fixed"
 )
 
 // AgentTransferDestinationWarmConnect is a value the API knows; it may also send or accept a value
@@ -10470,6 +10652,677 @@ func (t *CallLLMFallbackEvent) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
+// CallingHours is an object of the Agent API.
+type CallingHours struct {
+	// The campaign's time zone, an IANA name.
+	Timezone string `json:"timezone"`
+	// Which clock each contact's calling hours are read on. infer: the contact's
+	// own timezone, else the zones its number can be in, else the campaign's.
+	// provided: the contact's own timezone, else the campaign's. campaign: the
+	// campaign's for everyone.
+	ContactTimezone Opt[CallingHoursContactTimezone] `json:"contact_timezone"`
+	Windows         Opt[[]CallingWindow]             `json:"windows"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CallingHours) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CallingHours) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CallingHours) MarshalJSON() ([]byte, error) {
+	type plain CallingHours
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CallingHours) UnmarshalJSON(data []byte) error {
+	type plain CallingHours
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CallingHoursContactTimezone is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CallingHoursContactTimezone string
+
+const (
+	CallingHoursContactTimezoneInfer    CallingHoursContactTimezone = "infer"
+	CallingHoursContactTimezoneProvided CallingHoursContactTimezone = "provided"
+	CallingHoursContactTimezoneCampaign CallingHoursContactTimezone = "campaign"
+)
+
+// Some weekdays, from start up to end on the local clock.
+type CallingWindow struct {
+	Days  []CallingWindowDays `json:"days"`
+	Start string              `json:"start"`
+	// Later than start on the same day. 24:00 is midnight.
+	End string `json:"end"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CallingWindow) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CallingWindow) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CallingWindow) MarshalJSON() ([]byte, error) {
+	type plain CallingWindow
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CallingWindow) UnmarshalJSON(data []byte) error {
+	type plain CallingWindow
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CallingWindowDays is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CallingWindowDays string
+
+const (
+	CallingWindowDaysMon CallingWindowDays = "mon"
+	CallingWindowDaysTue CallingWindowDays = "tue"
+	CallingWindowDaysWed CallingWindowDays = "wed"
+	CallingWindowDaysThu CallingWindowDays = "thu"
+	CallingWindowDaysFri CallingWindowDays = "fri"
+	CallingWindowDaysSat CallingWindowDays = "sat"
+	CallingWindowDaysSun CallingWindowDays = "sun"
+)
+
+// Campaign is an object of the Agent API.
+type Campaign struct {
+	ID                      string                     `json:"id"`
+	WorkspaceID             string                     `json:"workspace_id"`
+	Name                    string                     `json:"name"`
+	AgentID                 string                     `json:"agent_id"`
+	PhoneNumberIDs          []string                   `json:"phone_number_ids"`
+	StartAt                 Opt[string]                `json:"start_at"`
+	EndAt                   Opt[string]                `json:"end_at"`
+	CallingHours            CallingHours               `json:"calling_hours"`
+	Retries                 []CampaignRetry            `json:"retries"`
+	MaxConcurrency          int                        `json:"max_concurrency"`
+	VoicemailMessageOn      CampaignVoicemailMessageOn `json:"voicemail_message_on"`
+	DefaultDynamicVariables map[string]any             `json:"default_dynamic_variables"`
+	Status                  CampaignStatus             `json:"status"`
+	// Paused only: manual, or the reason a dial was refused with, as on the phone
+	// calls API.
+	PauseReason  Opt[string]         `json:"pause_reason"`
+	PauseDetails Opt[map[string]any] `json:"pause_details"`
+	// Stopped only: manual or end_at_reached.
+	StopReason Opt[string]    `json:"stop_reason"`
+	Counts     CampaignCounts `json:"counts"`
+	// Running with no call under way: the call the campaign waits for, the
+	// earliest one of the contacts still to call. Null when a contact is due now.
+	// Only the list and the read of one campaign work it out.
+	NextCall   Opt[CampaignNextCall] `json:"next_call"`
+	StartedAt  Opt[string]           `json:"started_at"`
+	FinishedAt Opt[string]           `json:"finished_at"`
+	CreatedAt  string                `json:"created_at"`
+	UpdatedAt  string                `json:"updated_at"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t Campaign) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t Campaign) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t Campaign) MarshalJSON() ([]byte, error) {
+	type plain Campaign
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *Campaign) UnmarshalJSON(data []byte) error {
+	type plain Campaign
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// One call to a contact. The values are the session's.
+type CampaignCall struct {
+	SessionID          string      `json:"session_id"`
+	Attempt            int         `json:"attempt"`
+	StartedAt          Opt[string] `json:"started_at"`
+	DurationSeconds    Opt[int]    `json:"duration_seconds"`
+	DialStatus         Opt[string] `json:"dial_status"`
+	AnsweredBy         Opt[string] `json:"answered_by"`
+	CallbackRequested  Opt[bool]   `json:"callback_requested"`
+	CallbackAt         Opt[string] `json:"callback_at"`
+	CallbackTimeStated Opt[bool]   `json:"callback_time_stated"`
+	// True when a voicemail answered and the agent said its voicemail message to
+	// it. False on a voicemail it hung up on and on every other answered call.
+	// Null on a call that was not answered or has not been read yet.
+	VoicemailMessageLeft Opt[bool] `json:"voicemail_message_left"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignCall) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignCall) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignCall) MarshalJSON() ([]byte, error) {
+	type plain CampaignCall
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignCall) UnmarshalJSON(data []byte) error {
+	type plain CampaignCall
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignContact is an object of the Agent API.
+type CampaignContact struct {
+	ID               string                `json:"id"`
+	CampaignID       string                `json:"campaign_id"`
+	ToNumber         string                `json:"to_number"`
+	DynamicVariables map[string]any        `json:"dynamic_variables"`
+	Metadata         map[string]any        `json:"metadata"`
+	Timezone         Opt[string]           `json:"timezone"`
+	StartAt          Opt[string]           `json:"start_at"`
+	Status           CampaignContactStatus `json:"status"`
+	AttemptCount     int                   `json:"attempt_count"`
+	// Pending only: the earliest instant of the next call, moved into the calling
+	// hours.
+	NextAttemptAt       Opt[string]       `json:"next_attempt_at"`
+	NextAttemptCallback Opt[bool]         `json:"next_attempt_callback"`
+	RemovalPending      Opt[bool]         `json:"removal_pending"`
+	LastCall            Opt[CampaignCall] `json:"last_call"`
+	CreatedAt           string            `json:"created_at"`
+	CallbackSummary     Opt[string]       `json:"callback_summary"`
+	Calls               []CampaignCall    `json:"calls"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContact) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContact) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContact) MarshalJSON() ([]byte, error) {
+	type plain CampaignContact
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContact) UnmarshalJSON(data []byte) error {
+	type plain CampaignContact
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// One contact to add. A row that cannot be called is left out and named in
+// rejected, so timezone and start_at are checked row by row.
+type CampaignContactInput struct {
+	// The number to call, in E.164. Spaces, brackets, dots and dashes in it are
+	// dropped.
+	ToNumber         string              `json:"to_number"`
+	DynamicVariables Opt[map[string]any] `json:"dynamic_variables"`
+	// Returned as is on the session of each call to this contact.
+	Metadata Opt[map[string]any] `json:"metadata"`
+	// The contact's time zone, an IANA name.
+	Timezone Opt[string] `json:"timezone"`
+	// The contact's earliest call, with an offset or Z.
+	StartAt Opt[string] `json:"start_at"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContactInput) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContactInput) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContactInput) MarshalJSON() ([]byte, error) {
+	type plain CampaignContactInput
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContactInput) UnmarshalJSON(data []byte) error {
+	type plain CampaignContactInput
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignContactRejection is an object of the Agent API.
+type CampaignContactRejection struct {
+	// The row's position in contacts, from 0.
+	Index    int    `json:"index"`
+	ToNumber string `json:"to_number"`
+	Reason   string `json:"reason"`
+	// duplicate: the contact already there.
+	ContactID Opt[string] `json:"contact_id"`
+	// missing_dynamic_variables: the names.
+	Variables Opt[[]string] `json:"variables"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContactRejection) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContactRejection) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContactRejection) MarshalJSON() ([]byte, error) {
+	type plain CampaignContactRejection
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContactRejection) UnmarshalJSON(data []byte) error {
+	type plain CampaignContactRejection
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignContactStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignContactStatus string
+
+const (
+	CampaignContactStatusPending    CampaignContactStatus = "pending"
+	CampaignContactStatusInProgress CampaignContactStatus = "in_progress"
+	CampaignContactStatusReached    CampaignContactStatus = "reached"
+	CampaignContactStatusNotReached CampaignContactStatus = "not_reached"
+	CampaignContactStatusDoNotCall  CampaignContactStatus = "do_not_call"
+	CampaignContactStatusInvalid    CampaignContactStatus = "invalid"
+	CampaignContactStatusRemoved    CampaignContactStatus = "removed"
+	CampaignContactStatusCanceled   CampaignContactStatus = "canceled"
+)
+
+// CampaignContactSummary is an object of the Agent API.
+type CampaignContactSummary struct {
+	ID               string                       `json:"id"`
+	CampaignID       string                       `json:"campaign_id"`
+	ToNumber         string                       `json:"to_number"`
+	DynamicVariables map[string]any               `json:"dynamic_variables"`
+	Metadata         map[string]any               `json:"metadata"`
+	Timezone         Opt[string]                  `json:"timezone"`
+	StartAt          Opt[string]                  `json:"start_at"`
+	Status           CampaignContactSummaryStatus `json:"status"`
+	AttemptCount     int                          `json:"attempt_count"`
+	// Pending only: the earliest instant of the next call, moved into the calling
+	// hours.
+	NextAttemptAt       Opt[string]       `json:"next_attempt_at"`
+	NextAttemptCallback Opt[bool]         `json:"next_attempt_callback"`
+	RemovalPending      Opt[bool]         `json:"removal_pending"`
+	LastCall            Opt[CampaignCall] `json:"last_call"`
+	CreatedAt           string            `json:"created_at"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContactSummary) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContactSummary) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContactSummary) MarshalJSON() ([]byte, error) {
+	type plain CampaignContactSummary
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContactSummary) UnmarshalJSON(data []byte) error {
+	type plain CampaignContactSummary
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignContactSummaryStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignContactSummaryStatus string
+
+const (
+	CampaignContactSummaryStatusPending    CampaignContactSummaryStatus = "pending"
+	CampaignContactSummaryStatusInProgress CampaignContactSummaryStatus = "in_progress"
+	CampaignContactSummaryStatusReached    CampaignContactSummaryStatus = "reached"
+	CampaignContactSummaryStatusNotReached CampaignContactSummaryStatus = "not_reached"
+	CampaignContactSummaryStatusDoNotCall  CampaignContactSummaryStatus = "do_not_call"
+	CampaignContactSummaryStatusInvalid    CampaignContactSummaryStatus = "invalid"
+	CampaignContactSummaryStatusRemoved    CampaignContactSummaryStatus = "removed"
+	CampaignContactSummaryStatusCanceled   CampaignContactSummaryStatus = "canceled"
+)
+
+// CampaignContactsAddPayload is an object of the Agent API.
+type CampaignContactsAddPayload struct {
+	Contacts []CampaignContactInput `json:"contacts"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContactsAddPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContactsAddPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContactsAddPayload) MarshalJSON() ([]byte, error) {
+	type plain CampaignContactsAddPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContactsAddPayload) UnmarshalJSON(data []byte) error {
+	type plain CampaignContactsAddPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignContactsAddResult is an object of the Agent API.
+type CampaignContactsAddResult struct {
+	Added    int                        `json:"added"`
+	Rejected []CampaignContactRejection `json:"rejected"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignContactsAddResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignContactsAddResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignContactsAddResult) MarshalJSON() ([]byte, error) {
+	type plain CampaignContactsAddResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignContactsAddResult) UnmarshalJSON(data []byte) error {
+	type plain CampaignContactsAddResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignCounts is an object of the Agent API.
+type CampaignCounts struct {
+	Total       Opt[int] `json:"total"`
+	Pending     Opt[int] `json:"pending"`
+	InProgress  Opt[int] `json:"in_progress"`
+	Reached     Opt[int] `json:"reached"`
+	NotReached  Opt[int] `json:"not_reached"`
+	DoNotCall   Opt[int] `json:"do_not_call"`
+	Invalid     Opt[int] `json:"invalid"`
+	Removed     Opt[int] `json:"removed"`
+	Canceled    Opt[int] `json:"canceled"`
+	CallsPlaced Opt[int] `json:"calls_placed"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignCounts) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignCounts) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignCounts) MarshalJSON() ([]byte, error) {
+	type plain CampaignCounts
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignCounts) UnmarshalJSON(data []byte) error {
+	type plain CampaignCounts
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignCreatePayload is an object of the Agent API.
+type CampaignCreatePayload struct {
+	Name    string `json:"name"`
+	AgentID string `json:"agent_id"`
+	// The number the campaign calls from. One for now.
+	PhoneNumberIDs []string `json:"phone_number_ids"`
+	// The earliest call. Null starts as soon as start is called.
+	StartAt Opt[string] `json:"start_at"`
+	// No call is placed after it, and the campaign stops.
+	EndAt        Opt[string]  `json:"end_at"`
+	CallingHours CallingHours `json:"calling_hours"`
+	// The redials after the first call, in order. Omitted: 1 hour, 1 day and 3
+	// days. An empty list: no redial.
+	Retries Opt[[]CampaignRetry] `json:"retries"`
+	// Calls of this campaign in progress at once. Omitted: half of the team's
+	// lines.
+	MaxConcurrency          Opt[int]                                     `json:"max_concurrency"`
+	VoicemailMessageOn      Opt[CampaignCreatePayloadVoicemailMessageOn] `json:"voicemail_message_on"`
+	DefaultDynamicVariables Opt[map[string]any]                          `json:"default_dynamic_variables"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignCreatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignCreatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignCreatePayload) MarshalJSON() ([]byte, error) {
+	type plain CampaignCreatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignCreatePayload) UnmarshalJSON(data []byte) error {
+	type plain CampaignCreatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignCreatePayloadVoicemailMessageOn is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignCreatePayloadVoicemailMessageOn string
+
+const (
+	CampaignCreatePayloadVoicemailMessageOnLastCall  CampaignCreatePayloadVoicemailMessageOn = "last_call"
+	CampaignCreatePayloadVoicemailMessageOnEveryCall CampaignCreatePayloadVoicemailMessageOn = "every_call"
+)
+
+// CampaignNextCall is an object of the Agent API.
+type CampaignNextCall struct {
+	// The earliest instant of the call, moved into the calling hours.
+	At string `json:"at"`
+	// The contact asked to be called back.
+	Callback bool `json:"callback"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignNextCall) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignNextCall) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignNextCall) MarshalJSON() ([]byte, error) {
+	type plain CampaignNextCall
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignNextCall) UnmarshalJSON(data []byte) error {
+	type plain CampaignNextCall
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignRetry is an object of the Agent API.
+type CampaignRetry struct {
+	// Seconds after the call before it ended.
+	AfterSeconds int `json:"after_seconds"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignRetry) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignRetry) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignRetry) MarshalJSON() ([]byte, error) {
+	type plain CampaignRetry
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignRetry) UnmarshalJSON(data []byte) error {
+	type plain CampaignRetry
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignStatus string
+
+const (
+	CampaignStatusDraft     CampaignStatus = "draft"
+	CampaignStatusScheduled CampaignStatus = "scheduled"
+	CampaignStatusRunning   CampaignStatus = "running"
+	CampaignStatusPaused    CampaignStatus = "paused"
+	CampaignStatusCompleted CampaignStatus = "completed"
+	CampaignStatusStopped   CampaignStatus = "stopped"
+)
+
+// Only the fields sent change. Which ones may change depends on the campaign's
+// status.
+type CampaignUpdatePayload struct {
+	Name                    Opt[string]                                  `json:"name"`
+	AgentID                 Opt[string]                                  `json:"agent_id"`
+	PhoneNumberIDs          Opt[[]string]                                `json:"phone_number_ids"`
+	StartAt                 Opt[string]                                  `json:"start_at"`
+	EndAt                   Opt[string]                                  `json:"end_at"`
+	CallingHours            Opt[CallingHours]                            `json:"calling_hours"`
+	Retries                 Opt[[]CampaignRetry]                         `json:"retries"`
+	MaxConcurrency          Opt[int]                                     `json:"max_concurrency"`
+	VoicemailMessageOn      Opt[CampaignUpdatePayloadVoicemailMessageOn] `json:"voicemail_message_on"`
+	DefaultDynamicVariables Opt[map[string]any]                          `json:"default_dynamic_variables"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t CampaignUpdatePayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t CampaignUpdatePayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t CampaignUpdatePayload) MarshalJSON() ([]byte, error) {
+	type plain CampaignUpdatePayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *CampaignUpdatePayload) UnmarshalJSON(data []byte) error {
+	type plain CampaignUpdatePayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// CampaignUpdatePayloadVoicemailMessageOn is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignUpdatePayloadVoicemailMessageOn string
+
+const (
+	CampaignUpdatePayloadVoicemailMessageOnLastCall  CampaignUpdatePayloadVoicemailMessageOn = "last_call"
+	CampaignUpdatePayloadVoicemailMessageOnEveryCall CampaignUpdatePayloadVoicemailMessageOn = "every_call"
+)
+
+// CampaignVoicemailMessageOn is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignVoicemailMessageOn string
+
+const (
+	CampaignVoicemailMessageOnLastCall  CampaignVoicemailMessageOn = "last_call"
+	CampaignVoicemailMessageOnEveryCall CampaignVoicemailMessageOn = "every_call"
+)
+
+// CampaignsContactsListParams holds the parameters of
+// agents.campaigns.contacts.list.
+type CampaignsContactsListParams struct {
+	Status Opt[CampaignsContactsListParamsStatus] `query:"status"`
+	// A whole number in E.164 or its first digits.
+	ToNumber Opt[string] `query:"to_number"`
+	PageSize Opt[int]    `query:"page_size"`
+	// next_cursor of the page before.
+	Cursor Opt[string] `query:"cursor"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t CampaignsContactsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// CampaignsContactsListParamsStatus is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type CampaignsContactsListParamsStatus string
+
+const (
+	CampaignsContactsListParamsStatusPending    CampaignsContactsListParamsStatus = "pending"
+	CampaignsContactsListParamsStatusInProgress CampaignsContactsListParamsStatus = "in_progress"
+	CampaignsContactsListParamsStatusReached    CampaignsContactsListParamsStatus = "reached"
+	CampaignsContactsListParamsStatusNotReached CampaignsContactsListParamsStatus = "not_reached"
+	CampaignsContactsListParamsStatusDoNotCall  CampaignsContactsListParamsStatus = "do_not_call"
+	CampaignsContactsListParamsStatusInvalid    CampaignsContactsListParamsStatus = "invalid"
+	CampaignsContactsListParamsStatusRemoved    CampaignsContactsListParamsStatus = "removed"
+	CampaignsContactsListParamsStatusCanceled   CampaignsContactsListParamsStatus = "canceled"
+)
+
+// CampaignsListParams holds the parameters of agents.campaigns.list.
+type CampaignsListParams struct {
+	// Only the campaigns of this workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+	// Only the campaigns of this agent.
+	AgentID Opt[string] `query:"agent_id"`
+	// Only the campaigns calling from this number.
+	PhoneNumberID Opt[string] `query:"phone_number_id"`
+	// Only campaigns in these statuses, comma separated.
+	Status   Opt[string] `query:"status"`
+	PageSize Opt[int]    `query:"page_size"`
+	// next_cursor of the page before.
+	Cursor Opt[string] `query:"cursor"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t CampaignsListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
 // ConversationInitWebhook is an object of the Agent API.
 type ConversationInitWebhook struct {
 	URL string `json:"url"`
@@ -10596,6 +11449,200 @@ type DisclosureClipsCreateParams struct {
 // Format prints the exported fields, as fmt would, with a credential shown
 // as [redacted].
 func (t DisclosureClipsCreateParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// DoNotCallAddParams holds the parameters of agents.do_not_call.add.
+type DoNotCallAddParams struct {
+	// The workspace whose list to use. Required when your team has more than one
+	// workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+	// Numbers in E.164, e.g. +14155550123. Spaces, dashes, dots and parentheses
+	// are ignored.
+	PhoneNumbers []string `json:"phone_numbers"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t DoNotCallAddParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// DoNotCallAddResult is an object of the Agent API.
+type DoNotCallAddResult struct {
+	// Numbers put on the list by this request.
+	Added int `json:"added"`
+	// Numbers that were on it already.
+	AlreadyListed int `json:"already_listed"`
+	// Values that are not phone numbers in E.164, as sent.
+	Invalid []string `json:"invalid"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DoNotCallAddResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t DoNotCallAddResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t DoNotCallAddResult) MarshalJSON() ([]byte, error) {
+	type plain DoNotCallAddResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *DoNotCallAddResult) UnmarshalJSON(data []byte) error {
+	type plain DoNotCallAddResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// DoNotCallDeleteParams holds the parameters of agents.do_not_call.delete.
+type DoNotCallDeleteParams struct {
+	// The workspace whose list to use. Required when your team has more than one
+	// workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t DoNotCallDeleteParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// DoNotCallEntry is an object of the Agent API.
+type DoNotCallEntry struct {
+	ID string `json:"id"`
+	// The number, in E.164.
+	PhoneNumber string `json:"phone_number"`
+	// How the number got on the list. call: the person asked not to be called
+	// again during an outbound call. manual: added in the console. api: added
+	// through this API.
+	Source DoNotCallEntrySource `json:"source"`
+	// The call the request was made in (call).
+	SessionID Opt[string] `json:"session_id"`
+	// The user who added it (manual).
+	CreatedBy Opt[string] `json:"created_by"`
+	// When it was added, UTC.
+	CreatedAt string `json:"created_at"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DoNotCallEntry) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t DoNotCallEntry) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t DoNotCallEntry) MarshalJSON() ([]byte, error) {
+	type plain DoNotCallEntry
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *DoNotCallEntry) UnmarshalJSON(data []byte) error {
+	type plain DoNotCallEntry
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// DoNotCallEntrySource is a value the API knows; it may also send or accept a value
+// that this version of the SDK has no constant for.
+type DoNotCallEntrySource string
+
+const (
+	DoNotCallEntrySourceCall   DoNotCallEntrySource = "call"
+	DoNotCallEntrySourceManual DoNotCallEntrySource = "manual"
+	DoNotCallEntrySourceAPI    DoNotCallEntrySource = "api"
+)
+
+// DoNotCallListParams holds the parameters of agents.do_not_call.list.
+type DoNotCallListParams struct {
+	// The workspace whose list to use. Required when your team has more than one
+	// workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+	// A whole number in E.164 or its first digits, e.g. +1415. Returns the entries
+	// whose number starts with it.
+	PhoneNumber Opt[string] `query:"phone_number"`
+	PageSize    Opt[int]    `query:"page_size"`
+	// next_cursor of the page before.
+	Cursor Opt[string] `query:"cursor"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t DoNotCallListParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// DoNotCallNumbersPayload is an object of the Agent API.
+type DoNotCallNumbersPayload struct {
+	// Numbers in E.164, e.g. +14155550123. Spaces, dashes, dots and parentheses
+	// are ignored.
+	PhoneNumbers []string `json:"phone_numbers"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DoNotCallNumbersPayload) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t DoNotCallNumbersPayload) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t DoNotCallNumbersPayload) MarshalJSON() ([]byte, error) {
+	type plain DoNotCallNumbersPayload
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *DoNotCallNumbersPayload) UnmarshalJSON(data []byte) error {
+	type plain DoNotCallNumbersPayload
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
+// DoNotCallRemoveParams holds the parameters of agents.do_not_call.remove.
+type DoNotCallRemoveParams struct {
+	// The workspace whose list to use. Required when your team has more than one
+	// workspace.
+	WorkspaceID Opt[string] `query:"workspace_id"`
+	// Numbers in E.164, e.g. +14155550123. Spaces, dashes, dots and parentheses
+	// are ignored.
+	PhoneNumbers []string `json:"phone_numbers"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t DoNotCallRemoveParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// DoNotCallRemoveResult is an object of the Agent API.
+type DoNotCallRemoveResult struct {
+	// Numbers taken off the list.
+	Removed int `json:"removed"`
+	// Numbers that were not on it.
+	NotListed int `json:"not_listed"`
+	// Values that are not phone numbers in E.164, as sent.
+	Invalid []string `json:"invalid"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t DoNotCallRemoveResult) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t DoNotCallRemoveResult) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t DoNotCallRemoveResult) MarshalJSON() ([]byte, error) {
+	type plain DoNotCallRemoveResult
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *DoNotCallRemoveResult) UnmarshalJSON(data []byte) error {
+	type plain DoNotCallRemoveResult
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
 
 // InboundCall is an object of the Agent API.
 type InboundCall struct {
@@ -11210,11 +12257,10 @@ type KnowledgeSourcesCreateParams struct {
 	Source      File        `form:"source"`
 	Name        Opt[string] `form:"name"`
 	Description Opt[string] `form:"description"`
-	// Put the source in this knowledge folder, which must be in the workspace the
-	// source is created in (your default workspace). Omit it, or send root (or an
-	// empty value), to create it outside any folder. 404 if the folder does not
-	// exist there. Not allowed together with agent_id: a private knowledge source
-	// cannot be in a folder (400).
+	// If you pass agent_id, passing a folder ID returns 400. Omit folder_id, pass
+	// root, or pass an empty string to leave the source outside any folder. For a
+	// shared source, you can pass a folder ID from your default workspace. If the
+	// folder does not exist there, the request returns 404.
 	FolderID Opt[string] `form:"folder_id"`
 	// Create the source as a private knowledge source of this agent, in the
 	// agent's own workspace: it is appended to the agent's draft
@@ -12135,10 +13181,11 @@ const (
 type PhoneNumbersAvailableListParams struct {
 	// ISO 3166-1 alpha-2 country code; US or CA.
 	CountryCode Opt[string] `query:"country_code"`
-	// Restrict to one area code, e.g. 415.
+	// Restrict to one area code, e.g. 415. With toll_free, one of the toll-free
+	// prefixes 800, 833, 844, 855, 866, 877 and 888.
 	AreaCode Opt[string] `query:"area_code"`
-	// The managed inventory is US/CA local numbers only; toll_free currently
-	// returns 400.
+	// local or toll_free. A toll-free number has a higher monthly price and a
+	// higher per-minute rate on the calls it receives.
 	NumberType Opt[PhoneNumbersAvailableListParamsNumberType] `query:"number_type"`
 	// Inventory to search. Only the managed twilio inventory (call-transfer
 	// support) is available; the parameter is kept so importing your own numbers
@@ -12389,6 +13436,37 @@ const (
 	SIPNumberImportPayloadTerminationTransportTLS  SIPNumberImportPayloadTerminationTransport = "tls"
 )
 
+// SessionCampaign is an object of the Agent API.
+type SessionCampaign struct {
+	ID        string `json:"id"`
+	ContactID string `json:"contact_id"`
+	// Which call to this contact this is, from 1.
+	Attempt int `json:"attempt"`
+	// A call to this contact before this one asked to be called back.
+	Callback bool `json:"callback"`
+
+	raw json.RawMessage
+}
+
+// Format prints the exported fields, as fmt would, with a credential the API
+// sent shown as [redacted]; RawJSON and MarshalJSON still have it.
+func (t SessionCampaign) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// RawJSON returns the object as the API sent it, with every field.
+func (t SessionCampaign) RawJSON() json.RawMessage { return t.raw }
+
+// MarshalJSON leaves an absent Opt out.
+func (t SessionCampaign) MarshalJSON() ([]byte, error) {
+	type plain SessionCampaign
+	return marshalObject(plain(t))
+}
+
+// UnmarshalJSON keeps the object in RawJSON.
+func (t *SessionCampaign) UnmarshalJSON(data []byte) error {
+	type plain SessionCampaign
+	return unmarshalObject(data, (*plain)(t), &t.raw)
+}
+
 // SessionsGetParams holds the parameters of agents.sessions.get.
 type SessionsGetParams struct {
 	// Comma-separated extra sections to return. Allowed values: turns (per-turn
@@ -12430,7 +13508,9 @@ type SessionsListParams struct {
 	// Exact-match carrier call id (Twilio's CallSid on inbound calls through a
 	// Twilio number), the call_sid the conversation_init request carries, for
 	// finding the session behind that request.
-	CallSid       Opt[string] `query:"call_sid"`
+	CallSid Opt[string] `query:"call_sid"`
+	// The calls one outbound campaign placed.
+	CampaignID    Opt[string] `query:"campaign_id"`
 	CreatedAfter  Opt[string] `query:"created_after"`
 	CreatedBefore Opt[string] `query:"created_before"`
 	Cursor        Opt[string] `query:"cursor"`
@@ -13074,6 +14154,8 @@ type WebhookSession struct {
 	CallSid          string    `json:"call_sid"`
 	// Reserved. Always null today.
 	BatchCallID Opt[string] `json:"batch_call_id"`
+	// The campaign that placed the call. Null on every other session.
+	Campaign Opt[SessionCampaign] `json:"campaign"`
 	// UTC with a Z suffix. The sessions API writes the same instant with an
 	// offset.
 	StartedAt       Opt[string]                 `json:"started_at"`

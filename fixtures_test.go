@@ -48,6 +48,13 @@ func TestAgents_Fixtures(t *testing.T) {
 	}
 	for _, f := range fixtures {
 		t.Run(f.Name, func(t *testing.T) {
+			var text string
+			isText := len(f.Response.Body) > 0 && f.Response.Body[0] == '"'
+			if isText {
+				if err := json.Unmarshal(f.Response.Body, &text); err != nil {
+					t.Fatal(err)
+				}
+			}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != f.Request.Method || r.URL.EscapedPath() != f.Request.Path {
 					t.Errorf("request %s %s, want %s %s", r.Method, r.URL.EscapedPath(), f.Request.Method, f.Request.Path)
@@ -77,6 +84,12 @@ func TestAgents_Fixtures(t *testing.T) {
 				} else if len(body) != 0 {
 					t.Errorf("body %s, want none", body)
 				}
+				if isText {
+					w.Header().Set("Content-Type", "text/csv")
+					w.WriteHeader(f.Response.Status)
+					_, _ = io.WriteString(w, text)
+					return
+				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(f.Response.Status)
 				_, _ = w.Write(f.Response.Body)
@@ -92,6 +105,12 @@ func TestAgents_Fixtures(t *testing.T) {
 				return
 			}
 			got := results[0].Interface()
+			if isText {
+				if got != text {
+					t.Errorf("body %q, want %q", got, text)
+				}
+				return
+			}
 			if f.Response.Items != "" {
 				items := reflect.ValueOf(got).Elem().FieldByName("Items")
 				var want map[string][]json.RawMessage

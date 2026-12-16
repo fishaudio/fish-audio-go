@@ -23,6 +23,8 @@ type AgentsService struct {
 	Calls            *AgentsCallsService
 	BackgroundSounds *AgentsBackgroundSoundsService
 	DisclosureClips  *AgentsDisclosureClipsService
+	Campaigns        *AgentsCampaignsService
+	DoNotCall        *AgentsDoNotCallService
 	LLMModels        *AgentsLLMModelsService
 	Templates        *AgentsTemplatesService
 }
@@ -43,6 +45,8 @@ func newAgentsService(c *Client) *AgentsService {
 		Calls:            newAgentsCallsService(c),
 		BackgroundSounds: newAgentsBackgroundSoundsService(c),
 		DisclosureClips:  newAgentsDisclosureClipsService(c),
+		Campaigns:        newAgentsCampaignsService(c),
+		DoNotCall:        newAgentsDoNotCallService(c),
 		LLMModels:        newAgentsLLMModelsService(c),
 		Templates:        newAgentsTemplatesService(c),
 	}

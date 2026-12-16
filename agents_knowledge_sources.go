@@ -55,7 +55,8 @@ func (s *AgentsKnowledgeSourcesService) List(ctx context.Context, params *Knowle
 //
 // With agent_id it creates a private knowledge source of that agent and mounts
 // it on the agent's draft, so there is nothing to attach afterwards; publish
-// the agent to put it live. It cannot be combined with a folder.
+// the agent to put it live. Private sources cannot go in a folder. Omit
+// folder_id, pass root, or pass an empty string.
 func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *KnowledgeSourcesCreateParams, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
 	if err := s.client.sendOp(ctx, &operation{
@@ -72,9 +73,9 @@ func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *Know
 
 // Get sends GET /v1/agent/knowledge-sources/{source_id}.
 //
-// Fetch one knowledge source including its full text content and current
-// revision number. Any id in an agent's config can be read here, whether the
-// source is shared or private to the agent.
+// Fetch the full text and current revision number of a knowledge source. Use
+// the source ID from the agent's config for both shared and private sources.
+// If the source has been deleted (archived), the request returns 404.
 func (s *AgentsKnowledgeSourcesService) Get(ctx context.Context, sourceID string, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
 	if err := s.client.sendOp(ctx, &operation{

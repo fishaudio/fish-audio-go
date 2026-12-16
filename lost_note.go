@@ -79,6 +79,9 @@ func (n lostNote) sentence(method, path string, callerKey bool) string {
 		return "The API may have transcribed the audio; sending it again is safe, but may bill it twice."
 	case noteKeyed:
 		if callerKey {
+			if path == "/v1/agent/campaigns" {
+				return "Send the same request again with the same idempotency key within 24 hours to get the campaign already created."
+			}
 			return "Send it again with the same idempotency key within 24 hours: the API places the call once per key in that time."
 		}
 	}
@@ -90,11 +93,11 @@ func (n lostNote) sentence(method, path string, callerKey bool) string {
 // fails when a write of the generated services is missing or an entry names
 // no write.
 //
-// update, delete and create are given only where sending the same request
-// twice was tried against the API: update gave the same result twice,
-// delete 2xx then 404, create two objects. Folder creates answer 409 to a
-// second folder of the same name, and Tests.Detach answers 204 twice, so
-// they are other.
+// Campaigns, do-not-call and session deletion follow the API reference.
+// The other tags come from sending the same request twice. An update gave
+// the same result twice, a delete 2xx then 404, a create two objects.
+// Folder creates answer 409 to a second folder of the same name, and
+// Tests.Detach answers 204 twice, so they are other.
 var agentWriteNotes = map[string]lostNote{
 	// Agents
 	"POST /v1/agent/agents":                                               created("agent", "agents"), // Agents.Create
@@ -108,11 +111,29 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/agents/{agent_id}/versions/{version_number}/rollback": other,                      // Agents.Versions.Rollback
 
 	// Calls and sessions
-	"POST /v1/agent/phone-calls":                          keyed, // Agents.Calls.Create
-	"POST /v1/agent/sessions":                             other, // Agents.Sessions.Create
-	"POST /v1/agent/sessions/{session_id}/end":            other, // Agents.Sessions.End
-	"POST /v1/agent/sessions/{session_id}/listen":         other, // Agents.Sessions.Listen
-	"POST /v1/agent/sessions/{session_id}/analysis/rerun": other, // Agents.Sessions.RerunAnalysis
+	"POST /v1/agent/phone-calls":                          keyed,   // Agents.Calls.Create
+	"POST /v1/agent/sessions":                             other,   // Agents.Sessions.Create
+	"POST /v1/agent/sessions/{session_id}/end":            other,   // Agents.Sessions.End
+	"POST /v1/agent/sessions/{session_id}/listen":         other,   // Agents.Sessions.Listen
+	"POST /v1/agent/sessions/{session_id}/analysis/rerun": other,   // Agents.Sessions.RerunAnalysis
+	"POST /v1/agent/sessions/delete":                      updated, // Agents.Sessions.Delete
+
+	// Campaigns and contacts
+	"POST /v1/agent/campaigns":                                       keyed,   // Agents.Campaigns.Create
+	"PATCH /v1/agent/campaigns/{campaign_id}":                        updated, // Agents.Campaigns.Update
+	"DELETE /v1/agent/campaigns/{campaign_id}":                       deleted, // Agents.Campaigns.Delete
+	"POST /v1/agent/campaigns/{campaign_id}/start":                   updated, // Agents.Campaigns.Start
+	"POST /v1/agent/campaigns/{campaign_id}/pause":                   other,   // Agents.Campaigns.Pause
+	"POST /v1/agent/campaigns/{campaign_id}/resume":                  other,   // Agents.Campaigns.Resume
+	"POST /v1/agent/campaigns/{campaign_id}/stop":                    other,   // Agents.Campaigns.Stop
+	"POST /v1/agent/campaigns/{campaign_id}/contacts":                updated, // Agents.Campaigns.Contacts.Add
+	"DELETE /v1/agent/campaigns/{campaign_id}/contacts":              other,   // Agents.Campaigns.Contacts.Clear
+	"DELETE /v1/agent/campaigns/{campaign_id}/contacts/{contact_id}": deleted, // Agents.Campaigns.Contacts.Delete
+
+	// Do-not-call list
+	"POST /v1/agent/do-not-call":              updated, // Agents.DoNotCall.Add
+	"POST /v1/agent/do-not-call/remove":       updated, // Agents.DoNotCall.Remove
+	"DELETE /v1/agent/do-not-call/{entry_id}": deleted, // Agents.DoNotCall.Delete
 
 	// Knowledge
 	"POST /v1/agent/knowledge-folders":               other,                                            // Agents.Knowledge.Folders.Create

@@ -29,7 +29,7 @@ import (
 // SDKs, listed in docs/dev/.
 
 const (
-	// defaultMaxRetries is how many times a read or a dial is sent again
+	// defaultMaxRetries is how many times a read or a keyed write is sent again
 	// when WithMaxRetries is not given.
 	defaultMaxRetries = 2
 	// maxRetryAfter is the longest wait the SDK takes itself. A longer
@@ -38,7 +38,7 @@ const (
 )
 
 // retryClass says when an operation is sent again: never; on a lost
-// connection, 408, 429 and 5xx (read); or as read, also on the 409 of a dial
+// connection, 408, 429 and 5xx (read); or as read, also on the 409 of a write
 // whose first attempt is still in progress, with one Idempotency-Key on
 // every attempt (idempotency).
 type retryClass uint8
@@ -67,6 +67,8 @@ type operation struct {
 	timeout time.Duration
 	// noContent marks an operation that answers without data.
 	noContent bool
+	// text marks an operation that returns the body as a string.
+	text bool
 	// credential names the top-level field of the answer that is the
 	// credential the operation exists to return, such as a minted token. A
 	// success without it as a non-empty string is an error, and an error for
@@ -169,8 +171,7 @@ func (k locationKeeper) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
-// send sends op and decodes the JSON object it answers into result (a
-// pointer), or checks that it answered no data when result is nil.
+// sendOp reads a JSON object or text into result, or checks for no content.
 func (c *Client) sendOp(ctx context.Context, op *operation, opts []RequestOptions, result any) error {
 	_, err := c.sendOpHeader(ctx, op, opts, result)
 	return err
@@ -181,6 +182,12 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 	status, header, body, err := c.exchange(ctx, op, mergeOptions(opts))
 	if err != nil {
 		return nil, err
+	}
+	if op.text {
+		if s, ok := result.(*string); ok {
+			*s = string(body)
+		}
+		return header, nil
 	}
 	if op.noContent {
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
@@ -549,7 +556,7 @@ func backoff(retries int) time.Duration {
 	return time.Duration(base * (1 - mathrand.Float64()/4))
 }
 
-// idempotencyKey returns the key of a dial: the caller's, else one in the
+// idempotencyKey returns the key of a keyed write: the caller's, else one in the
 // extra headers, else a new one. It is the same on every attempt. Of the
 // other calls, only Client.Request takes the caller's key, and sends it as
 // is.
@@ -559,7 +566,7 @@ func idempotencyKey(op *operation, o callOptions) (string, error) {
 			return "", nil
 		}
 		if !op.custom {
-			return "", inputErrorf("fishaudio: IdempotencyKey applies only to Agents.Calls.Create; "+
+			return "", inputErrorf("fishaudio: IdempotencyKey applies only to Agents.Calls.Create or Agents.Campaigns.Create; "+
 				"%s does not take one. Leave it out, or send the header with AdditionalHeaders", op.endpoint())
 		}
 	}

@@ -548,3 +548,21 @@ func TestAgents_DisclosureClipsList(t *testing.T) {
 		t.Errorf("sent %s %s", got.method, got.path)
 	}
 }
+
+func TestAgents_CampaignExport(t *testing.T) {
+	const csv = "name,status\nRenée,answered\n"
+	_, client := newRecorder(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/csv")
+		_, _ = io.WriteString(w, csv)
+	}, reply(404, `{"message":"Campaign not found"}`))
+
+	got, err := client.Agents.Campaigns.Export(context.Background(), "campaign_1")
+	if err != nil || got != csv {
+		t.Errorf("export %q, err %v, want %q", got, err, csv)
+	}
+	_, err = client.Agents.Campaigns.Export(context.Background(), "missing")
+	var api *APIError
+	if !errors.As(err, &api) || api.StatusCode != 404 {
+		t.Errorf("err %v, want APIError with status 404", err)
+	}
+}
