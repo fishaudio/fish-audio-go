@@ -30,6 +30,16 @@ const (
 	DuplexOwnSpeechQuiet DuplexOwnSpeech = "quiet"
 )
 
+// DuplexEagerness controls how long the server waits to end an audio-only turn.
+type DuplexEagerness string
+
+const (
+	// DuplexEagernessDefault favors lower latency.
+	DuplexEagernessDefault DuplexEagerness = "default"
+	// DuplexEagernessLow waits longer before ending a turn.
+	DuplexEagernessLow DuplexEagerness = "low"
+)
+
 // DuplexParams are the settings of a Duplex session: the fields of
 // session.start, and whether the SDK fills gaps in the caller's audio with
 // silence. A zero value is left out of session.start, so the server's default
@@ -41,11 +51,12 @@ type DuplexParams struct {
 	// Voice is the voice of the agent; nil means the server's default voice.
 	Voice *DuplexVoice
 	// Language is the language the agent speaks: en, zh, ja, es, pt, fr, de
-	// or ko. Empty means the server's default, en. The caller is
-	// transcribed in the language they speak, whatever this is.
+	// or ko. Empty means the server's default, en. When enabled, transcription
+	// follows the language the caller speaks.
 	Language string
 	// Turns chooses which turn events the server sends besides
-	// turn.committed. turn.eager (Eager) is the one a voice agent wants.
+	// turn.committed, and can turn transcription off for audio-only turn
+	// detection. turn.eager (Eager) is the one a voice agent wants.
 	Turns *DuplexTurns
 	// OwnSpeech chooses whether the agent breathes and backchannels on its
 	// own. Empty means the server's default, natural.
@@ -98,8 +109,13 @@ type DuplexVoice struct {
 	ReferenceID string
 }
 
-// DuplexTurns chooses the turn events the server sends. Each is off unless
-// set.
+// DuplexTurns configures turn detection. The server leaves each switch off
+// unless set, except Transcription, which defaults to true.
+//
+// AudioStartMS and AudioEndMS count milliseconds from the first input sample.
+// They count every frame the SDK sends, including any silence it adds.
+// To slice your own audio, set DuplexParams.DisableSilenceFill to true
+// or keep a copy of every frame sent.
 type DuplexTurns struct {
 	// Eager sends DuplexTurnEagerEvent as soon as the caller pauses, and
 	// DuplexTurnResumedEvent if they go on, so that your LLM can start early.
@@ -107,11 +123,15 @@ type DuplexTurns struct {
 	// Backchannel sends DuplexTurnBackchannelEvent when the caller says
 	// "mm-hm" while the agent speaks.
 	Backchannel bool
-	// Interim sends DuplexTurnInterimEvent drafts of the caller's turn.
+	// Interim sends DuplexTurnInterimEvent drafts when transcription is on.
 	Interim bool
 	// SpeechStarted sends DuplexTurnSpeechStartedEvent and
 	// DuplexTurnSpeechEndedEvent for each sound of the caller.
 	SpeechStarted bool
+	// Transcription controls speech-to-text. Use Bool(false) for audio-only turns.
+	Transcription *bool
+	// Eagerness is accepted only when Transcription is false.
+	Eagerness DuplexEagerness
 }
 
 // DuplexBackchannel tunes the agent's backchannels.
@@ -171,10 +191,12 @@ type duplexStartVoice struct {
 }
 
 type duplexStartTurns struct {
-	Eager         bool `msgpack:"eager,omitempty"`
-	Backchannel   bool `msgpack:"backchannel,omitempty"`
-	Interim       bool `msgpack:"interim,omitempty"`
-	SpeechStarted bool `msgpack:"speech_started,omitempty"`
+	Eager         bool   `msgpack:"eager,omitempty"`
+	Backchannel   bool   `msgpack:"backchannel,omitempty"`
+	Interim       bool   `msgpack:"interim,omitempty"`
+	SpeechStarted bool   `msgpack:"speech_started,omitempty"`
+	Transcription *bool  `msgpack:"transcription,omitempty"`
+	Eagerness     string `msgpack:"eagerness,omitempty"`
 }
 
 type duplexStrength struct {
@@ -204,7 +226,10 @@ func newDuplexStartMessage(params *DuplexParams) *duplexStartMessage {
 		m.Voice = &duplexStartVoice{ReferenceID: v.ReferenceID}
 	}
 	if t := params.Turns; t != nil && *t != (DuplexTurns{}) {
-		m.Turns = &duplexStartTurns{Eager: t.Eager, Backchannel: t.Backchannel, Interim: t.Interim, SpeechStarted: t.SpeechStarted}
+		m.Turns = &duplexStartTurns{
+			Eager: t.Eager, Backchannel: t.Backchannel, Interim: t.Interim, SpeechStarted: t.SpeechStarted,
+			Transcription: t.Transcription, Eagerness: string(t.Eagerness),
+		}
 	}
 	if b := params.Backchannel; b != nil && b.Strength != 0 {
 		m.Backchannel = &duplexStrength{Strength: b.Strength}
@@ -319,14 +344,19 @@ type DuplexAudioEvent struct {
 }
 
 // DuplexTurnEagerEvent: the caller paused and has probably finished. Start
-// your LLM on Text, and answer with ReplyText(..., For: EagerID).
+// your LLM on Text or the audio slice and answer with ReplyText(...,
+// For: EagerID).
 type DuplexTurnEagerEvent struct {
-	Seq      int                 `msgpack:"seq"`
-	EagerID  string              `msgpack:"eager_id"`
-	TurnID   string              `msgpack:"turn_id"`
-	Text     string              `msgpack:"text"`
-	Language string              `msgpack:"language"`
-	Agent    DuplexAgentSnapshot `msgpack:"agent"`
+	Seq      int    `msgpack:"seq"`
+	EagerID  string `msgpack:"eager_id"`
+	TurnID   string `msgpack:"turn_id"`
+	Text     string `msgpack:"text"` // Empty when transcription is off.
+	Language string `msgpack:"language"`
+	// AudioStartMS and AudioEndMS mark the audio-only turn in the input
+	// stream, including silence added by the SDK. See DuplexTurns.
+	AudioStartMS *int                `msgpack:"audio_start_ms"`
+	AudioEndMS   *int                `msgpack:"audio_end_ms"`
+	Agent        DuplexAgentSnapshot `msgpack:"agent"`
 }
 
 // DuplexTurnResumedEvent: the caller went on speaking after a
@@ -340,8 +370,12 @@ type DuplexTurnResumedEvent struct {
 type DuplexTurnCommittedEvent struct {
 	Seq      int    `msgpack:"seq"`
 	TurnID   string `msgpack:"turn_id"`
-	Text     string `msgpack:"text"`
+	Text     string `msgpack:"text"` // Empty when transcription is off.
 	Language string `msgpack:"language"`
+	// AudioStartMS and AudioEndMS mark the audio-only turn in the input
+	// stream, including silence added by the SDK. See DuplexTurns.
+	AudioStartMS *int `msgpack:"audio_start_ms"`
+	AudioEndMS   *int `msgpack:"audio_end_ms"`
 	// Kind is "turn" or "aside"; an aside does not cancel a committed reply.
 	Kind string `msgpack:"kind"`
 	// ApprovedEagerID is the eager turn this commits, whose held reply is
@@ -364,7 +398,7 @@ type DuplexTurnDroppedEvent struct {
 // DuplexTurnBackchannelEvent: the caller said "mm-hm" while the agent spoke.
 type DuplexTurnBackchannelEvent struct {
 	Seq  int    `msgpack:"seq"`
-	Text string `msgpack:"text"`
+	Text string `msgpack:"text"` // Empty when transcription is off.
 	AtMS int    `msgpack:"at_ms"`
 }
 
@@ -382,6 +416,9 @@ type DuplexTurnSpeechStartedEvent struct {
 	Seq    int    `msgpack:"seq"`
 	TurnID string `msgpack:"turn_id"`
 	AtMS   int    `msgpack:"at_ms"`
+	// AudioStartMS marks the start in the input stream, including silence
+	// added by the SDK. See DuplexTurns.
+	AudioStartMS *int `msgpack:"audio_start_ms"`
 }
 
 // DuplexTurnSpeechEndedEvent: that sound ended.
