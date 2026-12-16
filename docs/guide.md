@@ -1013,8 +1013,8 @@ if err := resp.JSON(&models); err != nil {
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
 | `client.Auth`    | Tokens for browsers and apps | `Tokens.Create()`            |
 | `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, `Sessions.Delete()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
-| `client.Agents.Campaigns` | Outbound campaigns | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
-| `client.Agents.Campaigns.Contacts` | Campaign contacts | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
+| `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
+| `client.Agents.Campaigns.Contacts` | Campaign contacts (Beta) | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
 | `client.Agents.DoNotCall` | Workspace do-not-call list | `List()`, `Add()`, `Remove()`, `Delete()` |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
