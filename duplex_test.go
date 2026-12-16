@@ -571,6 +571,20 @@ func TestDuplex_ForOnlyOnTheFirstFrameOfAReplyID(t *testing.T) {
 	}
 }
 
+func TestDuplex_SetKeytermsDeadlineWhileWaitingForWriter(t *testing.T) {
+	asrTestDeadline(t)
+	// The session is open, but no writer can accept the message.
+	s := &DuplexStream{control: make(chan duplexControl), done: make(chan struct{}), fatal: make(chan struct{})}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := s.SetKeyterms(ctx, []string{"Fish Audio"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("SetKeyterms() = %v, want context.DeadlineExceeded", err)
+	}
+	if !s.open() {
+		t.Error("the update deadline ended the session")
+	}
+}
+
 func TestDuplex_SetKeytermsReplacesAndClears(t *testing.T) {
 	asrTestDeadline(t)
 	frames := make(chan msg, 4)
