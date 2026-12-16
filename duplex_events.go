@@ -114,8 +114,8 @@ type DuplexVoice struct {
 //
 // AudioStartMS and AudioEndMS count milliseconds from the first input sample.
 // They count every frame the SDK sends, including any silence it adds.
-// To slice your own audio, set DuplexParams.DisableSilenceFill to true
-// or keep a copy of every frame sent.
+// To slice your own audio, set DuplexParams.DisableSilenceFill to true and
+// send any silence yourself: your code never sees the silence the SDK adds.
 type DuplexTurns struct {
 	// Eager sends DuplexTurnEagerEvent as soon as the caller pauses, and
 	// DuplexTurnResumedEvent if they go on, so that your LLM can start early.
@@ -130,7 +130,9 @@ type DuplexTurns struct {
 	SpeechStarted bool
 	// Transcription controls speech-to-text. Use Bool(false) for audio-only turns.
 	Transcription *bool
-	// Eagerness is accepted only when Transcription is false.
+	// Eagerness is accepted only when Transcription is Bool(false): with
+	// transcription on, the server refuses the session
+	// (invalid_session_start).
 	Eagerness DuplexEagerness
 }
 
@@ -353,7 +355,8 @@ type DuplexTurnEagerEvent struct {
 	Text     string `msgpack:"text"` // Empty when transcription is off.
 	Language string `msgpack:"language"`
 	// AudioStartMS and AudioEndMS mark the audio-only turn in the input
-	// stream, including silence added by the SDK. See DuplexTurns.
+	// stream, including silence added by the SDK; nil when transcription is
+	// on. See DuplexTurns.
 	AudioStartMS *int                `msgpack:"audio_start_ms"`
 	AudioEndMS   *int                `msgpack:"audio_end_ms"`
 	Agent        DuplexAgentSnapshot `msgpack:"agent"`
@@ -373,7 +376,8 @@ type DuplexTurnCommittedEvent struct {
 	Text     string `msgpack:"text"` // Empty when transcription is off.
 	Language string `msgpack:"language"`
 	// AudioStartMS and AudioEndMS mark the audio-only turn in the input
-	// stream, including silence added by the SDK. See DuplexTurns.
+	// stream, including silence added by the SDK; nil when transcription is
+	// on. See DuplexTurns.
 	AudioStartMS *int `msgpack:"audio_start_ms"`
 	AudioEndMS   *int `msgpack:"audio_end_ms"`
 	// Kind is "turn" or "aside"; an aside does not cancel a committed reply.
@@ -417,7 +421,8 @@ type DuplexTurnSpeechStartedEvent struct {
 	TurnID string `msgpack:"turn_id"`
 	AtMS   int    `msgpack:"at_ms"`
 	// AudioStartMS marks the start in the input stream, including silence
-	// added by the SDK. See DuplexTurns.
+	// added by the SDK; nil when transcription is on. AtMS is on the
+	// session's output clock instead. See DuplexTurns.
 	AudioStartMS *int `msgpack:"audio_start_ms"`
 }
 
