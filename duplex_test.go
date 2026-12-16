@@ -312,6 +312,7 @@ func TestDuplex_SessionStartIsTheFirstFrameWithOnlyGivenFields(t *testing.T) {
 				Audio:         DuplexAudioConfig{Encoding: DuplexEncodingPCMS16LE, SampleRate: 24000, OutputSampleRate: 16000, NoiseCancellation: true},
 				Voice:         &DuplexVoice{ReferenceID: "1c8ce946e6c847e6a3b32a88cce2a1e4"},
 				Language:      "de",
+				Keyterms:      []string{"Fish Audio", "小鱼"},
 				Turns:         &DuplexTurns{Eager: true, Backchannel: true, Interim: true, SpeechStarted: true},
 				OwnSpeech:     DuplexOwnSpeechQuiet,
 				Backchannel:   &DuplexBackchannel{Strength: 5},
@@ -323,6 +324,7 @@ func TestDuplex_SessionStartIsTheFirstFrameWithOnlyGivenFields(t *testing.T) {
 				"audio":          msg{"encoding": "pcm_s16le", "sample_rate": int64(24000), "output_sample_rate": int64(16000), "noise_cancellation": true},
 				"voice":          msg{"reference_id": "1c8ce946e6c847e6a3b32a88cce2a1e4"},
 				"language":       "de",
+				"keyterms":       []any{"Fish Audio", "小鱼"},
 				"turns":          msg{"eager": true, "backchannel": true, "interim": true, "speech_started": true},
 				"own_speech":     "quiet",
 				"backchannel":    msg{"strength": int64(5)},
@@ -335,6 +337,7 @@ func TestDuplex_SessionStartIsTheFirstFrameWithOnlyGivenFields(t *testing.T) {
 			params: &DuplexParams{
 				Audio:       DuplexAudioConfig{Encoding: DuplexEncodingMulaw, SampleRate: 8000},
 				Voice:       &DuplexVoice{},
+				Keyterms:    []string{},
 				Turns:       &DuplexTurns{},
 				Backchannel: &DuplexBackchannel{},
 				Playback:    &DuplexPlayback{},
@@ -568,6 +571,52 @@ func TestDuplex_ForOnlyOnTheFirstFrameOfAReplyID(t *testing.T) {
 	}
 }
 
+func TestDuplex_SetKeytermsDeadlineWhileWaitingForWriter(t *testing.T) {
+	asrTestDeadline(t)
+	// The session is open, but no writer can accept the message.
+	s := &DuplexStream{control: make(chan duplexControl), done: make(chan struct{}), fatal: make(chan struct{})}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := s.SetKeyterms(ctx, []string{"Fish Audio"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("SetKeyterms() = %v, want context.DeadlineExceeded", err)
+	}
+	if !s.open() {
+		t.Error("the update deadline ended the session")
+	}
+}
+
+func TestDuplex_SetKeytermsReplacesAndClears(t *testing.T) {
+	asrTestDeadline(t)
+	frames := make(chan msg, 4)
+	f := replyServer(t, nil, frames)
+	params := noFill()
+	params.Keyterms = []string{"Fish Audio"}
+	stream := mustConverse(t, f, context.Background(), make(chan []byte), params)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := stream.SetKeyterms(ctx, []string{"cancelled"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("SetKeyterms() = %v, want context.Canceled", err)
+	}
+	for _, terms := range [][]string{{"小鱼", "New York"}, {}, nil} {
+		if err := stream.SetKeyterms(context.Background(), terms); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = stream.Close()
+	want := []msg{
+		{"type": "session.keyterms", "keyterms": []any{"小鱼", "New York"}},
+		{"type": "session.keyterms", "keyterms": []any{}},
+		{"type": "session.keyterms", "keyterms": []any{}},
+	}
+	var got []msg
+	for m := range frames {
+		got = append(got, m)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("frames = %v\nwant %v", got, want)
+	}
+}
+
 func TestDuplex_FlushAndLastOnlyWhenTrue(t *testing.T) {
 	asrTestDeadline(t)
 	frames := make(chan msg, 10)
@@ -676,6 +725,7 @@ func TestDuplex_SendersRaiseWhenTheSessionIsNotOpen(t *testing.T) {
 		return map[string]error{
 			"ReplyText":       s.ReplyText("r1", "hi", nil),
 			"CancelReply":     s.CancelReply("r1"),
+			"SetKeyterms":     s.SetKeyterms(context.Background(), nil),
 			"PauseListening":  s.PauseListening(),
 			"ResumeListening": s.ResumeListening(),
 		}
@@ -2131,6 +2181,7 @@ func TestDuplex_ZeroValue(t *testing.T) {
 	for name, err := range map[string]error{
 		"ReplyText":       s.ReplyText("r1", "hi", nil),
 		"CancelReply":     s.CancelReply("r1"),
+		"SetKeyterms":     s.SetKeyterms(context.Background(), nil),
 		"PauseListening":  s.PauseListening(),
 		"ResumeListening": s.ResumeListening(),
 	} {
@@ -2389,6 +2440,7 @@ func TestDuplex_SendersAfterAFatalError(t *testing.T) {
 	for name, err := range map[string]error{
 		"ReplyText":       stream.ReplyText("r1", "hi", nil),
 		"CancelReply":     stream.CancelReply("r1"),
+		"SetKeyterms":     stream.SetKeyterms(context.Background(), nil),
 		"PauseListening":  stream.PauseListening(),
 		"ResumeListening": stream.ResumeListening(),
 	} {
@@ -2459,13 +2511,13 @@ func TestDuplex_InternalStates(t *testing.T) {
 	})
 	t.Run("a message after a fatal error is not handed over", func(t *testing.T) {
 		s := &DuplexStream{control: make(chan duplexControl), done: make(chan struct{}), fatal: closedSignal()}
-		if err := s.send(duplexControl{}); err == nil || !strings.Contains(err.Error(), "not open") {
+		if err := s.send(context.Background(), duplexControl{}); err == nil || !strings.Contains(err.Error(), "not open") {
 			t.Errorf("send() = %v, want not open", err)
 		}
 	})
 	t.Run("a message that does not encode", func(t *testing.T) {
 		s := &DuplexStream{done: make(chan struct{}), fatal: make(chan struct{})}
-		if err := s.sendMessage(func() {}, 0); err == nil || !strings.Contains(err.Error(), "marshal") {
+		if err := s.sendMessage(context.Background(), func() {}, 0); err == nil || !strings.Contains(err.Error(), "marshal") {
 			t.Errorf("sendMessage() = %v, want a marshal error", err)
 		}
 	})
@@ -2587,7 +2639,7 @@ func TestDuplex_MessageAfterTheCloseFrameIsRefused(t *testing.T) {
 	stream := mustConverse(t, f, context.Background(), audio, noFill())
 	close(audio)
 	<-gotClose
-	if err := stream.send(duplexControl{data: []byte{0x80}}); err == nil || !strings.Contains(err.Error(), "not open") {
+	if err := stream.send(context.Background(), duplexControl{data: []byte{0x80}}); err == nil || !strings.Contains(err.Error(), "not open") {
 		t.Errorf("send() after the close frame = %v, want not open", err)
 	}
 	close(release)

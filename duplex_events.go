@@ -54,6 +54,9 @@ type DuplexParams struct {
 	// or ko. Empty means the server's default, en. When enabled, transcription
 	// follows the language the caller speaks.
 	Language string
+	// Keyterms are words or phrases that help transcribe the caller.
+	// An empty slice is omitted. Use SetKeyterms to replace them mid-call.
+	Keyterms []string `msgpack:"keyterms,omitempty" json:"keyterms,omitempty"`
 	// Turns chooses which turn events the server sends besides
 	// turn.committed, and can turn transcription off for audio-only turn
 	// detection. turn.eager (Eager) is the one a voice agent wants.
@@ -174,6 +177,7 @@ type duplexStartMessage struct {
 	Audio         duplexStartAudio  `msgpack:"audio"`
 	Voice         *duplexStartVoice `msgpack:"voice,omitempty"`
 	Language      string            `msgpack:"language,omitempty"`
+	Keyterms      []string          `msgpack:"keyterms,omitempty" json:"keyterms,omitempty"`
 	Turns         *duplexStartTurns `msgpack:"turns,omitempty"`
 	OwnSpeech     DuplexOwnSpeech   `msgpack:"own_speech,omitempty"`
 	Backchannel   *duplexStrength   `msgpack:"backchannel,omitempty"`
@@ -221,6 +225,7 @@ func newDuplexStartMessage(params *DuplexParams) *duplexStartMessage {
 			NoiseCancellation: params.Audio.NoiseCancellation,
 		},
 		Language:      params.Language,
+		Keyterms:      params.Keyterms,
 		OwnSpeech:     params.OwnSpeech,
 		SessionEnding: params.SessionEnding,
 	}
@@ -261,6 +266,11 @@ type duplexReplyTextMessage struct {
 type duplexReplyCancelMessage struct {
 	Type    string `msgpack:"type"`
 	ReplyID string `msgpack:"reply_id"`
+}
+
+type duplexKeytermsMessage struct {
+	Type     string   `msgpack:"type"`
+	Keyterms []string `msgpack:"keyterms"`
 }
 
 type duplexTypeMessage struct {

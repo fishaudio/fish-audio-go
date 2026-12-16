@@ -193,9 +193,10 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 // DuplexStream is a Duplex session.
 //
 // Read it with Next, Event and Err from one goroutine. ReplyText,
-// CancelReply, PauseListening, ResumeListening and Close are safe to call
-// from any goroutine; each hands its message to the connection in call
-// order with the audio, ahead of audio still waiting in the channel.
+// CancelReply, SetKeyterms, PauseListening, ResumeListening and Close
+// are safe to call from any goroutine. Each hands its message to the
+// connection in call order with the audio, ahead of audio still waiting
+// in the channel.
 //
 // Close it when you are done with it (defer stream.Close()): leaving the
 // loop with break does not end the session.
@@ -449,12 +450,22 @@ func (s *DuplexStream) ReplyText(replyID, text string, opts *DuplexReplyTextOpti
 	if opts != nil {
 		m.For, m.Flush, m.Last = opts.For, opts.Flush, opts.Last
 	}
-	return s.send(duplexControl{reply: m})
+	return s.send(context.Background(), duplexControl{reply: m})
 }
 
 // CancelReply cancels a reply that is being spoken or held (reply.cancel).
 func (s *DuplexStream) CancelReply(replyID string) error {
-	return s.sendMessage(&duplexReplyCancelMessage{Type: "reply.cancel", ReplyID: replyID}, 0)
+	return s.sendMessage(context.Background(), &duplexReplyCancelMessage{Type: "reply.cancel", ReplyID: replyID}, 0)
+}
+
+// SetKeyterms replaces the caller's transcription hints (session.keyterms).
+// A nil or empty slice clears them. The context can cancel the wait for the
+// writer. Once the writer accepts the frame, the call waits for its result.
+func (s *DuplexStream) SetKeyterms(ctx context.Context, keyterms []string) error {
+	if keyterms == nil {
+		keyterms = []string{}
+	}
+	return s.sendMessage(ctx, &duplexKeytermsMessage{Type: "session.keyterms", Keyterms: keyterms}, 0)
 }
 
 // PauseListening stops the server from listening to the caller
@@ -463,14 +474,14 @@ func (s *DuplexStream) CancelReply(replyID string) error {
 // is still sent while paused, and the server does not listen to it: stop
 // sending it yourself if the caller must not be heard.
 func (s *DuplexStream) PauseListening() error {
-	return s.sendMessage(&duplexTypeMessage{Type: "listen.pause"}, duplexPause)
+	return s.sendMessage(context.Background(), &duplexTypeMessage{Type: "listen.pause"}, duplexPause)
 }
 
 // ResumeListening starts listening again (listen.resume). After a pause,
 // the silence fill counts from here, so the pause is not filled; a resume
 // while listening changes nothing.
 func (s *DuplexStream) ResumeListening() error {
-	return s.sendMessage(&duplexTypeMessage{Type: "listen.resume"}, duplexResume)
+	return s.sendMessage(context.Background(), &duplexTypeMessage{Type: "listen.resume"}, duplexResume)
 }
 
 // duplexWaits are the bounds of a session's waits, taken when it opens.
@@ -518,7 +529,7 @@ func (s *DuplexStream) notOpen() error {
 	return &DuplexError{Message: "the duplex session is not open", SessionID: s.sessionID}
 }
 
-func (s *DuplexStream) sendMessage(message interface{}, listen int) error {
+func (s *DuplexStream) sendMessage(ctx context.Context, message interface{}, listen int) error {
 	if !s.open() {
 		return s.notOpen()
 	}
@@ -526,14 +537,19 @@ func (s *DuplexStream) sendMessage(message interface{}, listen int) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal message: %w", err)
 	}
-	return s.send(duplexControl{data: data, listen: listen})
+	return s.send(ctx, duplexControl{data: data, listen: listen})
 }
 
 // send hands a message to sendLoop and waits until it is written.
-func (s *DuplexStream) send(c duplexControl) error {
+func (s *DuplexStream) send(ctx context.Context, c duplexControl) error {
+	if err := contextError(ctx); err != nil {
+		return err
+	}
 	c.result = make(chan error, 1)
 	select {
 	case s.control <- c:
+	case <-ctx.Done():
+		return contextError(ctx)
 	case <-s.done:
 		return s.notOpen()
 	case <-s.fatal:
