@@ -57,8 +57,9 @@ func WithTimeout(timeout time.Duration) ClientOption {
 // WithMaxRetries sets how many times a call of client.Agents, or a GET sent
 // with Client.Request, that may be sent again is sent again, at most: a
 // read, on an *APIConnectionError that is not a timeout (no answer, or one lost
-// while it was read), 408, 429 or 5xx, and a dial (Agents.Calls.Create) also
-// while its first attempt is in progress. The default is 2; 0 turns it off.
+// while it was read), 408, 429 or 5xx, and the two writes that carry an
+// Idempotency-Key (Agents.Calls.Create, Agents.Campaigns.Create) also on a
+// 409 whose reason is idempotency_key_conflict. The default is 2; 0 turns it off.
 // Other writes, and Client.Request with another method, are always sent
 // once. Text to speech, speech to text, voices and account calls are not
 // affected.
@@ -97,8 +98,9 @@ type RequestOptions struct {
 	// may be sent again at all; see WithMaxRetries.
 	MaxRetries Opt[int]
 
-	// IdempotencyKey identifies a dial (Agents.Calls.Create), so that
-	// sending it again has no second effect. By default the SDK makes one
+	// IdempotencyKey identifies a request to Agents.Calls.Create or
+	// Agents.Campaigns.Create, so that sending it again has no second
+	// effect. By default the SDK makes one
 	// per call and uses it on every attempt; pass a key you have stored if
 	// your own code may run the call again. A blank key is refused, and so
 	// is a key on any other operation of client.Agents. Client.Request

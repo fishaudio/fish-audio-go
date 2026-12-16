@@ -125,6 +125,12 @@ func TestLostNote_AuthTokensCreate(t *testing.T) {
 
 func TestLostNote_Keyed(t *testing.T) {
 	call := &PhoneCallCreatePayload{AgentID: "a1", PhoneNumberID: "p1", ToNumber: "+14155550123"}
+	t.Run("campaign with the caller's key", func(t *testing.T) {
+		client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
+		_, err := client.Agents.Campaigns.Create(context.Background(), &CampaignCreatePayload{},
+			RequestOptions{IdempotencyKey: Value("campaign-1"), MaxRetries: Value(0)})
+		wantNote(t, err, "Send it again with the same idempotency key and body within 24 hours: the API returns the campaign already created.")
+	})
 	t.Run("the caller's key", func(t *testing.T) {
 		client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
 		_, err := client.Agents.Calls.Create(context.Background(), call,
@@ -246,8 +252,8 @@ func generatedWrites(t *testing.T) map[string]string {
 			})
 		}
 	}
-	if reads+len(writes) != 95 {
-		t.Errorf("found %d reads and %d writes, want 95 operations in all; update this test if the API grew",
+	if reads+len(writes) != 115 {
+		t.Errorf("found %d reads and %d writes, want 115 operations in all; update this test if the API grew",
 			reads, len(writes))
 	}
 	return writes
@@ -279,7 +285,7 @@ func TestLostNote_EveryAgentWriteHasATag(t *testing.T) {
 	for _, n := range agentWriteNotes {
 		counts[n.kind]++
 	}
-	want := map[noteKind]int{noteCreate: 6, noteUpdate: 9, noteDelete: 8, noteKeyed: 1, noteOther: 31}
+	want := map[noteKind]int{noteCreate: 6, noteUpdate: 14, noteDelete: 10, noteKeyed: 2, noteOther: 37}
 	for kind, n := range want {
 		if counts[kind] != n {
 			t.Errorf("%d writes of kind %d, want %d", counts[kind], kind, n)
@@ -468,5 +474,33 @@ func TestLostNote_VoicesDeleteBadBaseURL(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL("http://bad\x7fhost"))
 	if err := client.Voices.Delete(context.Background(), "v1"); err == nil || !strings.Contains(err.Error(), "failed to create request") {
 		t.Errorf("err = %v, want the request that cannot be built", err)
+	}
+}
+
+// Each campaign, do-not-call and batch session delete write by name, so
+// that two swapped tags fail too.
+func TestLostNote_CampaignAndDoNotCallTags(t *testing.T) {
+	c := "/v1/agent/campaigns/{campaign_id}"
+	want := map[string]noteKind{
+		"POST /v1/agent/campaigns":                noteKeyed,
+		"PATCH " + c:                              noteUpdate,
+		"DELETE " + c:                             noteDelete,
+		"POST " + c + "/start":                    noteUpdate,
+		"POST " + c + "/pause":                    noteOther,
+		"POST " + c + "/resume":                   noteOther,
+		"POST " + c + "/stop":                     noteOther,
+		"POST " + c + "/contacts":                 noteUpdate,
+		"DELETE " + c + "/contacts":               noteOther,
+		"DELETE " + c + "/contacts/{contact_id}":  noteOther,
+		"POST /v1/agent/do-not-call":              noteUpdate,
+		"POST /v1/agent/do-not-call/remove":       noteOther,
+		"DELETE /v1/agent/do-not-call/{entry_id}": noteDelete,
+		"POST /v1/agent/sessions/delete":          noteUpdate,
+	}
+	for endpoint, kind := range want {
+		n, ok := agentWriteNotes[endpoint]
+		if !ok || n.kind != kind {
+			t.Errorf("%s: tag %v (found %v), want %v", endpoint, n.kind, ok, kind)
+		}
 	}
 }

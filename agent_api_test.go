@@ -548,3 +548,70 @@ func TestAgents_DisclosureClipsList(t *testing.T) {
 		t.Errorf("sent %s %s", got.method, got.path)
 	}
 }
+
+func TestAgents_CampaignExport(t *testing.T) {
+	const csv = "name,status\nRenée,answered\n"
+	_, client := newRecorder(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/csv")
+		_, _ = io.WriteString(w, csv)
+	}, reply(404, `{"message":"Campaign not found"}`))
+
+	got, err := client.Agents.Campaigns.Export(context.Background(), "campaign_1")
+	if err != nil || got != csv {
+		t.Errorf("export %q, err %v, want %q", got, err, csv)
+	}
+	_, err = client.Agents.Campaigns.Export(context.Background(), "missing")
+	var api *APIError
+	if !errors.As(err, &api) || api.StatusCode != 404 {
+		t.Errorf("err %v, want APIError with status 404", err)
+	}
+}
+
+// Campaigns.Create is sent again after a lost connection and on an
+// in-flight 409, with one Idempotency-Key and the same body each time; the
+// other campaign and do-not-call writes are sent once.
+func TestAgents_CampaignCreateIsSentAgain(t *testing.T) {
+	rec, client := newRecorder(t,
+		hangUp,
+		reply(409, `{"reason":"idempotency_key_conflict"}`, "Retry-After", "0"),
+		reply(201, `{"id":"c1"}`))
+	draft := &CampaignCreatePayload{Name: "Renewals", AgentID: "a1", PhoneNumberIDs: []string{"p1"}, CallingHours: CallingHours{Timezone: "UTC"}}
+	if _, err := client.Agents.Campaigns.Create(context.Background(), draft); err != nil {
+		t.Fatal(err)
+	}
+	reqs := rec.get()
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
+	}
+	key := reqs[0].header.Get("Idempotency-Key")
+	for i, r := range reqs {
+		if key == "" || r.header.Get("Idempotency-Key") != key || r.body != reqs[0].body {
+			t.Fatalf("request %d: key %q body %q, first key %q body %q", i, r.header.Get("Idempotency-Key"), r.body, key, reqs[0].body)
+		}
+	}
+
+	if !strings.Contains(reqs[0].body, `"name":"Renewals"`) {
+		t.Fatalf("body %q", reqs[0].body)
+	}
+
+	ctx := context.Background()
+	numbers := []string{"+15555550123"}
+	for name, write := range map[string]func(*Client) error{
+		"DoNotCall.Add": func(c *Client) error {
+			_, err := c.Agents.DoNotCall.Add(ctx, &DoNotCallAddParams{PhoneNumbers: numbers})
+			return err
+		},
+		"DoNotCall.Remove": func(c *Client) error {
+			_, err := c.Agents.DoNotCall.Remove(ctx, &DoNotCallRemoveParams{PhoneNumbers: numbers})
+			return err
+		},
+		"Campaigns.Contacts.Delete": func(c *Client) error {
+			return c.Agents.Campaigns.Contacts.Delete(ctx, "c1", "p1")
+		},
+	} {
+		rec, client := newRecorder(t, hangUp, reply(200, `{}`))
+		if err := write(client); err == nil || rec.n() != 1 {
+			t.Fatalf("%s: err %v after %d requests, want an error after 1", name, err, rec.n())
+		}
+	}
+}

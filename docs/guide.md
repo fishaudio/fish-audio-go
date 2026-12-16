@@ -847,6 +847,16 @@ Run it with `FISH_API_KEY` set and `FISH_WEBHOOK_SECRET` set to a secret you cho
 
 Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoint/agent/create-agent) has a method, named as in the Python and JavaScript SDKs: `agents.sessions.create` is `client.Agents.Sessions.Create`, `agents.tests.batches.get` is `client.Agents.Tests.Batches.Get`. IDs in the path come first, then the parameters, then optional `RequestOptions`.
 
+### Outbound campaigns and the do-not-call list
+
+`client.Agents.Campaigns.Create` makes a draft. Add contacts with `Campaigns.Contacts.Add`, then call `Campaigns.Start` to start or schedule the campaign. `Campaigns.Export(ctx, campaignID)` returns the CSV as a string, with one row per contact.
+
+`client.Agents.DoNotCall` manages the numbers your workspace's outbound calls never dial. Use `Add` and `Remove` with phone numbers, or `Delete` with one entry ID.
+
+### Delete sessions
+
+Pass 1 to 100 session IDs in `AgentSessionDeletePayload.SessionIDs` to `client.Agents.Sessions.Delete`. Check `Results` for the outcome of each ID. Deletion removes the transcript, recording and post-call analysis and cannot be undone.
+
 ### Optional fields: `Opt[T]`
 
 A field the API may leave out, or that may be null, is an `Opt[T]`. In a request, it has three states, which an update needs:
@@ -876,7 +886,7 @@ fmt.Println(agent.Description.Or("(no description)"))
 fmt.Println(agent.Description.IsNull()) // true when the API sent null
 ```
 
-Every response type also has `RawJSON()`, the object as the API sent it, with fields and values this version of the SDK does not know. A value of an unexpected type does not fail the call: that field is left at its zero value (or absent), and `RawJSON()` still has it.
+Every JSON response object also has `RawJSON()`, the object as the API sent it, with fields and values this version of the SDK does not know. A value of an unexpected type does not fail the call: that field is left at its zero value (or absent), and `RawJSON()` still has it.
 
 A field that holds one of several kinds of object, such as an agent's avatar or an item of a session, has one pointer field per kind, and the one that is set is the kind the API sent: `avatar.OfOrb`, `avatar.OfImage`. A kind this version does not know leaves them all nil, with the object in `RawJSON()`.
 
@@ -973,7 +983,9 @@ fmt.Printf("%d of %d passed\n", batch.Passed, batch.RunCount)
 
 ### Retries, timeouts and errors
 
-The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. A write is sent once: when its connection is lost after the request went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. A write whose repeat was not checked against the API says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind. `client.Agents.Calls.Create`, which dials a phone, is sent again with one `Idempotency-Key`, so a retry never dials twice; pass `RequestOptions{IdempotencyKey: fishaudio.Value(key)}` to keep the key across your own retries.
+The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. Most writes are sent once. If the connection is lost after a write went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again; with an `ImportID`, a repeat answers 409), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. When the effect of a second request is unknown, the error says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind.
+
+`client.Agents.Calls.Create` and `client.Agents.Campaigns.Create` use the same `Idempotency-Key` on every attempt of a request, so a retry never dials twice or creates a second campaign. Pass `RequestOptions{IdempotencyKey: fishaudio.Value(key)}` to keep the key across your own retries.
 
 Set the number of retries with `fishaudio.WithMaxRetries(n)` on the client or `RequestOptions{MaxRetries: fishaudio.Value(n)}` on a call. Each attempt has its own time limit: the client's (`WithTimeout`), or `RequestOptions.Timeout` for one call; a timeout is not sent again. A 409 is a `*fishaudio.ConflictError`, and every `APIError` has the API's `Reason`, the fields that failed validation in `Errors`, and `RequestID`.
 
@@ -1002,7 +1014,10 @@ if err := resp.JSON(&models); err != nil {
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
 | `client.Auth`    | Tokens for browsers and apps | `Tokens.Create()`            |
-| `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
+| `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, `Sessions.Delete()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
+| `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
+| `client.Agents.Campaigns.Contacts` | Campaign contacts (Beta) | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
+| `client.Agents.DoNotCall` | Workspace do-not-call list | `List()`, `Add()`, `Remove()`, `Delete()` |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
 
