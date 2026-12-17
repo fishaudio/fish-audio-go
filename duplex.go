@@ -458,9 +458,15 @@ func (s *DuplexStream) CancelReply(replyID string) error {
 	return s.sendMessage(context.Background(), &duplexReplyCancelMessage{Type: "reply.cancel", ReplyID: replyID}, 0)
 }
 
-// SetKeyterms replaces the caller's transcription hints (session.keyterms).
-// A nil or empty slice clears them. The context can cancel the wait for the
-// writer. Once the writer accepts the frame, the call waits for its result.
+// SetKeyterms sends a new list of the caller's transcription hints
+// (session.keyterms), which replaces the whole list. A nil or empty slice
+// clears them. The context can cancel the wait for the writer. Once the
+// writer accepts the frame, the call waits for the result of the write. The
+// server sends no acknowledgement: an update it refuses (invalid or too
+// frequent) comes back later among the events, as a recoverable
+// *DuplexErrorEvent with the Code "invalid_message", not as the error of this
+// call, and the previous list stays. With turns.transcription off the server ignores
+// the terms.
 func (s *DuplexStream) SetKeyterms(ctx context.Context, keyterms []string) error {
 	if keyterms == nil {
 		keyterms = []string{}
