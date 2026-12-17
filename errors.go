@@ -188,8 +188,10 @@ func (e *ServerError) Unwrap() error {
 	return e.APIError
 }
 
-// WebSocketError is a WebSocket failure. All streams return an input error
-// directly if a header name or value is invalid before the handshake.
+// WebSocketError is a WebSocket failure. A header name or value that is
+// invalid, such as a value with a line break inside it, is not one: every
+// stream returns it before the handshake as an input error, which matches
+// FishAudioError but not *WebSocketError.
 //
 // On a TTS WebSocket stream it is the error of a stream that the server ended
 // with an error. For a server "error" message, Message is the message's text,

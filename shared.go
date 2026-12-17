@@ -26,10 +26,11 @@ const (
 // fields after Items are nil when the response does not include them.
 type PaginatedResponse[T any] struct {
 	// Total is the number of items in this result, only when TotalIsExact
-	// points to true (a title search of the public library keeps at most its
-	// 200 best matches, and counts those). Otherwise it is a paging hint, not
-	// a count: when you browse the public voice library it stops at about
-	// 1,000 (for example 1020 with PageSize 30), however many voices match.
+	// points to true (a title search of the public library sorted by "score"
+	// keeps at most its 200 best matches, and counts those). Otherwise it is a
+	// paging hint, not a count: when you browse the public voice library, or
+	// search it sorted by "task_count", it stops at about 1,000 (for example
+	// 1020 with PageSize 30), however many voices match.
 	Total int `json:"total"`
 	// Items are the items of this page.
 	Items []T `json:"items"`
