@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.12.0](https://github.com/fishaudio/fish-audio-go/compare/v1.11.0...v1.12.0) (2026-12-17)
+
+
+### Features
+
+* **agents:** campaigns, do-not-call list and batch session delete ([#108](https://github.com/fishaudio/fish-audio-go/issues/108)) ([7189658](https://github.com/fishaudio/fish-audio-go/commit/7189658cb73723f3c90b47ae1221f4190328adb2))
+* **duplex:** audio-only turn detection ([#107](https://github.com/fishaudio/fish-audio-go/issues/107)) ([2431771](https://github.com/fishaudio/fish-audio-go/commit/243177198012e4cd7bcc85df099e92b083acbc09))
+* **duplex:** set and update transcription keyterms ([#109](https://github.com/fishaudio/fish-audio-go/issues/109)) ([103c004](https://github.com/fishaudio/fish-audio-go/commit/103c0047e44ccedc0fad420f3a7f763ed83a0d87))
+
+
+### Bug Fixes
+
+* never print the API key from Duplex or the base URL ([#105](https://github.com/fishaudio/fish-audio-go/issues/105)) ([dd41d25](https://github.com/fishaudio/fish-audio-go/commit/dd41d2520161942ef574d3ff39599995e57726bd))
+
 ## [1.11.0](https://github.com/fishaudio/fish-audio-go/compare/v1.10.0...v1.11.0) (2026-12-15)
 
 
