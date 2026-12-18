@@ -76,6 +76,7 @@ var (
 //
 //	audio := make(chan []byte)
 //	stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
+//	    Model:   fishaudio.ASRModelTranscribeStream2,
 //	    Results: &fishaudio.ASRResults{Drafts: fishaudio.Bool(true), Diarize: fishaudio.Bool(false)},
 //	}, nil)
 //	if err != nil {

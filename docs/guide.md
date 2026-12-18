@@ -302,6 +302,7 @@ Stream live audio and get the transcript turn by turn, with `transcribe-stream-2
 audio := make(chan []byte)
 
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
+	Model:      fishaudio.ASRModelTranscribeStream2,
 	SampleRate: 16000,
 	Results: &fishaudio.ASRResults{
 		Drafts:  fishaudio.Bool(true),  // live drafts while a turn is open
@@ -360,6 +361,7 @@ An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the 
 <!-- example: skip uses the audio channel of the microphone example above -->
 ```go
 stream, err := client.ASR.StreamWebSocket(ctx, audio, &fishaudio.ASRRealtimeParams{
+	Model: fishaudio.ASRModelTranscribeStream2,
 	Results: &fishaudio.ASRResults{
 		TextFormat:     fishaudio.ASRTextFormatSpoken,
 		PrimarySpeaker: fishaudio.Bool(true),
