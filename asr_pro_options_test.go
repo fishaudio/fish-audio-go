@@ -196,6 +196,10 @@ func TestASRService_Transcribe_SpeakerTurns(t *testing.T) {
 	if !reflect.DeepEqual(result.SpeakerTurns, want) {
 		t.Errorf("SpeakerTurns = %+v, want %+v", result.SpeakerTurns, want)
 	}
+	if result.LanguageCode != "en" || result.Language != "English" || result.RequestID != "r1" {
+		t.Errorf("LanguageCode, Language, RequestID = %q, %q, %q; want en, English, r1",
+			result.LanguageCode, result.Language, result.RequestID)
+	}
 
 	tests := []struct {
 		name, response string

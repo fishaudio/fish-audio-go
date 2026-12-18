@@ -365,3 +365,37 @@ func TestClient_AKeyOfSpacesDoesNotFallBack(t *testing.T) {
 		t.Errorf("key %q", c.apiKey)
 	}
 }
+
+// A transfer destination's post_dial_digits, warm_connected_tone and fixed
+// warm_connected_announcement fields are sent as set and read back from the
+// config.
+func TestAgents_TransferDestinationKeysAndConnectedLine(t *testing.T) {
+	const dest = `{"type":"phone","phone_number":"+14155550100","post_dial_digits":"ww1w{{extension}}#",` +
+		`"warm_connected_tone":true,"warm_connected_announcement_mode":"fixed",` +
+		`"warm_connected_announcement_message":"Connecting you."}`
+	rec, client := newRecorder(t, reply(200, `{"agent_id":"a1","conversation":{"transfer_destinations":[`+dest+`]}}`))
+	cfg, err := client.Agents.Config.Update(context.Background(), "a1", &AgentConfigPatch{
+		Conversation: Value(AgentConversationPatch{
+			TransferDestinations: Value([]AgentTransferDestinationPatch{{
+				Type:                             Value(AgentTransferDestinationPatchTypePhone),
+				PhoneNumber:                      Value("+14155550100"),
+				PostDialDigits:                   Value("ww1w{{extension}}#"),
+				WarmConnectedTone:                Value(true),
+				WarmConnectedAnnouncementMode:    Value(AgentTransferDestinationPatchWarmConnectedAnnouncementModeFixed),
+				WarmConnectedAnnouncementMessage: Value("Connecting you."),
+			}}),
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"conversation":{"transfer_destinations":[` + dest + `]}}`; rec.get()[0].body != want {
+		t.Errorf("body %s\nwant %s", rec.get()[0].body, want)
+	}
+	got, _ := cfg.Conversation.TransferDestinations.Get()
+	if len(got) != 1 || got[0].PostDialDigits.Or("") != "ww1w{{extension}}#" || !got[0].WarmConnectedTone.Or(false) ||
+		got[0].WarmConnectedAnnouncementMode.Or("") != AgentTransferDestinationWarmConnectedAnnouncementModeFixed ||
+		got[0].WarmConnectedAnnouncementMessage.Or("") != "Connecting you." {
+		t.Errorf("read back %+v", got)
+	}
+}
