@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/fishaudio/fish-audio-go/compare/v1.12.0...v1.13.0) (2026-12-18)
+
+
+### Features
+
+* transfer destination keys and connected line, transcript language, and samples that name transcribe-stream-2 ([#112](https://github.com/fishaudio/fish-audio-go/issues/112)) ([7a60b56](https://github.com/fishaudio/fish-audio-go/commit/7a60b56db8d84956e5b8a40d9cdd9c9f4f53e56d))
+
 ## [1.12.0](https://github.com/fishaudio/fish-audio-go/compare/v1.11.0...v1.12.0) (2026-12-17)
 
 
