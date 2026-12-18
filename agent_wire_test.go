@@ -366,8 +366,9 @@ func TestClient_AKeyOfSpacesDoesNotFallBack(t *testing.T) {
 	}
 }
 
-// A transfer destination's post_dial_digits and warm_connected_* fields are
-// sent as set and read back from the config.
+// A transfer destination's post_dial_digits, warm_connected_tone and fixed
+// warm_connected_announcement fields are sent as set and read back from the
+// config.
 func TestAgents_TransferDestinationKeysAndConnectedLine(t *testing.T) {
 	const dest = `{"type":"phone","phone_number":"+14155550100","post_dial_digits":"ww1w{{extension}}#",` +
 		`"warm_connected_tone":true,"warm_connected_announcement_mode":"fixed",` +

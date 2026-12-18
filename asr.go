@@ -53,9 +53,11 @@ type ASRResponse struct {
 	Language string `json:"language,omitempty"`
 	// LanguageCode is the transcript's language as a two-letter ISO 639-1
 	// code, such as "en": the detected language, or the request's Language
-	// hint when none was detected. A response reports one language, even for
-	// a recording that switches languages. Empty if the API did not return
-	// one.
+	// hint when none was detected. With transcribe-2-pro, a hint the model
+	// recognizes is reported as its language, such as "pt" for "pt-BR", when
+	// the transcript agrees with it. A response reports one language, even
+	// for a recording that switches languages. Empty if the API did not
+	// return one.
 	LanguageCode string `json:"language_code,omitempty"`
 	// RequestID identifies this request; quote it when reporting a problem
 	// with a transcription. Empty if the API did not return one.
