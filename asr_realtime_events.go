@@ -90,12 +90,11 @@ type ASRResults struct {
 	// a Configure that carries it changes nothing (ASRConfiguredEvent.OK is
 	// false, with the reason in Message).
 	PrimarySpeaker *bool `msgpack:"primary_speaker,omitempty"`
-	// Verbatim is for transcribe-stream-2 only. Bool(false) leaves out
-	// fillers such as "um" and "uh", stutters, repetitions and short false
-	// starts. Default: true. Set it when the session starts.
-	// transcribe-stream-1 refuses the
-	// field, also when it is Bool(true), so leave it nil there: at the start
-	// that is an invalid_config error, and a Configure that carries it
+	// Verbatim is for transcribe-stream-2 only. Bool(false) leaves out fillers
+	// such as "um" and "uh", stutters, accidental repetitions and short false
+	// starts. Default: true. Set it when the session starts. transcribe-stream-1
+	// refuses the field, also when it is Bool(true), so leave it nil there: at
+	// the start that is an invalid_config error, and a Configure that carries it
 	// changes nothing (ASRConfiguredEvent.OK is false, with the reason in
 	// Message).
 	Verbatim *bool `msgpack:"verbatim,omitempty"`
