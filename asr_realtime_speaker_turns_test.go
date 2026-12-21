@@ -29,8 +29,9 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 				{"speaker": "speaker:1", "text": "Hello.", "start": 1.125, "end": 1.875, "confidence": 0.91, "new": false}}},
 		{"type": "eager_end_of_turn", "turn_index": 2, "text": text2,
 			"speaker_turns": []msg{{"speaker": "speaker:2", "text": "Okay.", "new": true}}},
+		// Timed but not scored.
 		{"type": "committed", "turn_index": 2, "text": text2, "reason": "eot", "user_turn": true,
-			"speaker_turns": []msg{{"speaker": "speaker:2", "text": "Okay.", "new": true}}},
+			"speaker_turns": []msg{{"speaker": "speaker:2", "text": "Okay.", "start": 2.5, "end": 2.75, "new": true}}},
 		// Text without speaker tags: an empty list, which is not nil.
 		{"type": "draft", "turn_index": 3, "text": "Okay.", "settled_text": "", "speaker_turns": []msg{}},
 		{"type": "eager_end_of_turn", "turn_index": 3, "text": "Okay.", "speaker_turns": []msg{}},
@@ -100,7 +101,7 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 			{Speaker: "speaker:2", Text: "Okay.", New: true},
 		}},
 		&ASRCommittedEvent{Seq: 5, TurnIndex: 2, Text: text2, Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
-			{Speaker: "speaker:2", Text: "Okay.", New: true},
+			{Speaker: "speaker:2", Text: "Okay.", Start: float64Ptr(2.5), End: float64Ptr(2.75), New: true},
 		}},
 		&ASRDraftEvent{Seq: 6, TurnIndex: 3, Text: "Okay.", SpeakerTurns: []ASRDraftSpeakerTurn{}},
 		&ASREagerEndOfTurnEvent{Seq: 7, TurnIndex: 3, Text: "Okay.", SpeakerTurns: []ASREagerSpeakerTurn{}},
