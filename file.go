@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"mime"
@@ -159,61 +160,32 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	return buf.Bytes(), w.FormDataContentType(), nil
 }
 
-// onlyCalls names the method that sets operation.only, and where its
-// refused fields belong instead, by endpoint, for the message.
-var onlyCalls = map[string][2]string{
-	"POST /v1/agent/knowledge-sources": {"CreateFromURL", "to upload a file use Create"},
+// onlyCalls names the method that sets operation.only, by endpoint, for the
+// message.
+var onlyCalls = map[string]string{
+	"POST /v1/agent/knowledge-sources": "CreateFromURL",
 }
 
 // checkOnly refuses, before any request, a call of a method with
-// operation.only whose params leave out a required field or have it blank,
-// have a refused field, or have a file in any field. Nil params are refused
-// too: the required fields are in them. Only the params are checked: the
-// extra body fields are sent as on every other method, and a caller who
-// overrides fields owns the result.
+// operation.only whose params are nil or leave a required field blank (a
+// required field is a plain string). Nothing else is checked: the params
+// type has no field for a refused field or a file, and the extra body fields
+// are sent as on every other method, so a caller who overrides fields owns
+// the result.
 func checkOnly(op *operation) error {
-	name, instead := "this call", ""
-	if call, ok := onlyCalls[op.endpoint()]; ok {
-		name, instead = call[0], "; "+call[1]
-	}
 	if v := reflect.ValueOf(op.params); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		name := cmp.Or(onlyCalls[op.endpoint()], "this call")
 		return inputErrorf("fishaudio: %s needs params: %s is required and cannot be blank", name, strings.Join(op.only.require, ", "))
 	}
-	fields := map[string]any{}
+	given := map[string]bool{}
 	_ = eachField(op.params, "form", func(field string, v reflect.Value) error {
-		value := v.Interface()
-		if _, ok := value.(optional); ok {
-			got, ok := optGet(v)
-			if !ok {
-				return nil
-			}
-			value = got.Interface()
-		}
-		if rv := reflect.ValueOf(value); !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
-			return nil
-		}
-		fields[field] = value
+		s, ok := v.Interface().(string)
+		given[field] = ok && strings.TrimSpace(s) != ""
 		return nil
 	})
 	for _, field := range op.only.require {
-		value, ok := fields[field]
-		if s, isString := value.(string); !ok || (isString && strings.TrimSpace(s) == "") {
+		if !given[field] {
 			return inputErrorf("fishaudio: %s is required and cannot be blank", field)
-		}
-	}
-	for _, field := range op.only.refuse {
-		if _, ok := fields[field]; ok {
-			return inputErrorf("fishaudio: %s takes no %s%s", name, field, instead)
-		}
-	}
-	keys := make([]string, 0, len(fields))
-	for field := range fields {
-		keys = append(keys, field)
-	}
-	sort.Strings(keys)
-	for _, field := range keys {
-		if fileOf(fields[field]) != nil {
-			return inputErrorf("fishaudio: %s takes no file in %s%s", name, field, instead)
 		}
 	}
 	return nil

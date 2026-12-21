@@ -93,7 +93,8 @@ type operation struct {
 }
 
 // formOnly names the form fields a method must send, not blank (require),
-// and those it must not (refuse: the other method's).
+// and those it must not (refuse: the other method's). checkOnly reads only
+// require: the params type of such a method has no refused field.
 type formOnly struct {
 	require []string
 	refuse  []string

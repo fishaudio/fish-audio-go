@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -274,6 +275,49 @@ func TestAgents_NewResponseFieldsDecode(t *testing.T) {
 			if v, _ := o.Get(); v != want[i] {
 				t.Errorf("%s field %d = %+v, want %q", name, i, o, want[i])
 			}
+		}
+	}
+}
+
+func TestAgents_DataRetentionGetErrorIsReturned(t *testing.T) {
+	rec, client := newRecorder(t, reply(404, `{"message":"Agent not found"}`))
+	got, err := client.Agents.DataRetention.Get(context.Background(), "missing")
+	var notFound *NotFoundError
+	if got != nil || !errors.As(err, &notFound) || rec.n() != 1 {
+		t.Errorf("got %v, %T %v after %d requests, want nil and a *NotFoundError after 1", got, err, err, rec.n())
+	}
+}
+
+// The new types print their fields, keep the JSON they were decoded from,
+// and the update payload reads back what it writes.
+func TestAgents_DataRetentionTypesPrintAndKeepTheirJSON(t *testing.T) {
+	var retention AgentDataRetention
+	if err := json.Unmarshal([]byte(retentionJSON), &retention); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(retention.Policy.RawJSON()); got != `{"zero_data_retention":false,"default_hours":null,"min_hours":0,"max_hours":8784}` {
+		t.Errorf("policy RawJSON %s", got)
+	}
+	var payload AgentDataRetentionUpdatePayload
+	if err := json.Unmarshal([]byte(`{"hours":24}`), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := payload.Hours.Get(); !ok || h != 24 || string(payload.RawJSON()) != `{"hours":24}` {
+		t.Errorf("payload %v, RawJSON %s", payload.Hours, payload.RawJSON())
+	}
+	result := AgentDataRetentionUpdateResult{AgentID: "a1"}
+	for _, c := range []struct {
+		value any
+		want  string
+	}{
+		{retention, "a1"},
+		{retention.Policy, "8784"},
+		{payload, "24"},
+		{result, "a1"},
+		{KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"}, "https://example.com"},
+	} {
+		if got := fmt.Sprintf("%v", c.value); !strings.Contains(got, c.want) {
+			t.Errorf("%T prints %s, want %q in it", c.value, got, c.want)
 		}
 	}
 }
