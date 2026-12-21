@@ -107,42 +107,41 @@ func TestAgents_CreateFromURLIsSentOnce(t *testing.T) {
 	}
 }
 
-// CreateFromURL refuses, before any request, a call without a URL, with a
-// source or a file, also when the extra body fields bring them in.
+// CreateFromURL refuses, before any request, a call without params or a URL.
+// Its params have no field that takes a source or a file.
 func TestAgents_CreateFromURLRefusesBeforeSending(t *testing.T) {
-	file := func() File { return File{Name: "faq.md", Content: strings.NewReader("payload")} }
-	url := &KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"}
-	extra := func(fields map[string]any) []RequestOptions {
-		return []RequestOptions{{AdditionalBodyParams: fields}}
-	}
 	for _, c := range []struct {
 		name    string
 		params  *KnowledgeSourcesCreateFromURLParams
-		opts    []RequestOptions
 		message string
 	}{
-		// (1) the URL is missing, empty or blank
-		{"nil params", nil, nil, "fishaudio: CreateFromURL needs params: url is required and cannot be blank"},
-		{"empty params", &KnowledgeSourcesCreateFromURLParams{}, nil, "fishaudio: url is required and cannot be blank"},
-		{"blank url", &KnowledgeSourcesCreateFromURLParams{URL: " \t\n"}, nil, "url is required and cannot be blank"},
-		// (2) a source or a file
-		{"a source file", url, extra(map[string]any{"source": file()}), "fishaudio: CreateFromURL takes no source; to upload a file use Create"},
-		{"a source text", url, extra(map[string]any{"source": "hello"}), "CreateFromURL takes no source"},
-		{"a source *File", url, extra(map[string]any{"source": &File{Name: "a.md", Content: strings.NewReader("x")}}), "CreateFromURL takes no source"},
-		{"a file in another field", url, extra(map[string]any{"name": file()}), "fishaudio: CreateFromURL takes no file in name; to upload a file use Create"},
-		// (3) the extra body fields remove, blank or replace the URL
-		{"url removed", url, extra(map[string]any{"url": nil, "source": file()}), "url is required and cannot be blank"},
-		{"url removed alone", url, extra(map[string]any{"url": nil}), "url is required and cannot be blank"},
-		{"url absent", url, extra(map[string]any{"url": Opt[string]{}}), "url is required and cannot be blank"},
-		{"url blanked", url, extra(map[string]any{"url": "  "}), "url is required and cannot be blank"},
-		{"url blanked as an Opt", url, extra(map[string]any{"url": Value("")}), "url is required and cannot be blank"},
-		{"url as a file", url, extra(map[string]any{"url": file()}), "takes no file in url"},
+		{"nil params", nil, "fishaudio: CreateFromURL needs params: url is required and cannot be blank"},
+		{"empty params", &KnowledgeSourcesCreateFromURLParams{}, "fishaudio: url is required and cannot be blank"},
+		{"blank url", &KnowledgeSourcesCreateFromURLParams{URL: " \t\n"}, "url is required and cannot be blank"},
 	} {
 		rec, client := newRecorder(t, reply(201, webSourceJSON))
-		_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(), c.params, c.opts...)
+		_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(), c.params)
 		var input *inputError
 		if !errors.As(err, &input) || !strings.Contains(err.Error(), c.message) || rec.n() != 0 {
 			t.Errorf("%s: %T %v after %d requests, want an input error with %q before any request", c.name, err, err, rec.n(), c.message)
+		}
+	}
+}
+
+// AdditionalBodyParams are sent as on every other method: a caller who
+// overrides fields owns the result.
+func TestAgents_CreateFromURLSendsAdditionalBodyParamsAsGiven(t *testing.T) {
+	rec, client := newRecorder(t, reply(201, webSourceJSON))
+	_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(),
+		&KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"},
+		RequestOptions{AdditionalBodyParams: map[string]any{"url": " ", "source": "x"}})
+	if err != nil || rec.n() != 1 {
+		t.Fatalf("err %v after %d requests, want one request", err, rec.n())
+	}
+	body := rec.get()[0].body
+	for _, part := range []string{"name=\"url\"\r\n\r\n \r\n", "name=\"source\"\r\n\r\nx\r\n"} {
+		if !strings.Contains(body, part) {
+			t.Errorf("no %q in:\n%s", part, body)
 		}
 	}
 }

@@ -75,7 +75,7 @@ var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 // blocks blocks the call.
 func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 	if op.only != nil {
-		if err := checkOnly(op, extra); err != nil {
+		if err := checkOnly(op); err != nil {
 			return nil, "", err
 		}
 	}
@@ -166,10 +166,12 @@ var onlyCalls = map[string][2]string{
 }
 
 // checkOnly refuses, before any request, a call of a method with
-// operation.only whose form, with the extra body fields over it, leaves out
-// a required field or has it blank, has a refused field, or has a file in
-// any field. Nil params are refused too: the required fields are in them.
-func checkOnly(op *operation, extra map[string]any) error {
+// operation.only whose params leave out a required field or have it blank,
+// have a refused field, or have a file in any field. Nil params are refused
+// too: the required fields are in them. Only the params are checked: the
+// extra body fields are sent as on every other method, and a caller who
+// overrides fields owns the result.
+func checkOnly(op *operation) error {
 	name, instead := "this call", ""
 	if call, ok := onlyCalls[op.endpoint()]; ok {
 		name, instead = call[0], "; "+call[1]
@@ -178,28 +180,21 @@ func checkOnly(op *operation, extra map[string]any) error {
 		return inputErrorf("fishaudio: %s needs params: %s is required and cannot be blank", name, strings.Join(op.only.require, ", "))
 	}
 	fields := map[string]any{}
-	add := func(field string, value any) {
+	_ = eachField(op.params, "form", func(field string, v reflect.Value) error {
+		value := v.Interface()
 		if _, ok := value.(optional); ok {
-			v, ok := optGet(reflect.ValueOf(value))
+			got, ok := optGet(v)
 			if !ok {
-				delete(fields, field)
-				return
+				return nil
 			}
-			value = v.Interface()
+			value = got.Interface()
 		}
-		if v := reflect.ValueOf(value); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
-			delete(fields, field)
-			return
+		if rv := reflect.ValueOf(value); !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+			return nil
 		}
 		fields[field] = value
-	}
-	_ = eachField(op.params, "form", func(field string, v reflect.Value) error {
-		add(field, v.Interface())
 		return nil
 	})
-	for field, value := range extra {
-		add(field, value)
-	}
 	for _, field := range op.only.require {
 		value, ok := fields[field]
 		if s, isString := value.(string); !ok || (isString && strings.TrimSpace(s) == "") {
