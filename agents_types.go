@@ -2390,7 +2390,7 @@ type AgentKnowledgeSourceSnapshot struct {
 	FileName          Opt[string] `json:"file_name"`
 	// The revision this config pins. On the draft it is the source's current
 	// revision as of the last save; on a published version it is the revision
-	// frozen at publish time, which is the one live calls retrieve from.
+	// frozen at publish time.
 	RevisionNumber Opt[int] `json:"revision_number"`
 	ChunkCount     Opt[int] `json:"chunk_count"`
 	SizeBytes      Opt[int] `json:"size_bytes"`
@@ -12667,13 +12667,13 @@ const (
 // KnowledgeSourcesCreateFromURLParams holds the parameters of
 // agents.knowledge.sources.create_from_url.
 type KnowledgeSourcesCreateFromURLParams struct {
-	// The address of a public web page to import instead of a file. The page is
-	// fetched once, now, and its text is stored as the source's content: headings,
-	// lists and tables are kept, scripts are not run. An address without a scheme
-	// is read as https. Send this or source, not both (422). 400 with the reason
-	// when the page cannot be imported: it cannot be reached, needs a sign-in, is
-	// not a web page, its robots.txt does not allow FishAudioBot, it has almost no
-	// text without JavaScript, or its text is over 1 MB.
+	// The address of a public web page to import. The page is fetched once, now,
+	// and its text is stored as the source's content: headings, lists and tables
+	// are kept, scripts are not run. An address without a scheme is read as https.
+	// 400 with the reason when the page cannot be imported: it cannot be reached,
+	// needs a sign-in, is not a web page, its robots.txt does not allow
+	// FishAudioBot, it has almost no text without JavaScript, or its text is over
+	// 1 MB.
 	URL string `form:"url"`
 	// How often the web page is read again by itself: off (the default), daily or
 	// weekly. Only for a source imported with url; any value but off with a file
@@ -12704,8 +12704,7 @@ func (t KnowledgeSourcesCreateFromURLParams) Format(f fmt.State, verb rune) { fo
 // KnowledgeSourcesCreateParams holds the parameters of
 // agents.knowledge.sources.create.
 type KnowledgeSourcesCreateParams struct {
-	// The file to import: plain text or Markdown, UTF-8, up to 1 MB. Send this or
-	// url, not both (422).
+	// The file to import: plain text or Markdown, UTF-8, up to 1 MB.
 	Source      File        `form:"source"`
 	Name        Opt[string] `form:"name"`
 	Description Opt[string] `form:"description"`

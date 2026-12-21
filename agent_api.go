@@ -86,6 +86,17 @@ type operation struct {
 	rawQuery url.Values
 	form     map[string]any
 	raw      []byte
+
+	// only is for one method of an endpoint that two methods share: see
+	// checkOnly. Nil for every other operation.
+	only *formOnly
+}
+
+// formOnly names the form fields a method must send, not blank (require),
+// and those it must not (refuse: the other method's).
+type formOnly struct {
+	require []string
+	refuse  []string
 }
 
 // endpoint is the method and path for messages, such as

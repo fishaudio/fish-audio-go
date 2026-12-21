@@ -74,6 +74,11 @@ var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 // It reads each file whole before the request is sent, so a Content that
 // blocks blocks the call.
 func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
+	if op.only != nil {
+		if err := checkOnly(op, extra); err != nil {
+			return nil, "", err
+		}
+	}
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	params := op.params
@@ -152,6 +157,71 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 		return nil, "", err
 	}
 	return buf.Bytes(), w.FormDataContentType(), nil
+}
+
+// onlyCalls names the method that sets operation.only, and where its
+// refused fields belong instead, by endpoint, for the message.
+var onlyCalls = map[string][2]string{
+	"POST /v1/agent/knowledge-sources": {"CreateFromURL", "to upload a file use Create"},
+}
+
+// checkOnly refuses, before any request, a call of a method with
+// operation.only whose form, with the extra body fields over it, leaves out
+// a required field or has it blank, has a refused field, or has a file in
+// any field. Nil params are refused too: the required fields are in them.
+func checkOnly(op *operation, extra map[string]any) error {
+	name, instead := "this call", ""
+	if call, ok := onlyCalls[op.endpoint()]; ok {
+		name, instead = call[0], "; "+call[1]
+	}
+	if v := reflect.ValueOf(op.params); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		return inputErrorf("fishaudio: %s needs params: %s is required and cannot be blank", name, strings.Join(op.only.require, ", "))
+	}
+	fields := map[string]any{}
+	add := func(field string, value any) {
+		if _, ok := value.(optional); ok {
+			v, ok := optGet(reflect.ValueOf(value))
+			if !ok {
+				delete(fields, field)
+				return
+			}
+			value = v.Interface()
+		}
+		if v := reflect.ValueOf(value); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+			delete(fields, field)
+			return
+		}
+		fields[field] = value
+	}
+	_ = eachField(op.params, "form", func(field string, v reflect.Value) error {
+		add(field, v.Interface())
+		return nil
+	})
+	for field, value := range extra {
+		add(field, value)
+	}
+	for _, field := range op.only.require {
+		value, ok := fields[field]
+		if s, isString := value.(string); !ok || (isString && strings.TrimSpace(s) == "") {
+			return inputErrorf("fishaudio: %s is required and cannot be blank", field)
+		}
+	}
+	for _, field := range op.only.refuse {
+		if _, ok := fields[field]; ok {
+			return inputErrorf("fishaudio: %s takes no %s%s", name, field, instead)
+		}
+	}
+	keys := make([]string, 0, len(fields))
+	for field := range fields {
+		keys = append(keys, field)
+	}
+	sort.Strings(keys)
+	for _, field := range keys {
+		if fileOf(fields[field]) != nil {
+			return inputErrorf("fishaudio: %s takes no file in %s%s", name, field, instead)
+		}
+	}
+	return nil
 }
 
 // fileOf returns the File that v is or points to, or nil.

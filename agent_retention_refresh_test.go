@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -78,6 +79,108 @@ func TestAgents_CreateFromURLIsAFormWithoutAFile(t *testing.T) {
 	}
 	if u, _ := got.SourceURL.Get(); u != "https://example.com" || !got.NextRefreshAt.IsNull() {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A valid call sends exactly the fields it was given: url and
+// refresh_frequency here, nothing else.
+func TestAgents_CreateFromURLSendsOnlyItsFields(t *testing.T) {
+	rec, client := newRecorder(t, reply(201, webSourceJSON))
+	_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(), &KnowledgeSourcesCreateFromURLParams{
+		URL:              "https://example.com",
+		RefreshFrequency: Value("daily"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(rec.get()[0].body, "Content-Disposition: form-data;"); got != 2 {
+		t.Errorf("%d parts, want 2 (url, refresh_frequency):\n%s", got, rec.get()[0].body)
+	}
+}
+
+func TestAgents_CreateFromURLIsSentOnce(t *testing.T) {
+	rec, client := newRecorder(t, reply(503, `{}`))
+	_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(),
+		&KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"}, RequestOptions{MaxRetries: Value(5)})
+	if err == nil || rec.n() != 1 {
+		t.Errorf("err %v after %d requests, want an error after 1", err, rec.n())
+	}
+}
+
+// CreateFromURL refuses, before any request, a call without a URL, with a
+// source or a file, also when the extra body fields bring them in.
+func TestAgents_CreateFromURLRefusesBeforeSending(t *testing.T) {
+	file := func() File { return File{Name: "faq.md", Content: strings.NewReader("payload")} }
+	url := &KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"}
+	extra := func(fields map[string]any) []RequestOptions {
+		return []RequestOptions{{AdditionalBodyParams: fields}}
+	}
+	for _, c := range []struct {
+		name    string
+		params  *KnowledgeSourcesCreateFromURLParams
+		opts    []RequestOptions
+		message string
+	}{
+		// (1) the URL is missing, empty or blank
+		{"nil params", nil, nil, "fishaudio: CreateFromURL needs params: url is required and cannot be blank"},
+		{"empty params", &KnowledgeSourcesCreateFromURLParams{}, nil, "fishaudio: url is required and cannot be blank"},
+		{"blank url", &KnowledgeSourcesCreateFromURLParams{URL: " \t\n"}, nil, "url is required and cannot be blank"},
+		// (2) a source or a file
+		{"a source file", url, extra(map[string]any{"source": file()}), "fishaudio: CreateFromURL takes no source; to upload a file use Create"},
+		{"a source text", url, extra(map[string]any{"source": "hello"}), "CreateFromURL takes no source"},
+		{"a source *File", url, extra(map[string]any{"source": &File{Name: "a.md", Content: strings.NewReader("x")}}), "CreateFromURL takes no source"},
+		{"a file in another field", url, extra(map[string]any{"name": file()}), "fishaudio: CreateFromURL takes no file in name; to upload a file use Create"},
+		// (3) the extra body fields remove, blank or replace the URL
+		{"url removed", url, extra(map[string]any{"url": nil, "source": file()}), "url is required and cannot be blank"},
+		{"url removed alone", url, extra(map[string]any{"url": nil}), "url is required and cannot be blank"},
+		{"url absent", url, extra(map[string]any{"url": Opt[string]{}}), "url is required and cannot be blank"},
+		{"url blanked", url, extra(map[string]any{"url": "  "}), "url is required and cannot be blank"},
+		{"url blanked as an Opt", url, extra(map[string]any{"url": Value("")}), "url is required and cannot be blank"},
+		{"url as a file", url, extra(map[string]any{"url": file()}), "takes no file in url"},
+	} {
+		rec, client := newRecorder(t, reply(201, webSourceJSON))
+		_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(), c.params, c.opts...)
+		var input *inputError
+		if !errors.As(err, &input) || !strings.Contains(err.Error(), c.message) || rec.n() != 0 {
+			t.Errorf("%s: %T %v after %d requests, want an input error with %q before any request", c.name, err, err, rec.n(), c.message)
+		}
+	}
+}
+
+// The two create methods take each other's fields in no form: the URL method
+// has no file field, the file method no url.
+func TestAgents_CreateParamsAreSplit(t *testing.T) {
+	fields := func(v any) map[string]string {
+		out := map[string]string{}
+		ty := reflect.TypeOf(v)
+		for i := 0; i < ty.NumField(); i++ {
+			out[ty.Field(i).Name] = ty.Field(i).Type.String() + " " + ty.Field(i).Tag.Get("form")
+		}
+		return out
+	}
+	for _, c := range []struct {
+		params any
+		want   map[string]string
+	}{
+		{KnowledgeSourcesCreateFromURLParams{}, map[string]string{
+			"URL":              "string url",
+			"RefreshFrequency": "fishaudio.Opt[string] refresh_frequency",
+			"Name":             "fishaudio.Opt[string] name",
+			"Description":      "fishaudio.Opt[string] description",
+			"FolderID":         "fishaudio.Opt[string] folder_id",
+			"AgentID":          "fishaudio.Opt[string] agent_id",
+		}},
+		{KnowledgeSourcesCreateParams{}, map[string]string{
+			"Source":      "fishaudio.File source",
+			"Name":        "fishaudio.Opt[string] name",
+			"Description": "fishaudio.Opt[string] description",
+			"FolderID":    "fishaudio.Opt[string] folder_id",
+			"AgentID":     "fishaudio.Opt[string] agent_id",
+		}},
+	} {
+		if got := fields(c.params); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%T fields %v, want %v", c.params, got, c.want)
+		}
 	}
 }
 
