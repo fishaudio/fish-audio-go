@@ -162,21 +162,27 @@ func (e *TTSStreamError) IsFishAudioError() {}
 //		return audio, stream.Err()
 //	}
 func (s *TTSService) StreamWithTimestamps(ctx context.Context, params *StreamParams) (*TTSTimestampStream, error) {
-	resp, err := s.send(ctx, timestampPath, params)
+	// The request gets its own context, so that the stream can cancel it
+	// before closing the body: a body whose Close waits for that then
+	// returns, also when timeouts are disabled.
+	reqCtx, cancel := context.WithCancel(ctx)
+	resp, err := s.send(reqCtx, timestampPath, params)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
-	if err := checkEventStream(resp); err != nil {
+	if err := checkEventStream(resp, cancel); err != nil {
 		return nil, err
 	}
-	return &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx}, nil
+	return &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx, cancel: cancel}, nil
 }
 
 // checkEventStream returns an *APIError, and closes the body unread, when a
 // success response is not an event stream: another content type, or no body
 // (204). An empty 200 text/event-stream is a stream without events. Other
-// statuses reach here as they reach Stream, and pass.
-func checkEventStream(resp *http.Response) error {
+// statuses reach here as they reach Stream, and pass. cancel ends the request
+// before its body is closed.
+func checkEventStream(resp *http.Response, cancel context.CancelFunc) error {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil
 	}
@@ -184,8 +190,8 @@ func checkEventStream(resp *http.Response) error {
 	if resp.StatusCode != http.StatusNoContent && strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
 		return nil
 	}
-	// Closed in the background, so that a body whose Close stalls cannot hold the call.
-	go func() { _ = resp.Body.Close() }()
+	cancel()
+	_ = resp.Body.Close()
 	problem := "no body"
 	if resp.StatusCode != http.StatusNoContent {
 		problem = "no content type"
@@ -241,8 +247,9 @@ type TTSTimestampStream struct {
 	// closed or has failed.
 	Header http.Header `json:"-"`
 
-	body io.ReadCloser
-	ctx  context.Context
+	body   io.ReadCloser
+	ctx    context.Context // the caller's: only its end stops the stream as TTSStreamClosed
+	cancel context.CancelFunc
 
 	// Used only by the reading goroutine.
 	decoder sseDecoder
@@ -384,12 +391,16 @@ func (s *TTSTimestampStream) finish(err error, ended bool) bool {
 	return false
 }
 
-// closeBody closes the body once. Only the first caller waits for it, so a
-// Close that stalls never holds a Next; no lock is held meanwhile.
+// closeBody ends the request and closes the body, once. Only the first caller
+// waits for it, so a Close that stalls never holds a Next; no lock is held
+// meanwhile. The request is cancelled first, so that a body whose Close waits
+// for that returns: events still unread are not wanted, and at the end of the
+// stream net/http has already kept the connection.
 func (s *TTSTimestampStream) closeBody() error {
 	if s.bodyClosed.Swap(true) {
 		return nil
 	}
+	s.cancel()
 	return s.body.Close()
 }
 
@@ -462,13 +473,10 @@ func (s *TTSTimestampStream) Collect() (*TTSTimestampResult, error) {
 	}, nil
 }
 
-// Close closes the connection. It is safe to call more than once and from
-// another goroutine than the one reading. Once it has returned, Next returns
-// false and Err does not change.
-//
-// When closing the body runs into the SDK's time limit, it returns a
-// *TTSStreamError of kind TTSStreamClosed with Header, wrapping the timeout
-// error (errors.Is(err, context.DeadlineExceeded) holds).
+// Close cancels the request and closes the connection. It is safe to call
+// more than once and from another goroutine than the one reading: a Next
+// waiting meanwhile returns false at once, also with timeouts disabled. Once
+// Close has returned, Next returns false and Err does not change.
 func (s *TTSTimestampStream) Close() error {
 	s.mu.Lock()
 	s.endLocked(nil, false)

@@ -9,7 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -982,9 +984,15 @@ func TestTTSTimestamps_ConcurrentCollectNextErr(t *testing.T) {
 }
 
 // sseStuckCloseTransport answers with an event stream whose body holds one
-// event, then blocks reads until Close; Close unblocks the read and then waits
-// until the request is canceled, as the review's body does.
-type sseStuckCloseTransport struct{ contentType string }
+// event, then blocks reads until Close or the end of the request (with eof,
+// it ends after the event instead). Close unblocks a read, then waits until
+// the request is cancelled, as the review's body does; with closeDelay it
+// waits that long instead and ignores the request.
+type sseStuckCloseTransport struct {
+	contentType string
+	eof         bool
+	closeDelay  time.Duration
+}
 
 func (tr sseStuckCloseTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	h := http.Header{"X-Fish-Trace-Id": {"trace-1"}, "X-Request-Id": {"req-1"}}
@@ -992,10 +1000,11 @@ func (tr sseStuckCloseTransport) RoundTrip(r *http.Request) (*http.Response, err
 		h.Set("Content-Type", tr.contentType)
 	}
 	return &http.Response{StatusCode: 200, Status: "200 OK", Header: h, Request: r,
-		Body: &sseStuckCloseBody{ctx: r.Context(), first: []byte(`data: {"audio_base64":"YQ=="}` + "\n\n"), closing: make(chan struct{})}}, nil
+		Body: &sseStuckCloseBody{tr: tr, ctx: r.Context(), first: []byte(`data: {"audio_base64":"YQ=="}` + "\n\n"), closing: make(chan struct{})}}, nil
 }
 
 type sseStuckCloseBody struct {
+	tr      sseStuckCloseTransport
 	ctx     context.Context
 	first   []byte
 	once    sync.Once
@@ -1008,6 +1017,9 @@ func (b *sseStuckCloseBody) Read(p []byte) (int, error) {
 		b.first = b.first[n:]
 		return n, nil
 	}
+	if b.tr.eof {
+		return 0, io.EOF
+	}
 	select {
 	case <-b.closing:
 		return 0, errors.New("read on closed body")
@@ -1018,60 +1030,149 @@ func (b *sseStuckCloseBody) Read(p []byte) (int, error) {
 
 func (b *sseStuckCloseBody) Close() error {
 	b.once.Do(func() { close(b.closing) })
+	if b.tr.closeDelay > 0 {
+		time.Sleep(b.tr.closeDelay)
+		return nil
+	}
 	<-b.ctx.Done()
 	return nil
 }
 
+// A body whose Close waits for its request to be cancelled holds neither
+// Close nor Next, also with timeouts disabled and a ctx without deadline:
+// whichever of them closes the body cancels the request first. (Stream's
+// Close in the same case waits for the SDK's limit, and with WithTimeout(0)
+// until ctx ends.)
 func TestTTSTimestamps_StalledCloseHoldsNeitherCloseNorNext(t *testing.T) {
-	c := audioTestClient(t, "http://fish.invalid", WithHTTPClient(&http.Client{Transport: sseStuckCloseTransport{contentType: "text/event-stream"}}))
-	stream, err := c.TTS.StreamWithTimestamps(guardCtx(t), &StreamParams{Text: "Hi"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !stream.Next() {
-		t.Fatal(stream.Err())
-	}
-	start := time.Now()
-	nextDone := make(chan bool, 1)
-	go func() { nextDone <- stream.Next() }() // waits for the next chunk
-	time.Sleep(20 * time.Millisecond)
-	closeErr := stream.Close()
-	select {
-	case got := <-nextDone:
-		if got {
-			t.Error("Next returned true after Close")
+	for _, limit := range []string{"default limit", "WithTimeout(0)"} {
+		for _, eof := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, Next reaches the end: %v", limit, eof), func(t *testing.T) {
+				opts := []ClientOption{WithHTTPClient(&http.Client{Transport: sseStuckCloseTransport{contentType: "text/event-stream", eof: eof}})}
+				if limit == "WithTimeout(0)" {
+					opts = append(opts, WithTimeout(0))
+				}
+				c := audioTestClient(t, "http://fish.invalid", opts...)
+				stream, err := c.TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !stream.Next() {
+					t.Fatal(stream.Err())
+				}
+				start := time.Now()
+				nextDone := make(chan bool, 1)
+				go func() { nextDone <- stream.Next() }()
+				closeDone := make(chan error, 1)
+				go func() { closeDone <- stream.Close() }()
+				for i := 0; i < 2; i++ {
+					select {
+					case got := <-nextDone:
+						if got {
+							t.Error("Next returned true")
+						}
+					case err := <-closeDone:
+						if err != nil {
+							t.Errorf("Close = %v", err)
+						}
+					case <-time.After(2 * time.Second):
+						t.Fatal("Close or Next waited for the stalled body Close")
+					}
+				}
+				tookAtMost(t, start, testAudioLimit/2)
+				if err := stream.Err(); err != nil {
+					t.Errorf("Err = %v", err)
+				}
+			})
 		}
-	case <-time.After(testAudioLimit + time.Second):
-		t.Fatal("Next waited for the stalled Close")
-	}
-	tookAtMost(t, start, testAudioLimit+500*time.Millisecond)
-	var streamErr *TTSStreamError
-	if !errors.As(closeErr, &streamErr) || streamErr.Kind != TTSStreamClosed || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
-		t.Fatalf("Close = %v, want a closed *TTSStreamError with the headers", closeErr)
-	}
-	wantAudioTimeout(t, closeErr, true)
-	if stream.Err() != nil {
-		t.Errorf("Err = %v after Close", stream.Err())
 	}
 }
 
+// A success response that is not an event stream is refused at once, and its
+// body is closed by then, also when that Close waits for the request to end,
+// timeouts are disabled and ctx has no deadline: no goroutine stays behind.
 func TestTTSTimestamps_RefusalDoesNotWaitForAStalledClose(t *testing.T) {
 	for name, opts := range map[string][]ClientOption{
 		"default limit":  nil,
 		"WithTimeout(0)": {WithTimeout(0)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel() // ends the background Close
 			opts := append([]ClientOption{WithHTTPClient(&http.Client{Transport: sseStuckCloseTransport{}})}, opts...)
 			c := audioTestClient(t, "http://fish.invalid", opts...)
+			before := runtime.NumGoroutine()
 			start := time.Now()
-			stream, err := c.TTS.StreamWithTimestamps(ctx, &StreamParams{Text: "Hi"})
-			tookAtMost(t, start, 100*time.Millisecond)
-			var apiErr *APIError
-			if stream != nil || !errors.As(err, &apiErr) || apiErr.RequestID != "req-1" || apiErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
-				t.Fatalf("stream = %v, err = %v", stream, err)
+			for i := 0; i < 256; i++ {
+				stream, err := c.TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+				var apiErr *APIError
+				if stream != nil || !errors.As(err, &apiErr) || apiErr.RequestID != "req-1" || apiErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+					t.Fatalf("stream = %v, err = %v", stream, err)
+				}
+			}
+			tookAtMost(t, start, time.Second)
+			deadline := time.Now().Add(2 * time.Second)
+			for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
+			if n := runtime.NumGoroutine(); n > before {
+				t.Errorf("%d goroutines after 256 refusals, %d before", n, before)
 			}
 		})
+	}
+}
+
+// This PR leaves the audio path of Stream as v1.14.0 has it. There, a body
+// Close that overlaps a Read in flight is not limited once that Read returns:
+// with an 80 ms limit and a body Close of 160 ms, Close returns nil after
+// 160 ms. (The body is used directly: AudioStream is read by one goroutine.)
+func TestTTSTimestamps_StreamOverlappingCloseAsInV1_14_0(t *testing.T) {
+	const closeTakes = 160 * time.Millisecond
+	c := audioTestClient(t, "http://fish.invalid", WithHTTPClient(&http.Client{Transport: sseStuckCloseTransport{closeDelay: closeTakes}}))
+	c.audioLimit = 80 * time.Millisecond
+	s, err := c.TTS.Stream(guardCtx(t), ttsParams())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := s.resp.Body
+	if _, err := body.Read(make([]byte, 64)); err != nil {
+		t.Fatal(err)
+	}
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		_, _ = body.Read(make([]byte, 64)) // blocks until Close
+	}()
+	time.Sleep(20 * time.Millisecond)
+	start := time.Now()
+	err = body.Close()
+	took := time.Since(start)
+	<-readDone
+	if err != nil {
+		t.Errorf("Close = %v after %v, want nil as in v1.14.0", err, took)
+	}
+	if took < closeTakes-10*time.Millisecond {
+		t.Errorf("Close took %v, want the body's %v as in v1.14.0", took, closeTakes)
+	}
+}
+
+// Cancelling the request before closing the body costs no connection: a
+// stream read to its end keeps it for the next call.
+func TestTTSTimestamps_ReadToTheEndKeepsTheConnection(t *testing.T) {
+	srv := newSSEServer(t, []string{sseFrame(t, map[string]any{"audio_base64": "YQ=="})}, false)
+	c := audioTestClient(t, srv.URL)
+	reused := 0
+	for i := 0; i < 5; i++ {
+		ctx := httptrace.WithClientTrace(guardCtx(t), &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) {
+				if info.Reused {
+					reused++
+				}
+			},
+		})
+		if _, err := c.TTS.ConvertWithTimestamps(ctx, &ConvertParams{Text: "Hi"}); err != nil {
+			t.Fatal(err)
+		}
+		<-srv.closed
+	}
+	if reused != 4 {
+		t.Errorf("%d of 4 later calls reused the connection", reused)
 	}
 }
