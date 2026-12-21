@@ -10,25 +10,33 @@ func float64Ptr(v float64) *float64 { return &v }
 
 // Results.SpeakerTurns is sent in config and Configure, and the speaker_turns
 // lists of draft, eager_end_of_turn and committed arrive typed. What the
-// server leaves out stays nil, not 0; a zero start or confidence stays 0, and
-// a returning speaker (speaker:0 spoke in an earlier turn) has New false.
+// server leaves out stays nil, not 0; a zero start or confidence stays 0.
+// Turn 1: speaker:0 spoke in turn 0 (New false), speaker:1 first appears in
+// the draft (New true there only). Turn 2: speaker:2 first appears in the
+// eager event. Turn 3: empty lists. Turn 4: no list.
 func TestASRRealtime_SpeakerTurns(t *testing.T) {
 	asrTestDeadline(t)
 	const text = "<|speaker:0|> Hi. <|speaker:1|> Hello."
+	const text2 = "<|speaker:2|> Okay."
 	messages := []msg{
-		{"type": "draft", "turn_index": 0, "text": text, "settled_text": "",
-			"speaker_turns": []msg{{"speaker": "speaker:0", "confidence": 0.91, "new": false}, {"speaker": "speaker:1", "new": true}}},
-		{"type": "eager_end_of_turn", "turn_index": 0, "text": text,
-			"speaker_turns": []msg{{"speaker": "speaker:0", "text": "Hi.", "confidence": 0.0, "new": false}, {"speaker": "speaker:1", "text": "Hello.", "new": true}}},
-		{"type": "committed", "turn_index": 0, "text": text, "reason": "eot", "user_turn": true,
-			"speaker_turns": []msg{{"speaker": "speaker:0", "text": "Hi.", "start": 0.0, "end": 0.62, "confidence": 0.753, "new": false}, {"speaker": "speaker:1", "text": "Hello.", "new": true}}},
-		// Nonzero, distinct timings and confidence.
-		{"type": "committed", "turn_index": 1, "text": "<|speaker:1|> Okay.", "reason": "eot", "user_turn": true,
-			"speaker_turns": []msg{{"speaker": "speaker:1", "text": "Okay.", "start": 1.125, "end": 1.875, "confidence": 0.5, "new": false}}},
+		{"type": "draft", "turn_index": 1, "text": text, "settled_text": "",
+			"speaker_turns": []msg{{"speaker": "speaker:0", "confidence": 0.0, "new": false}, {"speaker": "speaker:1", "confidence": 0.91, "new": true}}},
+		{"type": "eager_end_of_turn", "turn_index": 1, "text": text,
+			"speaker_turns": []msg{{"speaker": "speaker:0", "text": "Hi.", "confidence": 0.0, "new": false}, {"speaker": "speaker:1", "text": "Hello.", "confidence": 0.91, "new": false}}},
+		{"type": "committed", "turn_index": 1, "text": text, "reason": "eot", "user_turn": true,
+			"speaker_turns": []msg{
+				{"speaker": "speaker:0", "text": "Hi.", "start": 0.0, "end": 0.62, "confidence": 0.0, "new": false},
+				{"speaker": "speaker:1", "text": "Hello.", "start": 1.125, "end": 1.875, "confidence": 0.91, "new": false}}},
+		{"type": "eager_end_of_turn", "turn_index": 2, "text": text2,
+			"speaker_turns": []msg{{"speaker": "speaker:2", "text": "Okay.", "new": true}}},
+		{"type": "committed", "turn_index": 2, "text": text2, "reason": "eot", "user_turn": true,
+			"speaker_turns": []msg{{"speaker": "speaker:2", "text": "Okay.", "new": true}}},
 		// Text without speaker tags: an empty list, which is not nil.
-		{"type": "committed", "turn_index": 2, "text": "Okay.", "reason": "eot", "user_turn": true, "speaker_turns": []msg{}},
+		{"type": "draft", "turn_index": 3, "text": "Okay.", "settled_text": "", "speaker_turns": []msg{}},
+		{"type": "eager_end_of_turn", "turn_index": 3, "text": "Okay.", "speaker_turns": []msg{}},
+		{"type": "committed", "turn_index": 3, "text": "Okay.", "reason": "eot", "user_turn": true, "speaker_turns": []msg{}},
 		// Not requested, or diarize off: no list.
-		{"type": "committed", "turn_index": 3, "text": "Okay.", "reason": "eot", "user_turn": true},
+		{"type": "committed", "turn_index": 4, "text": "Okay.", "reason": "eot", "user_turn": true},
 	}
 	sent := make(chan msg, 3)
 	f := newFakeASRServer(t, func(c *fakeASRConn) {
@@ -76,23 +84,28 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 	}
 
 	want := []ASREvent{
-		&ASRDraftEvent{Seq: 1, Text: text, SpeakerTurns: []ASRDraftSpeakerTurn{
-			{Speaker: "speaker:0", Confidence: float64Ptr(0.91)},
-			{Speaker: "speaker:1", New: true},
+		&ASRDraftEvent{Seq: 1, TurnIndex: 1, Text: text, SpeakerTurns: []ASRDraftSpeakerTurn{
+			{Speaker: "speaker:0", Confidence: float64Ptr(0)},
+			{Speaker: "speaker:1", Confidence: float64Ptr(0.91), New: true},
 		}},
-		&ASREagerEndOfTurnEvent{Seq: 2, Text: text, SpeakerTurns: []ASREagerSpeakerTurn{
+		&ASREagerEndOfTurnEvent{Seq: 2, TurnIndex: 1, Text: text, SpeakerTurns: []ASREagerSpeakerTurn{
 			{Speaker: "speaker:0", Text: "Hi.", Confidence: float64Ptr(0)},
-			{Speaker: "speaker:1", Text: "Hello.", New: true},
+			{Speaker: "speaker:1", Text: "Hello.", Confidence: float64Ptr(0.91)},
 		}},
-		&ASRCommittedEvent{Seq: 3, Text: text, Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
-			{Speaker: "speaker:0", Text: "Hi.", Start: float64Ptr(0), End: float64Ptr(0.62), Confidence: float64Ptr(0.753)},
-			{Speaker: "speaker:1", Text: "Hello.", New: true},
+		&ASRCommittedEvent{Seq: 3, TurnIndex: 1, Text: text, Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
+			{Speaker: "speaker:0", Text: "Hi.", Start: float64Ptr(0), End: float64Ptr(0.62), Confidence: float64Ptr(0)},
+			{Speaker: "speaker:1", Text: "Hello.", Start: float64Ptr(1.125), End: float64Ptr(1.875), Confidence: float64Ptr(0.91)},
 		}},
-		&ASRCommittedEvent{Seq: 4, TurnIndex: 1, Text: "<|speaker:1|> Okay.", Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
-			{Speaker: "speaker:1", Text: "Okay.", Start: float64Ptr(1.125), End: float64Ptr(1.875), Confidence: float64Ptr(0.5)},
+		&ASREagerEndOfTurnEvent{Seq: 4, TurnIndex: 2, Text: text2, SpeakerTurns: []ASREagerSpeakerTurn{
+			{Speaker: "speaker:2", Text: "Okay.", New: true},
 		}},
-		&ASRCommittedEvent{Seq: 5, TurnIndex: 2, Text: "Okay.", Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{}},
-		&ASRCommittedEvent{Seq: 6, TurnIndex: 3, Text: "Okay.", Reason: "eot", UserTurn: true},
+		&ASRCommittedEvent{Seq: 5, TurnIndex: 2, Text: text2, Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
+			{Speaker: "speaker:2", Text: "Okay.", New: true},
+		}},
+		&ASRDraftEvent{Seq: 6, TurnIndex: 3, Text: "Okay.", SpeakerTurns: []ASRDraftSpeakerTurn{}},
+		&ASREagerEndOfTurnEvent{Seq: 7, TurnIndex: 3, Text: "Okay.", SpeakerTurns: []ASREagerSpeakerTurn{}},
+		&ASRCommittedEvent{Seq: 8, TurnIndex: 3, Text: "Okay.", Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{}},
+		&ASRCommittedEvent{Seq: 9, TurnIndex: 4, Text: "Okay.", Reason: "eot", UserTurn: true},
 	}
 	if len(events) != len(want)+2 {
 		t.Fatalf("got %d events (%v), want %d", len(events), eventTypes(events), len(want)+2)

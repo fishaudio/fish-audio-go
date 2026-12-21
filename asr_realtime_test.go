@@ -327,6 +327,16 @@ func TestASRRealtime_ConfigMessage(t *testing.T) {
 				"language_hints": []interface{}{"en"}},
 		},
 		{
+			name: "speaker_turns true on transcribe-stream-2",
+			params: &ASRRealtimeParams{
+				Model:   ASRModelTranscribeStream2,
+				Results: &ASRResults{SpeakerTurns: Bool(true)},
+			},
+			want: msg{"type": "config",
+				"audio":   msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results": msg{"speaker_turns": true}},
+		},
+		{
 			// transcribe-stream-1 refuses verbatim and diarization_mode
 			// whatever their value: set ones are sent, unset ones are not.
 			name: "verbatim false and diarization_mode standard are sent",
