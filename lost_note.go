@@ -107,6 +107,7 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/agents/{agent_id}/llm/custom/test":                    other,                      // Agents.TestCustomLLM
 	"POST /v1/agent/agents/{agent_id}/publish":                            other,                      // Agents.Publish
 	"PATCH /v1/agent/agents/{agent_id}/config":                            updated,                    // Agents.Config.Update
+	"PUT /v1/agent/agents/{agent_id}/data-retention":                      updated,                    // Agents.DataRetention.Update
 	"PATCH /v1/agent/agents/{agent_id}/versions/{version_number}":         updated,                    // Agents.Versions.Update
 	"POST /v1/agent/agents/{agent_id}/versions/{version_number}/rollback": other,                      // Agents.Versions.Rollback
 
@@ -139,12 +140,13 @@ var agentWriteNotes = map[string]lostNote{
 	"DELETE /v1/agent/do-not-call/{entry_id}": deleted, // Agents.DoNotCall.Delete
 
 	// Knowledge
-	"POST /v1/agent/knowledge-folders":               other,                                            // Agents.Knowledge.Folders.Create
-	"PATCH /v1/agent/knowledge-folders/{folder_id}":  updated,                                          // Agents.Knowledge.Folders.Update
-	"DELETE /v1/agent/knowledge-folders/{folder_id}": deleted,                                          // Agents.Knowledge.Folders.Delete
-	"POST /v1/agent/knowledge-sources":               created("knowledge source", "knowledge sources"), // Agents.Knowledge.Sources.Create
-	"PATCH /v1/agent/knowledge-sources/{source_id}":  updated,                                          // Agents.Knowledge.Sources.Update
-	"DELETE /v1/agent/knowledge-sources/{source_id}": deleted,                                          // Agents.Knowledge.Sources.Delete
+	"POST /v1/agent/knowledge-folders":                     other,                                            // Agents.Knowledge.Folders.Create
+	"PATCH /v1/agent/knowledge-folders/{folder_id}":        updated,                                          // Agents.Knowledge.Folders.Update
+	"DELETE /v1/agent/knowledge-folders/{folder_id}":       deleted,                                          // Agents.Knowledge.Folders.Delete
+	"POST /v1/agent/knowledge-sources":                     created("knowledge source", "knowledge sources"), // Agents.Knowledge.Sources.Create
+	"PATCH /v1/agent/knowledge-sources/{source_id}":        updated,                                          // Agents.Knowledge.Sources.Update
+	"DELETE /v1/agent/knowledge-sources/{source_id}":       deleted,                                          // Agents.Knowledge.Sources.Delete
+	"POST /v1/agent/knowledge-sources/{source_id}/refresh": updated,                                          // Agents.Knowledge.Sources.Refresh
 
 	// Tools
 	"POST /v1/agent/tools":                                     created("tool", "tools"), // Agents.Tools.Create

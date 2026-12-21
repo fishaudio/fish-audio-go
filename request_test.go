@@ -76,7 +76,7 @@ func TestAgents_Forms(t *testing.T) {
 		t.Errorf("Content-Type %q", ct)
 	}
 	for _, f := range []File{{Content: strings.NewReader("x")}, {Name: "a.txt"}} {
-		_, err := client.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: f})
+		_, err := client.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: Value(f)})
 		if err == nil || rec.n() != 1 {
 			t.Errorf("%+v: err %v after %d requests", f, err, rec.n())
 		}

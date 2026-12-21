@@ -220,7 +220,7 @@ func TestAgents_ErrorsAreFishAudioErrors(t *testing.T) {
 	_, redacted := NewClient(WithAPIKey("k-secret"), WithBaseURL("http://127.0.0.1:1"), WithHTTPClient(&http.Client{Transport: keyEcho{}}), WithMaxRetries(0)).Agents.Get(ctx, "a1")
 	_, badID := slow.Agents.Get(ctx, "..")
 	_, badPath := slow.Request(ctx, "GET", "x", nil)
-	_, noFile := slow.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{})
+	_, noFile := slow.Agents.BackgroundSounds.Create(ctx, &BackgroundSoundsCreateParams{})
 	for name, err := range map[string]error{"timeout": timeout, "connection": refused, "redacted": redacted, "id": badID, "path": badPath, "file": noFile} {
 		var sdk FishAudioError
 		if err == nil || !errors.As(err, &sdk) || strings.Contains(err.Error(), "k-secret") {

@@ -231,7 +231,7 @@ func TestEdges_Forms(t *testing.T) {
 			t.Errorf("%s: sent", name)
 		}
 	}
-	if _, err := client.Agents.Knowledge.Sources.Create(context.Background(), &KnowledgeSourcesCreateParams{Source: File{Name: "a.md", Content: strings.NewReader("# a")}}); err != nil {
+	if _, err := client.Agents.Knowledge.Sources.Create(context.Background(), &KnowledgeSourcesCreateParams{Source: Value(File{Name: "a.md", Content: strings.NewReader("# a")})}); err != nil {
 		t.Errorf("a file without the optional fields: %v", err)
 	}
 }
@@ -360,7 +360,7 @@ func TestEdges_CallerMistakes(t *testing.T) {
 
 	// An extra body field replaces a typed field of the same name, also a file.
 	_, err = client.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{
-		Source: File{Name: "old.md", Content: strings.NewReader("old content")},
+		Source: Value(File{Name: "old.md", Content: strings.NewReader("old content")}),
 		Name:   Value("old"),
 	}, RequestOptions{AdditionalBodyParams: map[string]any{
 		"name":   "new",

@@ -940,7 +940,7 @@ if err != nil {
 }
 defer f.Close()
 source, err := client.Agents.Knowledge.Sources.Create(ctx, &fishaudio.KnowledgeSourcesCreateParams{
-	Source:  fishaudio.File{Name: "faq.md", Content: f},
+	Source:  fishaudio.Value(fishaudio.File{Name: "faq.md", Content: f}),
 	AgentID: fishaudio.Value(agentID),
 })
 if err != nil {
@@ -1022,6 +1022,8 @@ if err := resp.JSON(&models); err != nil {
 | `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
 | `client.Agents.Campaigns.Contacts` | Campaign contacts (Beta) | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
 | `client.Agents.DoNotCall` | Workspace do-not-call list | `List()`, `Add()`, `Remove()`, `Delete()` |
+| `client.Agents.DataRetention` | How long an agent's conversations are kept | `Get()`, `Update()` (`Hours: fishaudio.Value(0)` deletes after each call, `fishaudio.Null[int]()` follows the team default) |
+| `client.Agents.Knowledge.Sources` | Documents and web pages an agent answers from | `Create()` (a `Source` file, or a `URL` with `RefreshFrequency`), `Refresh()` to read a web page again, `Get()`, `Update()`, `Delete()`, `List()` |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
 

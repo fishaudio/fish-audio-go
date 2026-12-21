@@ -1,0 +1,82 @@
+package fishaudio
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestAgents_DataRetentionAndWebPageSourceLive reads and sets an agent's data
+// retention and imports and refreshes a web page source, against the real API.
+// It runs only when FISH_LIVE_TESTS=1 and FISH_API_KEY are set, deletes what it
+// made, also after a failure, and is not billed.
+func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
+	key := os.Getenv("FISH_API_KEY")
+	if os.Getenv("FISH_LIVE_TESTS") != "1" || key == "" {
+		t.Skip("set FISH_LIVE_TESTS=1 and FISH_API_KEY to run")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	agents := NewClient(WithAPIKey(key)).Agents
+
+	t.Run("data retention", func(t *testing.T) {
+		agent, err := agents.Create(ctx, &AgentCreatePayload{Name: "sdk live test: data retention"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = agents.Delete(ctx, agent.AgentID) }()
+
+		retention, err := agents.DataRetention.Get(ctx, agent.AgentID)
+		if err != nil || retention.AgentID != agent.AgentID || !retention.Hours.IsNull() {
+			t.Fatalf("Get() = %+v, %v", retention, err)
+		}
+		lowest := retention.Policy.MinHours
+		// A new agent has no sessions, so nothing is shortened.
+		updated, err := agents.DataRetention.Update(ctx, agent.AgentID, &AgentDataRetentionUpdatePayload{Hours: Value(lowest)})
+		if h, _ := updated.Hours.Get(); err != nil || h != lowest {
+			t.Fatalf("Update(%d) = %+v, %v", lowest, updated, err)
+		}
+		if n, _ := updated.RescheduledSessions.Get(); n != 0 {
+			t.Errorf("rescheduled_sessions = %d", n)
+		}
+		_, err = agents.DataRetention.Update(ctx, agent.AgentID, &AgentDataRetentionUpdatePayload{Hours: Value(retention.Policy.MaxHours + 1)})
+		var invalid *ValidationError
+		if !errors.As(err, &invalid) {
+			t.Errorf("over the policy: %T %v, want *ValidationError", err, err)
+		}
+		reset, err := agents.DataRetention.Update(ctx, agent.AgentID, &AgentDataRetentionUpdatePayload{Hours: Null[int]()})
+		if err != nil || !reset.Hours.IsNull() {
+			t.Errorf("reset = %+v, %v", reset, err)
+		}
+	})
+
+	t.Run("web page source", func(t *testing.T) {
+		sources := agents.Knowledge.Sources
+		source, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{URL: Value("https://example.com")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = sources.Delete(ctx, source.KnowledgeSourceID) }()
+		if u, _ := source.SourceURL.Get(); u != "https://example.com" {
+			t.Errorf("source_url = %+v", source.SourceURL)
+		}
+		refreshed, err := sources.Refresh(ctx, source.KnowledgeSourceID)
+		if err != nil || refreshed.LastFetchedAt == source.LastFetchedAt {
+			t.Errorf("Refresh() = %+v, %v", refreshed, err)
+		}
+
+		file, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: Value(File{Name: "hours.md", Content: strings.NewReader("Open 9-5")})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = sources.Delete(ctx, file.KnowledgeSourceID) }()
+		_, err = sources.Refresh(ctx, file.KnowledgeSourceID)
+		var bad *BadRequestError
+		if !errors.As(err, &bad) {
+			t.Errorf("refresh of a file source: %T %v, want *BadRequestError", err, err)
+		}
+	})
+}
