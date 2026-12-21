@@ -2,9 +2,11 @@ package fishaudio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"testing"
@@ -83,10 +85,12 @@ func TestAccountService_GetBillingUsage_SendsEachParameterAlone(t *testing.T) {
 		{&GetBillingUsageParams{From: "2026-11-02"}, "from=2026-11-02"},
 		{&GetBillingUsageParams{To: "2026-11-03"}, "to=2026-11-03"},
 		{&GetBillingUsageParams{GroupBy: BillingUsageGroupBySKU}, "group_by=sku"},
+		{&GetBillingUsageParams{GroupBy: BillingUsageGroupByProduct}, "group_by=product"},
 		{&GetBillingUsageParams{Product: "asr"}, "product=asr"},
 		{&GetBillingUsageParams{Model: "transcribe-2"}, "model=transcribe-2"},
 		{&GetBillingUsageParams{IncludeEmptyDays: &yes}, "include_empty_days=true"},
 		{&GetBillingUsageParams{IncludeEmptyDays: &no}, "include_empty_days=false"},
+		{&GetBillingUsageParams{TeamID: "team_1"}, "team_id=team_1"},
 	} {
 		var seen http.Request
 		client := billingUsageServer(t, &seen)
@@ -114,22 +118,22 @@ func TestAccountService_GetBillingUsage_SendsEveryParameterByItsWireName(t *test
 		Product:          "tts,asr",
 		Model:            "s3-pro,s2-pro",
 		IncludeEmptyDays: &no,
+		TeamID:           "team_1",
 	})
 	if err != nil {
 		t.Fatalf("GetBillingUsage() error = %v", err)
 	}
-	want := map[string]string{
-		"from": "2026-12-01", "to": "2026-12-16", "group_by": "product",
-		"product": "tts,asr", "model": "s3-pro,s2-pro", "include_empty_days": "false",
+	if seen.Method != http.MethodGet || seen.URL.Path != "/v1/billing/usage" {
+		t.Errorf("request = %s %s", seen.Method, seen.URL.Path)
 	}
-	got := seen.URL.Query()
-	if len(got) != len(want) {
+	// Every value once: a parameter sent twice fails too.
+	want := url.Values{
+		"from": {"2026-12-01"}, "to": {"2026-12-16"}, "group_by": {"product"},
+		"product": {"tts,asr"}, "model": {"s3-pro,s2-pro"}, "include_empty_days": {"false"},
+		"team_id": {"team_1"},
+	}
+	if got := seen.URL.Query(); !reflect.DeepEqual(got, want) {
 		t.Errorf("query = %v, want %v", got, want)
-	}
-	for name, value := range want {
-		if got.Get(name) != value {
-			t.Errorf("%s = %q, want %q", name, got.Get(name), value)
-		}
 	}
 }
 
@@ -331,6 +335,44 @@ func TestAccountService_GetBillingUsage_MalformedPricingBasisIsAnError(t *testin
 	}
 }
 
+// Decoding BillingUsage by hand (json.Unmarshal, Response.JSON) gives the
+// same defaults as GetBillingUsage.
+func TestBillingUsage_UnmarshalJSONKeepsDefaults(t *testing.T) {
+	var usage BillingUsage
+	if err := json.Unmarshal([]byte(`{"team_id": "team_1", "pricing_basis": {}}`), &usage); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	want := BillingUsage{
+		SchemaVersion: "1", TeamID: "team_1", Timezone: "UTC", InvoiceTimezone: "UTC", Currency: "USD", AmountUnit: "dollars",
+		PricingBasis: &BillingUsagePricingBasis{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true},
+	}
+	if !reflect.DeepEqual(usage, want) {
+		t.Errorf("usage = %+v, want %+v", usage, want)
+	}
+}
+
+// 429 and 503 keep the API's Retry-After on the error.
+func TestAccountService_GetBillingUsage_RetryAfterOn429And503(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "61")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"code": "usage_query_busy", "message": "busy"}`))
+		}))
+		client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+		usage, err := client.Account.GetBillingUsage(context.Background(), nil)
+		server.Close()
+		var apiErr *APIError
+		if usage != nil || !errors.As(err, &apiErr) || apiErr.StatusCode != status {
+			t.Fatalf("%d: GetBillingUsage() = %v, %v", status, usage, err)
+		}
+		if d, ok := apiErr.RetryAfter.Get(); !ok || d != 61*time.Second {
+			t.Errorf("%d: RetryAfter = %v, %v; want 61s", status, d, ok)
+		}
+	}
+}
+
 func TestBillingUsageGroupBy_WireValues(t *testing.T) {
 	if BillingUsageGroupBySKU != "sku" || BillingUsageGroupByProduct != "product" {
 		t.Errorf("group_by values = %q, %q", BillingUsageGroupBySKU, BillingUsageGroupByProduct)
@@ -386,5 +428,16 @@ func TestAccountService_GetBillingUsage_Live(t *testing.T) {
 				t.Errorf("%s item = %+v", day.Date, item)
 			}
 		}
+	}
+	// TeamID asserts the key's own team; another team is refused.
+	client := NewClient(WithAPIKey(key))
+	own, err := client.Account.GetBillingUsage(ctx, &GetBillingUsageParams{From: to, To: to, TeamID: usage.TeamID})
+	if err != nil || own.TeamID != usage.TeamID {
+		t.Errorf("own team = %+v, %v", own, err)
+	}
+	_, err = client.Account.GetBillingUsage(ctx, &GetBillingUsageParams{From: to, To: to, TeamID: usage.TeamID + "-other"})
+	var permission *PermissionError
+	if !errors.As(err, &permission) || permission.Reason != "team_mismatch" {
+		t.Errorf("another team: error = %v, want a team_mismatch *PermissionError", err)
 	}
 }

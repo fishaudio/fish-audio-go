@@ -66,6 +66,9 @@ type GetBillingUsageParams struct {
 	// IncludeEmptyDays is whether a day with no usage is returned as a
 	// zero-cost day. Default: true.
 	IncludeEmptyDays *bool
+	// TeamID is an optional team assertion. An API key always reads its own
+	// team; passing a different TeamID returns 403 team_mismatch.
+	TeamID string
 }
 
 // BillingUsage is the daily billing usage of the whole team, across all API
@@ -85,6 +88,19 @@ type BillingUsage struct {
 	AsOf         string                    `json:"as_of"`
 	Summary      BillingUsageSummary       `json:"summary"`
 	Days         []BillingUsageDay         `json:"days"`
+}
+
+// UnmarshalJSON keeps the schema's default for a field the API leaves out.
+// Like the SDK's other decoders, it does not check that required fields are
+// present.
+func (u *BillingUsage) UnmarshalJSON(data []byte) error {
+	type plain BillingUsage
+	usage := plain{SchemaVersion: "1", Timezone: "UTC", InvoiceTimezone: "UTC", Currency: "USD", AmountUnit: "dollars"}
+	if err := json.Unmarshal(data, &usage); err != nil {
+		return err
+	}
+	*u = BillingUsage(usage)
+	return nil
 }
 
 // BillingUsagePricingBasis says how the amounts of a report are valued.
@@ -252,19 +268,15 @@ func (s *AccountService) GetBillingUsage(ctx context.Context, params *GetBilling
 	if params.IncludeEmptyDays != nil {
 		query.Set("include_empty_days", strconv.FormatBool(*params.IncludeEmptyDays))
 	}
+	if params.TeamID != "" {
+		query.Set("team_id", params.TeamID)
+	}
 	path := "/v1/billing/usage"
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
 
-	// The schema's defaults, for a field the API leaves out.
-	result := BillingUsage{
-		SchemaVersion:   "1",
-		Timezone:        "UTC",
-		InvoiceTimezone: "UTC",
-		Currency:        "USD",
-		AmountUnit:      "dollars",
-	}
+	var result BillingUsage
 	if err := s.client.doJSONRequest(ctx, http.MethodGet, path, nil, &result, nil); err != nil {
 		return nil, err
 	}
