@@ -71,6 +71,12 @@ type ASRResults struct {
 	// TagAudioEvents controls sound tags such as "[laughter]" in the text.
 	// Default: true.
 	TagAudioEvents *bool `msgpack:"tag_audio_events,omitempty"`
+	// SpeakerTurns set to Bool(true) adds a SpeakerTurns list to
+	// ASRDraftEvent, ASREagerEndOfTurnEvent and ASRCommittedEvent: one entry
+	// per speaker tag in the text, in order. The server includes the list only
+	// when Diarize is not false. Default: false. It can be changed with
+	// Configure.
+	SpeakerTurns *bool `msgpack:"speaker_turns,omitempty"`
 	// VADEvents sends ASRVADEvent messages. Default: false.
 	VADEvents *bool `msgpack:"vad_events,omitempty"`
 	// EOTEvents sends ASREOTProbEvent messages. Default: false.
@@ -305,6 +311,52 @@ type ASRWord struct {
 	EndMS   int    `msgpack:"end_ms"`
 }
 
+// ASRDraftSpeakerTurn is one speaker's part of an ASRDraftEvent (with
+// Results.SpeakerTurns on). The k-th entry belongs to the k-th speaker tag in
+// the draft's Text.
+type ASRDraftSpeakerTurn struct {
+	// Speaker is the label "speaker:N", as in the "<|speaker:N|>" tag.
+	Speaker string `msgpack:"speaker"`
+	// Confidence in the speaker label, from 0 to 1. Nil when unscored.
+	Confidence *float64 `msgpack:"confidence"`
+	// New is true the first time this speaker number appears in any text of
+	// the session.
+	New bool `msgpack:"new"`
+}
+
+// ASREagerSpeakerTurn is one speaker's part of an ASREagerEndOfTurnEvent
+// (with Results.SpeakerTurns on).
+type ASREagerSpeakerTurn struct {
+	// Speaker is the label "speaker:N", as in the "<|speaker:N|>" tag.
+	Speaker string `msgpack:"speaker"`
+	// Text is this speaker's part of the text, without tags.
+	Text string `msgpack:"text"`
+	// Confidence in the speaker label, from 0 to 1. Nil when unscored.
+	Confidence *float64 `msgpack:"confidence"`
+	// New is true the first time this speaker number appears in any text of
+	// the session.
+	New bool `msgpack:"new"`
+}
+
+// ASRCommittedSpeakerTurn is one speaker's part of an ASRCommittedEvent (with
+// Results.SpeakerTurns on).
+type ASRCommittedSpeakerTurn struct {
+	// Speaker is the label "speaker:N", as in the "<|speaker:N|>" tag.
+	Speaker string `msgpack:"speaker"`
+	// Text is this speaker's part of the text, without tags.
+	Text string `msgpack:"text"`
+	// Start is the start in seconds. Set only when Results.IgnoreTimestamps
+	// is false and words fall in this part; nil otherwise.
+	Start *float64 `msgpack:"start"`
+	// End is the end in seconds, set together with Start.
+	End *float64 `msgpack:"end"`
+	// Confidence in the speaker label, from 0 to 1. Nil when unscored.
+	Confidence *float64 `msgpack:"confidence"`
+	// New is true the first time this speaker number appears in any text of
+	// the session.
+	New bool `msgpack:"new"`
+}
+
 // ASRSessionStartedEvent says the session is ready. It is always the first
 // event of a stream.
 type ASRSessionStartedEvent struct {
@@ -351,6 +403,9 @@ type ASRDraftEvent struct {
 	// SettledText is the beginning of Text that the server is confident will
 	// not change. Often empty.
 	SettledText string `msgpack:"settled_text"`
+	// SpeakerTurns has one entry per speaker tag in Text, with
+	// Results.SpeakerTurns on and Diarize not false; nil otherwise.
+	SpeakerTurns []ASRDraftSpeakerTurn `msgpack:"speaker_turns"`
 	// Language is the English name of the detected language, if identified.
 	Language string `msgpack:"language"`
 	// LanguageCode is the ISO 639-1 code of the detected language, if identified.
@@ -374,6 +429,10 @@ type ASREagerEndOfTurnEvent struct {
 	Language     string `msgpack:"language"`
 	LanguageCode string `msgpack:"language_code"`
 	AudioMS      int    `msgpack:"audio_ms"`
+	// SpeakerTurns is as ASRCommittedEvent will give it, without Start and
+	// End, unless ASRTurnResumedEvent follows. With Results.SpeakerTurns on
+	// and Diarize not false; nil otherwise.
+	SpeakerTurns []ASREagerSpeakerTurn `msgpack:"speaker_turns"`
 }
 
 // ASRTurnResumedEvent says the speaker went on after an
@@ -408,6 +467,10 @@ type ASRCommittedEvent struct {
 	LanguageCode string    `msgpack:"language_code"`
 	AudioStartMS int       `msgpack:"audio_start_ms"`
 	AudioEndMS   int       `msgpack:"audio_end_ms"`
+	// SpeakerTurns has one entry per speaker tag in Text, in order, with
+	// Results.SpeakerTurns on, Diarize not false and a commit that is not
+	// Degraded; nil otherwise.
+	SpeakerTurns []ASRCommittedSpeakerTurn `msgpack:"speaker_turns"`
 	// Reason is why the turn ended: "eot", "finalize", "silence_timeout",
 	// "max_turn_duration" or "audio_done". Treat an unknown value like "eot".
 	Reason string `msgpack:"reason"`

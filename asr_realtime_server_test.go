@@ -228,7 +228,7 @@ func (c *fakeASRConn) start() msg {
 			}
 		}
 	}
-	started := msg{"speaker_turns": false}
+	started := msg{"speaker_turns": results["speaker_turns"] == true}
 	hints, _ := config["language_hints"].([]interface{})
 	if c.model == "transcribe-stream-2" {
 		if len(hints) > 1 {
