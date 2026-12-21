@@ -100,11 +100,12 @@ type ASRResults struct {
 	PrimarySpeaker *bool `msgpack:"primary_speaker,omitempty"`
 	// Verbatim is for transcribe-stream-2 only. Bool(false) leaves out fillers
 	// such as "um" and "uh", stutters, accidental repetitions and short false
-	// starts. Default: true. Set it when the session starts. transcribe-stream-1
-	// refuses the field, also when it is Bool(true), so leave it nil there: at
-	// the start that is an invalid_config error, and a Configure that carries it
-	// changes nothing (ASRConfiguredEvent.OK is false, with the reason in
-	// Message).
+	// starts. Default: true. Set it when the session starts; changing it with
+	// Configure has no effect on the output and may be rejected.
+	// transcribe-stream-1 refuses the field, also when it is Bool(true), so
+	// leave it nil there: at the start that is an invalid_config error, and a
+	// Configure that carries it changes nothing (ASRConfiguredEvent.OK is
+	// false, with the reason in Message).
 	Verbatim *bool `msgpack:"verbatim,omitempty"`
 	// DiarizationMode is for transcribe-stream-2 only. ASRDiarizationModePro
 	// separates the speakers of a conversation better than
@@ -185,7 +186,9 @@ type ASRConfigureParams struct {
 	// TurnDetection changes turn detection. Switching Mode without
 	// SilenceTimeoutMS resets the timeout to the new mode's default.
 	TurnDetection *ASRTurnDetection
-	// Results changes what the server sends back.
+	// Results changes what the server sends back. Verbatim is set when the
+	// session starts: changing it here has no effect on the output and may be
+	// rejected.
 	Results *ASRResults
 	// Terms replaces the list of terms. nil keeps the current list; an empty,
 	// non-nil slice clears it.

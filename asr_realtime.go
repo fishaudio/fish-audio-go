@@ -478,7 +478,8 @@ func (s *ASRRealtimeStream) ReplaceContext(items ...ASRContextItem) error {
 
 // Configure changes settings during the session. The server answers with an
 // ASRConfiguredEvent; if any value is invalid, nothing is applied and its OK
-// is false.
+// is false. ASRResults.Verbatim is set when the session starts: changing it
+// here has no effect on the output and may be rejected.
 func (s *ASRRealtimeStream) Configure(params *ASRConfigureParams) error {
 	if params == nil {
 		params = &ASRConfigureParams{}
