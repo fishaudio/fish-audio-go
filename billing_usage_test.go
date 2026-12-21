@@ -1,0 +1,153 @@
+package fishaudio
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+)
+
+// billingUsageReport has the shape of a live response (2026-12-20): an
+// unavailable day, a legacy day with no funding breakdown, and a ledger day
+// with a product roll-up item.
+const billingUsageReport = `{
+  "schema_version": "1", "team_id": "team_1", "from": "2026-12-14", "to": "2026-12-16",
+  "timezone": "UTC", "invoice_timezone": "UTC", "currency": "USD", "amount_unit": "dollars",
+  "pricing_basis": {"discounts": "after_discounts", "credits": "broken_out", "invoice_authoritative": true, "description": "d"},
+  "as_of": "2026-12-16T23:10:00Z",
+  "summary": {"cost_usd": "12.038940266667", "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null},
+  "days": [
+    {"date": "2026-12-14", "available": false, "source": null, "is_partial": false, "last_changed_at": null,
+     "cost_usd": null, "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null, "items": []},
+    {"date": "2026-12-15", "available": true, "source": "legacy_stats", "is_partial": false, "last_changed_at": "2026-12-16T00:31:04Z",
+     "cost_usd": "0.0144", "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null,
+     "items": [{"product": "asr", "model": "transcribe-1", "category": null, "sku": "asr:transcribe-1", "unit": "seconds", "pricing": "metered",
+       "quantity": "144", "cost_usd": "0.0144", "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null}]},
+    {"date": "2026-12-16", "available": true, "source": "ledger", "is_partial": true, "last_changed_at": "2026-12-16T23:10:00Z",
+     "cost_usd": "12.024540266667", "covered_by_credits_usd": "0.58822475", "paid_from_balance_usd": "11.436315516667", "overage_usd": "0", "net_of_credits_usd": "11.436315516667",
+     "items": [{"product": "tts", "model": null, "category": null, "sku": null, "unit": "bytes", "pricing": "included_free",
+       "quantity": "1518", "cost_usd": "0", "covered_by_credits_usd": "0", "paid_from_balance_usd": "0", "overage_usd": "0", "net_of_credits_usd": "0"}]}
+  ]
+}`
+
+func billingUsageServer(t *testing.T, seen *http.Request) *Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*seen = *r
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(billingUsageReport))
+	}))
+	t.Cleanup(server.Close)
+	return NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+}
+
+func TestAccountService_GetBillingUsage_NilParamsSendsNoQuery(t *testing.T) {
+	var seen http.Request
+	client := billingUsageServer(t, &seen)
+	if _, err := client.Account.GetBillingUsage(context.Background(), nil); err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	if seen.Method != http.MethodGet || seen.URL.Path != "/v1/billing/usage" || seen.URL.RawQuery != "" {
+		t.Errorf("request = %s %s?%s", seen.Method, seen.URL.Path, seen.URL.RawQuery)
+	}
+}
+
+func TestAccountService_GetBillingUsage_SendsEveryParameterByItsWireName(t *testing.T) {
+	var seen http.Request
+	client := billingUsageServer(t, &seen)
+	no := false
+	_, err := client.Account.GetBillingUsage(context.Background(), &GetBillingUsageParams{
+		From:             "2026-12-01",
+		To:               "2026-12-16",
+		GroupBy:          BillingUsageGroupByProduct,
+		Product:          "tts,asr",
+		Model:            "s3-pro,s2-pro",
+		IncludeEmptyDays: &no,
+	})
+	if err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	want := map[string]string{
+		"from": "2026-12-01", "to": "2026-12-16", "group_by": "product",
+		"product": "tts,asr", "model": "s3-pro,s2-pro", "include_empty_days": "false",
+	}
+	got := seen.URL.Query()
+	if len(got) != len(want) {
+		t.Errorf("query = %v, want %v", got, want)
+	}
+	for name, value := range want {
+		if got.Get(name) != value {
+			t.Errorf("%s = %q, want %q", name, got.Get(name), value)
+		}
+	}
+}
+
+func TestAccountService_GetBillingUsage_KeepsNullAmountsNil(t *testing.T) {
+	var seen http.Request
+	client := billingUsageServer(t, &seen)
+	usage, err := client.Account.GetBillingUsage(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	if usage.From != "2026-12-14" || usage.To != "2026-12-16" || !usage.PricingBasis.InvoiceAuthoritative {
+		t.Errorf("usage = %+v", usage)
+	}
+	if usage.Summary.CostUSD == nil || *usage.Summary.CostUSD != "12.038940266667" || usage.Summary.CoveredByCreditsUSD != nil {
+		t.Errorf("summary = %+v", usage.Summary)
+	}
+	if len(usage.Days) != 3 {
+		t.Fatalf("days = %d, want 3", len(usage.Days))
+	}
+	unavailable, legacy, ledger := usage.Days[0], usage.Days[1], usage.Days[2]
+	if unavailable.Available || unavailable.CostUSD != nil || unavailable.Source != nil || len(unavailable.Items) != 0 {
+		t.Errorf("unavailable day = %+v", unavailable)
+	}
+	if legacy.Source == nil || *legacy.Source != "legacy_stats" || legacy.PaidFromBalanceUSD != nil {
+		t.Errorf("legacy day = %+v", legacy)
+	}
+	item := legacy.Items[0]
+	if item.SKU == nil || *item.SKU != "asr:transcribe-1" || item.Quantity == nil || *item.Quantity != "144" || item.OverageUSD != nil {
+		t.Errorf("legacy item = %+v", item)
+	}
+	if !ledger.IsPartial || ledger.NetOfCreditsUSD == nil || *ledger.NetOfCreditsUSD != "11.436315516667" {
+		t.Errorf("ledger day = %+v", ledger)
+	}
+	rolledUp := ledger.Items[0]
+	if rolledUp.Pricing != "included_free" || rolledUp.Model != nil || rolledUp.SKU != nil || rolledUp.CostUSD != "0" {
+		t.Errorf("rolled-up item = %+v", rolledUp)
+	}
+}
+
+// TestAccountService_GetBillingUsage_Live reads one week of the test team's
+// usage (a read, no cost). It runs only when FISH_LIVE_TESTS=1 and
+// FISH_API_KEY, a key with billing:read, are set.
+func TestAccountService_GetBillingUsage_Live(t *testing.T) {
+	key := os.Getenv("FISH_API_KEY")
+	if os.Getenv("FISH_LIVE_TESTS") != "1" || key == "" {
+		t.Skip("set FISH_LIVE_TESTS=1 and FISH_API_KEY to run")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	usage, err := NewClient(WithAPIKey(key)).Account.GetBillingUsage(ctx, &GetBillingUsageParams{
+		From: "2026-12-10", To: "2026-12-16", GroupBy: BillingUsageGroupByProduct,
+	})
+	if err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	if usage.From != "2026-12-10" || usage.To != "2026-12-16" || usage.Currency != "USD" || len(usage.Days) != 7 {
+		t.Fatalf("usage = %+v", usage)
+	}
+	if usage.Days[0].Date != "2026-12-10" {
+		t.Errorf("first day = %q", usage.Days[0].Date)
+	}
+	for _, day := range usage.Days {
+		for _, item := range day.Items {
+			if item.SKU != nil || item.CostUSD == "" {
+				t.Errorf("%s item = %+v", day.Date, item)
+			}
+		}
+	}
+}
