@@ -12585,9 +12585,8 @@ func (t *KnowledgeSource) UnmarshalJSON(data []byte) error {
 }
 
 // KnowledgeSourceRefreshFrequency is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for. It is a string, so it goes
-// into a request as it is.
-type KnowledgeSourceRefreshFrequency = string
+// that this version of the SDK has no constant for.
+type KnowledgeSourceRefreshFrequency string
 
 const (
 	KnowledgeSourceRefreshFrequencyOff    KnowledgeSourceRefreshFrequency = "off"
@@ -12658,9 +12657,8 @@ func (t *KnowledgeSourceSummary) UnmarshalJSON(data []byte) error {
 }
 
 // KnowledgeSourceSummaryRefreshFrequency is a value the API knows; it may also send or accept a value
-// that this version of the SDK has no constant for. It is a string, so it goes
-// into a request as it is.
-type KnowledgeSourceSummaryRefreshFrequency = string
+// that this version of the SDK has no constant for.
+type KnowledgeSourceSummaryRefreshFrequency string
 
 const (
 	KnowledgeSourceSummaryRefreshFrequencyOff    KnowledgeSourceSummaryRefreshFrequency = "off"
