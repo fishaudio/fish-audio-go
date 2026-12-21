@@ -10,8 +10,8 @@ import (
 )
 
 // TestASRRealtime_Stream2OptionsLive checks DiarizationMode and Verbatim on
-// the real API: two short TTS clips, then three transcribe-stream-2 sessions
-// of about 15 s of audio in all, one of them with the paid pro add-on. It
+// the real API: five short TTS calls, then three transcribe-stream-2
+// sessions, one of them with the paid pro add-on. It
 // runs only when FISH_LIVE_TESTS=1 and FISH_API_KEY are set.
 func TestASRRealtime_Stream2OptionsLive(t *testing.T) {
 	key := os.Getenv("FISH_API_KEY")
@@ -90,23 +90,37 @@ func TestASRRealtime_Stream2OptionsLive(t *testing.T) {
 
 	echoed, text := transcribe(dialog, &ASRResults{DiarizationMode: ASRDiarizationModePro})
 	t.Logf("pro: diarization_mode=%v, committed: %s", echoed["diarization_mode"], text)
-	speakers := map[string]bool{}
-	for _, m := range regexp.MustCompile(`<\|speaker:(\d+)\|>`).FindAllStringSubmatch(text, -1) {
-		speakers[m[1]] = true
+	if echoed["diarization_mode"] != "pro" {
+		t.Errorf("pro: diarization_mode = %v, want pro", echoed["diarization_mode"])
 	}
-	if echoed["diarization_mode"] != "pro" || len(speakers) < 2 {
-		t.Errorf("pro: diarization_mode = %v, speakers %v, want pro and at least two", echoed["diarization_mode"], speakers)
+	// A's two lines share one label and B's two lines another; which number
+	// each voice gets is up to the server.
+	speakerOf := func(word string) string {
+		for _, turn := range strings.Split(text, " | ") {
+			if strings.Contains(strings.ToLower(turn), word) {
+				return strings.Join(regexp.MustCompile(`<\|speaker:\d+\|>`).FindAllString(turn, -1), "")
+			}
+		}
+		return ""
+	}
+	a, b := speakerOf("calling"), speakerOf("delivery")
+	if strings.Count(a, "<|") != 1 || strings.Count(b, "<|") != 1 || a == b ||
+		speakerOf("new address") != a || speakerOf("oak") != b {
+		t.Errorf("pro: speakers of A's lines %q %q, of B's lines %q %q; want one label per voice, different",
+			a, speakerOf("new address"), b, speakerOf("oak"))
 	}
 
 	filler := regexp.MustCompile(`(?i)\b(um|uh)\b`)
 	echoed, text = transcribe(disfluent, nil)
 	t.Logf("default: verbatim=%v, committed: %s", echoed["verbatim"], text)
-	if !filler.MatchString(text) {
-		t.Errorf("default: no um or uh in %q", text)
+	if echoed["verbatim"] != true || !filler.MatchString(text) {
+		t.Errorf("default: verbatim = %v, text %q, want true and um or uh", echoed["verbatim"], text)
 	}
 	echoed, text = transcribe(disfluent, &ASRResults{Verbatim: Bool(false)})
 	t.Logf("verbatim false: verbatim=%v, committed: %s", echoed["verbatim"], text)
-	if echoed["verbatim"] != false || filler.MatchString(text) {
-		t.Errorf("verbatim false: verbatim = %v, text %q, want false and no um or uh", echoed["verbatim"], text)
+	lower := strings.ToLower(text)
+	if echoed["verbatim"] != false || filler.MatchString(text) ||
+		!strings.Contains(lower, "store") || !strings.Contains(lower, "tomorrow") {
+		t.Errorf("verbatim false: verbatim = %v, text %q, want false, no um or uh, and the words kept", echoed["verbatim"], text)
 	}
 }
