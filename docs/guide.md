@@ -350,10 +350,12 @@ if err := stream.Err(); err != nil {
 
 **Events.** Each event is its own type: `ASRSessionStartedEvent`, `ASRSpeechStartEvent`, `ASRUserTurnTakenEvent`, `ASRDraftEvent`, `ASREagerEndOfTurnEvent`, `ASRTurnResumedEvent`, `ASRUserBackchannelEvent`, `ASRCommittedEvent`, `ASRVADEvent`, `ASREOTProbEvent`, `ASRConfiguredEvent`, `ASRProgressEvent`, `ASRErrorEvent` (an error the session survived) and `ASRSessionDoneEvent`. Message types the SDK does not know are skipped.
 
-**Models.** `transcribe-stream-2` is the default; set `Model: fishaudio.ASRModelTranscribeStream1` for the earlier model. `transcribe-stream-2` takes three options of its own:
+**Models.** `transcribe-stream-2` is the default; set `Model: fishaudio.ASRModelTranscribeStream1` for the earlier model. `transcribe-stream-2` takes five options of its own:
 
 - `Results.TextFormat` is the style for numbers, amounts and times: `ASRTextFormatWritten` (the default, "$25 at 3:30 PM") or `ASRTextFormatSpoken` ("twenty-five dollars at three thirty PM"). `transcribe-stream-1` refuses it with an `invalid_config` error.
 - `Results.PrimarySpeaker: fishaudio.Bool(true)` transcribes the person speaking to your agent and leaves out other voices in the background. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it.
+- `Results.Verbatim: fishaudio.Bool(false)` leaves out fillers such as "um" and "uh", stutters, repetitions and short false starts; the default, `true`, keeps them. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it, also when it is `true`.
+- `Results.DiarizationMode: fishaudio.ASRDiarizationModePro` separates the speakers of a conversation better than `ASRDiarizationModeStandard`, the default. Pro is a paid add-on: +$0.06 per session hour, billed per second while it is on, and switching back to standard during the session keeps it for the rest of the session. With pro, speaker numbers in drafts are provisional. You can change it during the session with `Configure`. `transcribe-stream-1` refuses it, also `ASRDiarizationModeStandard`.
 - `LanguageHints: fishaudio.Strings("en")` names the language you expect, so accented speech is transcribed in the right language. The server takes one language code at present; more than one, or a code it does not support, is an `invalid_config` error. `transcribe-stream-1` ignores it.
 
 An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
