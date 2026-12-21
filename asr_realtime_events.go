@@ -61,8 +61,9 @@ type ASRResults struct {
 	TagAudioEvents *bool `msgpack:"tag_audio_events,omitempty"`
 	// SpeakerTurns set to Bool(true) adds a SpeakerTurns list to
 	// ASRDraftEvent, ASREagerEndOfTurnEvent and ASRCommittedEvent: one entry
-	// per speaker tag in the text, in order. Sent only while Diarize is not
-	// false. Default: false. It can be changed with Configure.
+	// per speaker tag in the text, in order. The server includes the list only
+	// when Diarize is not false. Default: false. It can be changed with
+	// Configure.
 	SpeakerTurns *bool `msgpack:"speaker_turns,omitempty"`
 	// VADEvents sends ASRVADEvent messages. Default: false.
 	VADEvents *bool `msgpack:"vad_events,omitempty"`
@@ -395,7 +396,8 @@ type ASREagerEndOfTurnEvent struct {
 	LanguageCode string `msgpack:"language_code"`
 	AudioMS      int    `msgpack:"audio_ms"`
 	// SpeakerTurns is as ASRCommittedEvent will give it, without Start and
-	// End, with Results.SpeakerTurns on and Diarize not false; nil otherwise.
+	// End, unless ASRTurnResumedEvent follows. With Results.SpeakerTurns on
+	// and Diarize not false; nil otherwise.
 	SpeakerTurns []ASREagerSpeakerTurn `msgpack:"speaker_turns"`
 }
 

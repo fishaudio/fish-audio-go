@@ -358,7 +358,7 @@ if err := stream.Err(); err != nil {
 
 An option you do not set is not sent. `ASRSessionStartedEvent.Config` shows the settings in effect, and its `"model"` is the model serving the session: the API serves a model name it does not know with `transcribe-stream-1`, without an error. When that happens, the SDK logs a warning with `log/slog` that names both.
 
-On both models, `Results.SpeakerTurns: fishaudio.Bool(true)` adds a `SpeakerTurns` list to `ASRDraftEvent`, `ASREagerEndOfTurnEvent` and `ASRCommittedEvent`: one entry per speaker tag in the text, in order, with `Speaker` (such as `"speaker:0"`), `New` (the first time that speaker appears in the session) and `Confidence` when scored (nil otherwise). On `ASREagerEndOfTurnEvent` and `ASRCommittedEvent` each entry also has that speaker's `Text`, and on `ASRCommittedEvent` with `Results.IgnoreTimestamps: fishaudio.Bool(false)` its `Start` and `End` in seconds. The list is nil when `Diarize` is false and on a degraded commit.
+On both models, `Results.SpeakerTurns: fishaudio.Bool(true)` adds a `SpeakerTurns` list to `ASRDraftEvent`, `ASREagerEndOfTurnEvent` and `ASRCommittedEvent`: one entry per speaker tag in the text, in order, with `Speaker` (such as `"speaker:0"`), `New` (the first time that speaker appears in the session) and `Confidence` when scored (nil otherwise). On `ASREagerEndOfTurnEvent` and `ASRCommittedEvent` each entry also has that speaker's `Text`, and on `ASRCommittedEvent` with `Results.IgnoreTimestamps: fishaudio.Bool(false)` its `Start` and `End` in seconds when words fall in that part. The list is nil when `Diarize` is false and on a degraded commit.
 
 <!-- example: skip uses the audio channel of the microphone example above -->
 ```go
