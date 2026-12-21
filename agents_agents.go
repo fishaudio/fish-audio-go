@@ -11,6 +11,7 @@ import (
 type AgentsService struct {
 	client           *Client
 	Config           *AgentsConfigService
+	DataRetention    *AgentsDataRetentionService
 	Versions         *AgentsVersionsService
 	Deployments      *AgentsDeploymentsService
 	Tools            *AgentsToolsService
@@ -33,6 +34,7 @@ func newAgentsService(c *Client) *AgentsService {
 	return &AgentsService{
 		client:           c,
 		Config:           newAgentsConfigService(c),
+		DataRetention:    newAgentsDataRetentionService(c),
 		Versions:         newAgentsVersionsService(c),
 		Deployments:      newAgentsDeploymentsService(c),
 		Tools:            newAgentsToolsService(c),

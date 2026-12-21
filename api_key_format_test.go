@@ -52,7 +52,7 @@ func TestFormat_AgentServicesHideAPIKey(t *testing.T) {
 		}
 	}
 	walk("Agents", reflect.ValueOf(c.Agents))
-	if got := len(seen); got != 29 {
-		t.Errorf("walked %d services under client.Agents, want 29", got)
+	if got := len(seen); got != 30 {
+		t.Errorf("walked %d services under client.Agents, want 30", got)
 	}
 }

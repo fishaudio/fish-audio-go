@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"mime"
@@ -74,6 +75,11 @@ var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 // It reads each file whole before the request is sent, so a Content that
 // blocks blocks the call.
 func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
+	if op.only != nil {
+		if err := checkOnly(op); err != nil {
+			return nil, "", err
+		}
+	}
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	params := op.params
@@ -152,6 +158,37 @@ func buildForm(op *operation, extra map[string]any) ([]byte, string, error) {
 		return nil, "", err
 	}
 	return buf.Bytes(), w.FormDataContentType(), nil
+}
+
+// onlyCalls names the method that sets operation.only, by endpoint, for the
+// message.
+var onlyCalls = map[string]string{
+	"POST /v1/agent/knowledge-sources": "CreateFromURL",
+}
+
+// checkOnly refuses, before any request, a call of a method with
+// operation.only whose params are nil or leave a required field blank (a
+// required field is a plain string). Nothing else is checked: the params
+// type has no field for a refused field or a file, and the extra body fields
+// are sent as on every other method, so a caller who overrides fields owns
+// the result.
+func checkOnly(op *operation) error {
+	if v := reflect.ValueOf(op.params); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		name := cmp.Or(onlyCalls[op.endpoint()], "this call")
+		return inputErrorf("fishaudio: %s needs params: %s is required and cannot be blank", name, strings.Join(op.only.require, ", "))
+	}
+	given := map[string]bool{}
+	_ = eachField(op.params, "form", func(field string, v reflect.Value) error {
+		s, ok := v.Interface().(string)
+		given[field] = ok && strings.TrimSpace(s) != ""
+		return nil
+	})
+	for _, field := range op.only.require {
+		if !given[field] {
+			return inputErrorf("fishaudio: %s is required and cannot be blank", field)
+		}
+	}
+	return nil
 }
 
 // fileOf returns the File that v is or points to, or nil.

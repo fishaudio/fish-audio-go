@@ -220,7 +220,14 @@ func TestAgents_ErrorsAreFishAudioErrors(t *testing.T) {
 	_, redacted := NewClient(WithAPIKey("k-secret"), WithBaseURL("http://127.0.0.1:1"), WithHTTPClient(&http.Client{Transport: keyEcho{}}), WithMaxRetries(0)).Agents.Get(ctx, "a1")
 	_, badID := slow.Agents.Get(ctx, "..")
 	_, badPath := slow.Request(ctx, "GET", "x", nil)
-	_, noFile := slow.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{})
+	// A missing file is refused before anything is sent: a server that answers
+	// at once, so a request that went out cannot pass as a timeout.
+	fileRec, fileClient := newRecorder(t, reply(201, `{"knowledge_source_id":"s1"}`))
+	_, noFile := fileClient.Agents.Knowledge.Sources.Create(ctx, &KnowledgeSourcesCreateParams{})
+	var input *inputError
+	if !errors.As(noFile, &input) || fileRec.n() != 0 {
+		t.Errorf("file: %T %v after %d requests, want an input error before any request", noFile, noFile, fileRec.n())
+	}
 	for name, err := range map[string]error{"timeout": timeout, "connection": refused, "redacted": redacted, "id": badID, "path": badPath, "file": noFile} {
 		var sdk FishAudioError
 		if err == nil || !errors.As(err, &sdk) || strings.Contains(err.Error(), "k-secret") {

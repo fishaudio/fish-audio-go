@@ -45,8 +45,8 @@ func (s *AgentsKnowledgeSourcesService) List(ctx context.Context, params *Knowle
 // Create sends POST /v1/agent/knowledge-sources.
 //
 // Upload a plain-text or Markdown file (UTF-8, up to 1 MB) as a knowledge
-// source. Send multipart/form-data with the file in source; name defaults to
-// the file name.
+// source; name defaults to the file name. To import a public web page instead,
+// use CreateFromURL.
 //
 // Without agent_id it creates a shared knowledge source: send folder_id to put
 // it in a knowledge folder (otherwise it is created outside any folder;
@@ -64,6 +64,42 @@ func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *Know
 		path:   "/v1/agent/knowledge-sources",
 		params: params,
 		body:   "multipart",
+		retry:  retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateFromURL sends POST /v1/agent/knowledge-sources.
+//
+// Import a public web page as a knowledge source: the page is fetched during
+// the request and its text becomes the source's content; name defaults to the
+// page's title, and source_url keeps the address. Send refresh_frequency
+// (daily or weekly) to have the page read again by itself; without it the
+// source changes only when Agents.Knowledge.Sources.Refresh is called. Page
+// imports and refreshes together are limited to 120 a minute per team (429).
+// To upload a file instead, use Create.
+//
+// To import a whole website, call this once per page, a second or so apart.
+//
+// Without agent_id it creates a shared knowledge source: send folder_id to put
+// it in a knowledge folder (otherwise it is created outside any folder;
+// folder_id=root says so explicitly), and attach it to agents via the agent
+// config's knowledge_base.knowledge_source_ids.
+//
+// With agent_id it creates a private knowledge source of that agent and mounts
+// it on the agent's draft, so there is nothing to attach afterwards; publish
+// the agent to put it live. Private sources cannot go in a folder. Omit
+// folder_id, pass root, or pass an empty string.
+func (s *AgentsKnowledgeSourcesService) CreateFromURL(ctx context.Context, params *KnowledgeSourcesCreateFromURLParams, opts ...RequestOptions) (*KnowledgeSource, error) {
+	var out KnowledgeSource
+	if err := s.client.sendOp(ctx, &operation{
+		method: "POST",
+		path:   "/v1/agent/knowledge-sources",
+		params: params,
+		body:   "multipart",
+		only:   &formOnly{require: []string{"url"}, refuse: []string{"source"}},
 		retry:  retryNever,
 	}, opts, &out); err != nil {
 		return nil, err
@@ -102,6 +138,11 @@ func (s *AgentsKnowledgeSourcesService) Get(ctx context.Context, sourceID string
 // private knowledge source, except that it cannot be put in a folder.
 // Uploading the bytes the current revision already holds does not create a new
 // revision.
+//
+// A source imported from a web page (source_url is set) can be renamed and
+// moved, but not given a file: sending source returns 400. Its content changes
+// through Agents.Knowledge.Sources.Refresh, or by itself when
+// refresh_frequency is daily or weekly.
 func (s *AgentsKnowledgeSourcesService) Update(ctx context.Context, sourceID string, params *KnowledgeSourcesUpdateParams, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
 	if err := s.client.sendOp(ctx, &operation{
@@ -135,6 +176,32 @@ func (s *AgentsKnowledgeSourcesService) Delete(ctx context.Context, sourceID str
 		retry:      retryNever,
 		noContent:  true,
 	}, opts, nil)
+}
+
+// Refresh sends POST /v1/agent/knowledge-sources/{source_id}/refresh.
+//
+// Read the web page of a source imported with url again and store its text.
+// last_fetched_at moves every time. revision_number goes up only when the
+// page's text changed: then every attached agent's draft picks the new
+// revision up. When the text is the same, the content and revision_number stay
+// as they were.
+//
+// 400 for a source made from a file (it has no page to read), and 400 with the
+// reason when the page cannot be read now, in which case the source keeps the
+// content it had. A refresh that works also clears refresh_error and restarts
+// a paused automatic refresh. Page imports and refreshes together are limited
+// to 120 a minute per team (429).
+func (s *AgentsKnowledgeSourcesService) Refresh(ctx context.Context, sourceID string, opts ...RequestOptions) (*KnowledgeSource, error) {
+	var out KnowledgeSource
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/knowledge-sources/{source_id}/refresh",
+		pathParams: []string{sourceID},
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // ListAgents sends GET /v1/agent/knowledge-sources/{source_id}/agents.
