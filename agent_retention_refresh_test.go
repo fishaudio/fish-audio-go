@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -133,6 +134,71 @@ func TestAgents_AKnowledgeSourceNeedsAFileOrAURL(t *testing.T) {
 		}
 		if name == "neither" && strings.Contains(rec.get()[0].body, `name="source"`) {
 			t.Errorf("neither: a source part was sent: %s", rec.get()[0].body)
+		}
+	}
+}
+
+// An empty payload sends {}: an absent Hours is left out, never sent as null,
+// which would reset the agent to the team default.
+func TestAgents_DataRetentionUpdateEmptyPayloadSendsAnEmptyObject(t *testing.T) {
+	rec, client := newRecorder(t, reply(422, `{"status":422,"message":"hours is required"}`))
+	_, err := client.Agents.DataRetention.Update(context.Background(), "a1", &AgentDataRetentionUpdatePayload{})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) {
+		t.Errorf("err %T %v, want *ValidationError", err, err)
+	}
+	if rec.n() != 1 || rec.get()[0].body != `{}` {
+		t.Errorf("sent %+v, want one request with body {}", rec.get())
+	}
+}
+
+// The response fields added with data retention and web page sources decode.
+func TestAgents_NewResponseFieldsDecode(t *testing.T) {
+	var next CampaignNextCall
+	if err := json.Unmarshal([]byte(`{"at":"2026-12-21T09:00:00Z","callback":false,"reason":"calling_hours","timezone":"Asia/Taipei"}`), &next); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := next.Reason.Get(); r != CampaignNextCallReasonCallingHours {
+		t.Errorf("reason %+v", next.Reason)
+	}
+	if tz, _ := next.Timezone.Get(); tz != "Asia/Taipei" {
+		t.Errorf("timezone %+v", next.Timezone)
+	}
+
+	var contact CampaignContactSummary
+	if err := json.Unmarshal([]byte(`{"id":"c1","timezone":null,"resolved_timezone":"America/New_York"}`), &contact); err != nil {
+		t.Fatal(err)
+	}
+	if tz, _ := contact.ResolvedTimezone.Get(); tz != "America/New_York" || !contact.Timezone.IsNull() {
+		t.Errorf("contact %+v", contact)
+	}
+
+	var snapshot AgentKnowledgeSourceSnapshot
+	if err := json.Unmarshal([]byte(`{"knowledge_source_id":"s1","revision_number":3,"follows_latest":true}`), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := snapshot.FollowsLatest.Get(); !ok || !f {
+		t.Errorf("follows_latest %+v", snapshot.FollowsLatest)
+	}
+
+	const fields = `"source_url":"https://example.com","last_fetched_at":"2026-12-21T03:10:14Z","refresh_frequency":"weekly","next_refresh_at":"2026-12-28T03:10:14Z","refresh_error":"page answered 500"`
+	var summary KnowledgeSourceSummary
+	if err := json.Unmarshal([]byte(`{"knowledge_source_id":"s1",`+fields+`}`), &summary); err != nil {
+		t.Fatal(err)
+	}
+	var source KnowledgeSource
+	if err := json.Unmarshal([]byte(`{"knowledge_source_id":"s1",`+fields+`}`), &source); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string][5]Opt[string]{
+		"summary": {summary.SourceURL, summary.LastFetchedAt, Value(string(summary.RefreshFrequency.Or(""))), summary.NextRefreshAt, summary.RefreshError},
+		"source":  {source.SourceURL, source.LastFetchedAt, Value(string(source.RefreshFrequency.Or(""))), source.NextRefreshAt, source.RefreshError},
+	} {
+		want := [5]string{"https://example.com", "2026-12-21T03:10:14Z", "weekly", "2026-12-28T03:10:14Z", "page answered 500"}
+		for i, o := range got {
+			if v, _ := o.Get(); v != want[i] {
+				t.Errorf("%s field %d = %+v, want %q", name, i, o, want[i])
+			}
 		}
 	}
 }

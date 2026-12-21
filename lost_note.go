@@ -99,7 +99,8 @@ func (n lostNote) sentence(method, path string, callerKey bool) string {
 // Folder creates answer 409 to a second folder of the same name, and
 // Tests.Detach answers 204 twice, so they are other.
 var agentWriteNotes = map[string]lostNote{
-	// Agents
+	// Agents. DataRetention.Update sent again keeps the same setting, though
+	// the rescheduled count in its answer can differ.
 	"POST /v1/agent/agents":                                               created("agent", "agents"), // Agents.Create
 	"PATCH /v1/agent/agents/{agent_id}":                                   updated,                    // Agents.Update
 	"DELETE /v1/agent/agents/{agent_id}":                                  deleted,                    // Agents.Delete
@@ -139,16 +140,16 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/do-not-call/remove":       other,   // Agents.DoNotCall.Remove
 	"DELETE /v1/agent/do-not-call/{entry_id}": deleted, // Agents.DoNotCall.Delete
 
-	// Knowledge. Refresh is safe to repeat, though not the same answer: each
-	// refresh reads the page again and moves last_fetched_at; a changed page is a
-	// new revision.
+	// Knowledge. Refresh is not safe to repeat blindly: each one reads the page
+	// again, and a page that changed in between becomes a new revision, which
+	// configs that follow the newest revision pick up.
 	"POST /v1/agent/knowledge-folders":                     other,                                            // Agents.Knowledge.Folders.Create
 	"PATCH /v1/agent/knowledge-folders/{folder_id}":        updated,                                          // Agents.Knowledge.Folders.Update
 	"DELETE /v1/agent/knowledge-folders/{folder_id}":       deleted,                                          // Agents.Knowledge.Folders.Delete
 	"POST /v1/agent/knowledge-sources":                     created("knowledge source", "knowledge sources"), // Agents.Knowledge.Sources.Create
 	"PATCH /v1/agent/knowledge-sources/{source_id}":        updated,                                          // Agents.Knowledge.Sources.Update
 	"DELETE /v1/agent/knowledge-sources/{source_id}":       deleted,                                          // Agents.Knowledge.Sources.Delete
-	"POST /v1/agent/knowledge-sources/{source_id}/refresh": updated,                                          // Agents.Knowledge.Sources.Refresh
+	"POST /v1/agent/knowledge-sources/{source_id}/refresh": other,                                            // Agents.Knowledge.Sources.Refresh
 
 	// Tools
 	"POST /v1/agent/tools":                                     created("tool", "tools"), // Agents.Tools.Create

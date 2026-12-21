@@ -59,7 +59,12 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 	t.Run("web page source", func(t *testing.T) {
 		sources := agents.Knowledge.Sources
 		var invalid *ValidationError
-		if _, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Name: Value("no file, no url")}); !errors.As(err, &invalid) {
+		bare, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Name: Value("no file, no url")})
+		if err == nil && bare != nil {
+			cleanUp(t, "source made without a file or a URL", func(ctx context.Context) error { return sources.Delete(ctx, bare.KnowledgeSourceID) })
+			t.Fatalf("neither a file nor a URL: created %+v, want *ValidationError", bare)
+		}
+		if !errors.As(err, &invalid) {
 			t.Errorf("neither a file nor a URL: %T %v, want *ValidationError", err, err)
 		}
 		source, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{URL: Value("https://example.com")})
@@ -71,8 +76,11 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 			t.Errorf("source_url = %+v", source.SourceURL)
 		}
 		refreshed, err := sources.Refresh(ctx, source.KnowledgeSourceID)
-		if at, ok := refreshed.LastFetchedAt.Get(); err != nil || !ok || at == "" || refreshed.LastFetchedAt == source.LastFetchedAt {
-			t.Errorf("Refresh() = %+v, %v", refreshed, err)
+		if err != nil {
+			t.Fatalf("Refresh(): %v", err)
+		}
+		if at, ok := refreshed.LastFetchedAt.Get(); !ok || at == "" || refreshed.LastFetchedAt == source.LastFetchedAt {
+			t.Errorf("Refresh() = %+v", refreshed)
 		}
 
 		file, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: File{Name: "hours.md", Content: strings.NewReader("Open 9-5")}})
