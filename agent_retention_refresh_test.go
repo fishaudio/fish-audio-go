@@ -321,3 +321,64 @@ func TestAgents_DataRetentionTypesPrintAndKeepTheirJSON(t *testing.T) {
 		}
 	}
 }
+
+// Configured and effective hours are two fields: each reads its own value, on
+// both the read and the update.
+func TestAgents_DataRetentionReadsConfiguredAndEffectiveHoursApart(t *testing.T) {
+	rec, client := newRecorder(t,
+		reply(200, `{"agent_id":"a1","hours":24,"effective_hours":48,"policy":{}}`),
+		reply(200, `{"agent_id":"a1","hours":72,"effective_hours":168,"policy":{},"rescheduled_sessions":0}`))
+	got, err := client.Agents.DataRetention.Get(context.Background(), "a1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := got.Hours.Get(); h != 24 {
+		t.Errorf("get hours %+v, want 24", got.Hours)
+	}
+	if h, _ := got.EffectiveHours.Get(); h != 48 {
+		t.Errorf("get effective_hours %+v, want 48", got.EffectiveHours)
+	}
+	updated, err := client.Agents.DataRetention.Update(context.Background(), "a1", &AgentDataRetentionUpdatePayload{Hours: Value(72)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := updated.Hours.Get(); h != 72 {
+		t.Errorf("update hours %+v, want 72", updated.Hours)
+	}
+	if h, _ := updated.EffectiveHours.Get(); h != 168 {
+		t.Errorf("update effective_hours %+v, want 168", updated.EffectiveHours)
+	}
+	if rec.n() != 2 {
+		t.Errorf("%d requests, want 2", rec.n())
+	}
+}
+
+// A URL-only call sends the url and nothing else: an omitted refresh
+// frequency is left to the API, never filled in.
+func TestAgents_CreateFromURLWithOnlyAURLSendsOnlyTheURL(t *testing.T) {
+	rec, client := newRecorder(t, reply(201, webSourceJSON))
+	_, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(),
+		&KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := rec.get()[0].body
+	if strings.Count(body, "Content-Disposition: form-data;") != 1 ||
+		!strings.Contains(body, "Content-Disposition: form-data; name=\"url\"\r\n\r\nhttps://example.com\r\n") {
+		t.Errorf("want exactly one part, url:\n%s", body)
+	}
+}
+
+// A rename leaves the refresh frequency out of the form, so the API keeps it.
+func TestAgents_KnowledgeSourceRenameLeavesRefreshFrequencyOut(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, webSourceJSON))
+	_, err := client.Agents.Knowledge.Sources.Update(context.Background(), "s1",
+		&KnowledgeSourcesUpdateParams{Name: Value("faq")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := rec.get()[0].body
+	if strings.Contains(body, "refresh_frequency") || !strings.Contains(body, "name=\"name\"\r\n\r\nfaq\r\n") {
+		t.Errorf("want name and no refresh_frequency:\n%s", body)
+	}
+}
