@@ -69,6 +69,7 @@ type audioWatch struct {
 	timer   *time.Timer
 	gen     uint64
 	pending bool
+	waits   int // waits in progress: a Close from another goroutine can overlap a Read
 	fired   bool
 }
 
@@ -86,7 +87,13 @@ func (w *audioWatch) begin() bool {
 	}
 	w.gen++
 	w.pending = true
+	w.waits++
 	gen := w.gen
+	if w.timer != nil {
+		w.timer.Stop()
+	}
+	// The newest wait sets the limit; one that ends while another is still
+	// in progress leaves it running, so an overlapping Close stays limited.
 	w.timer = time.AfterFunc(w.limit, func() { w.fire(gen) })
 	return true
 }
@@ -105,9 +112,14 @@ func (w *audioWatch) fire(gen uint64) {
 func (w *audioWatch) end() (fired bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.pending = false
-	if w.timer != nil {
-		w.timer.Stop()
+	if w.waits > 0 {
+		w.waits--
+	}
+	if w.waits == 0 {
+		w.pending = false
+		if w.timer != nil {
+			w.timer.Stop()
+		}
 	}
 	return w.fired
 }

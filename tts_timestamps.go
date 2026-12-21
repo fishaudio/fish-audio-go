@@ -184,7 +184,8 @@ func checkEventStream(resp *http.Response) error {
 	if resp.StatusCode != http.StatusNoContent && strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
 		return nil
 	}
-	_ = resp.Body.Close()
+	// Closed in the background, so that a body whose Close stalls cannot hold the call.
+	go func() { _ = resp.Body.Close() }()
 	problem := "no body"
 	if resp.StatusCode != http.StatusNoContent {
 		problem = "no content type"
@@ -192,13 +193,11 @@ func checkEventStream(resp *http.Response) error {
 			problem = fmt.Sprintf("content type %q", t)
 		}
 	}
-	e := &APIError{
-		StatusCode: resp.StatusCode,
-		Message:    fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, problem),
-		Header:     resp.Header,
+	err := newAPIError(resp.StatusCode, resp.Status, "", resp.Header)
+	if e, ok := err.(*APIError); ok {
+		e.Message = fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, problem)
 	}
-	addErrorDetails(e, "", resp.Header)
-	return e
+	return err
 }
 
 // ConvertWithTimestamps generates speech from text and returns the complete
@@ -261,8 +260,7 @@ type TTSTimestampStream struct {
 	event    TTSTimestampEvent
 	timeline timeline
 
-	bodyOnce sync.Once
-	bodyErr  error
+	bodyClosed atomic.Bool
 
 	// afterParse, in tests, runs after an event is decoded, before it is delivered.
 	afterParse func()
@@ -284,7 +282,7 @@ func (s *TTSTimestampStream) next() bool {
 		s.mu.Lock()
 		if s.stoppedLocked() {
 			s.mu.Unlock()
-			s.closeBody()
+			_ = s.closeBody()
 			return false
 		}
 		s.mu.Unlock()
@@ -341,7 +339,7 @@ func (s *TTSTimestampStream) deliver(sse sseEvent) (delivered, again bool) {
 	// Close or ctx may have come while the event was decoded: then it is not delivered.
 	if s.stoppedLocked() {
 		s.mu.Unlock()
-		s.closeBody()
+		_ = s.closeBody()
 		return false, false
 	}
 	s.event = event
@@ -382,12 +380,17 @@ func (s *TTSTimestampStream) finish(err error, ended bool) bool {
 		s.endLocked(err, ended)
 	}
 	s.mu.Unlock()
-	s.closeBody()
+	_ = s.closeBody()
 	return false
 }
 
-func (s *TTSTimestampStream) closeBody() {
-	s.bodyOnce.Do(func() { s.bodyErr = s.body.Close() })
+// closeBody closes the body once. Only the first caller waits for it, so a
+// Close that stalls never holds a Next; no lock is held meanwhile.
+func (s *TTSTimestampStream) closeBody() error {
+	if s.bodyClosed.Swap(true) {
+		return nil
+	}
+	return s.body.Close()
 }
 
 func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
@@ -462,12 +465,20 @@ func (s *TTSTimestampStream) Collect() (*TTSTimestampResult, error) {
 // Close closes the connection. It is safe to call more than once and from
 // another goroutine than the one reading. Once it has returned, Next returns
 // false and Err does not change.
+//
+// When closing the body runs into the SDK's time limit, it returns a
+// *TTSStreamError of kind TTSStreamClosed with Header, wrapping the timeout
+// error (errors.Is(err, context.DeadlineExceeded) holds).
 func (s *TTSTimestampStream) Close() error {
 	s.mu.Lock()
 	s.endLocked(nil, false)
 	s.mu.Unlock()
-	s.closeBody()
-	return s.bodyErr
+	err := s.closeBody()
+	var timeout *audioTimeoutError
+	if errors.As(err, &timeout) {
+		return s.streamError(TTSStreamClosed, "text-to-speech stream did not close in time: "+err.Error(), err)
+	}
+	return err
 }
 
 // timeline keeps the newest timing snapshot of every text chunk.
