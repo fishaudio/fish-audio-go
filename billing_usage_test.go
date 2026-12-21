@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -117,6 +118,22 @@ func TestAccountService_GetBillingUsage_KeepsNullAmountsNil(t *testing.T) {
 	rolledUp := ledger.Items[0]
 	if rolledUp.Pricing != "included_free" || rolledUp.Model != nil || rolledUp.SKU != nil || rolledUp.CostUSD != "0" {
 		t.Errorf("rolled-up item = %+v", rolledUp)
+	}
+}
+
+func TestAccountService_GetBillingUsage_MissingScopeIsPermissionError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"code": "api_key_scope_forbidden", "required_scope": "billing:read", "message": "This API key is missing required scope: billing:read."}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
+	usage, err := client.Account.GetBillingUsage(context.Background(), nil)
+	var permission *PermissionError
+	if usage != nil || !errors.As(err, &permission) || permission.StatusCode != http.StatusForbidden {
+		t.Fatalf("GetBillingUsage() = %v, %v; want a *PermissionError", usage, err)
 	}
 }
 
