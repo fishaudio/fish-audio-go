@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.14.0](https://github.com/fishaudio/fish-audio-go/compare/v1.13.0...v1.14.0) (2026-12-21)
+
+
+### Features
+
+* **account:** add GetBillingUsage for GET /v1/billing/usage ([#116](https://github.com/fishaudio/fish-audio-go/issues/116)) ([e62317f](https://github.com/fishaudio/fish-audio-go/commit/e62317f3c5a9aee6fa4bcfa79549fc5b5a8b8042))
+* **agents:** data retention, knowledge sources from a web page, campaign time zones ([#117](https://github.com/fishaudio/fish-audio-go/issues/117)) ([58bcb5b](https://github.com/fishaudio/fish-audio-go/commit/58bcb5b62ba1dfa63b73d218b9095339ffa90edf))
+* **asr:** realtime SpeakerTurns ([#115](https://github.com/fishaudio/fish-audio-go/issues/115)) ([d1b89f0](https://github.com/fishaudio/fish-audio-go/commit/d1b89f0921d12e76ffa47a32e9738cd79807943a))
+* **asr:** Verbatim and DiarizationMode for transcribe-stream-2 ([#114](https://github.com/fishaudio/fish-audio-go/issues/114)) ([ed9ab0a](https://github.com/fishaudio/fish-audio-go/commit/ed9ab0a0b7afaf4926a3dd985847b85be0ef0115))
+
 ## [1.13.0](https://github.com/fishaudio/fish-audio-go/compare/v1.12.0...v1.13.0) (2026-12-18)
 
 
