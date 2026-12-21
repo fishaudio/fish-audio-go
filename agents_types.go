@@ -12669,7 +12669,7 @@ const (
 type KnowledgeSourcesCreateParams struct {
 	// The file to import: plain text or Markdown, UTF-8, up to 1 MB. Send this or
 	// url, not both (422).
-	Source Opt[File] `form:"source"`
+	Source File `form:"source,omitzero"`
 	// The address of a public web page to import instead of a file. The page is
 	// fetched once, now, and its text is stored as the source's content: headings,
 	// lists and tables are kept, scripts are not run. An address without a scheme

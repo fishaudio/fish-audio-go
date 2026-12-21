@@ -751,6 +751,9 @@ func splitObject(data []byte) ([]jsonField, error) {
 
 // eachField calls fn with every field of the struct params points to whose
 // tag key gives it a name. A nil params has no fields.
+//
+// A field tagged omitzero (`form:"source,omitzero"`) is skipped while it holds
+// its zero value: a file that became optional keeps its plain File type.
 func eachField(params any, key string, fn func(name string, v reflect.Value) error) error {
 	v := reflect.ValueOf(params)
 	if !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
@@ -759,8 +762,11 @@ func eachField(params any, key string, fn func(name string, v reflect.Value) err
 	v = reflect.Indirect(v)
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
-		name, _, _ := strings.Cut(t.Field(i).Tag.Get(key), ",")
+		name, options, _ := strings.Cut(t.Field(i).Tag.Get(key), ",")
 		if name == "" || name == "-" || !t.Field(i).IsExported() {
+			continue
+		}
+		if options == "omitzero" && v.Field(i).IsZero() {
 			continue
 		}
 		if err := fn(name, v.Field(i)); err != nil {

@@ -55,6 +55,10 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 
 	t.Run("web page source", func(t *testing.T) {
 		sources := agents.Knowledge.Sources
+		var invalid *ValidationError
+		if _, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Name: Value("no file, no url")}); !errors.As(err, &invalid) {
+			t.Errorf("neither a file nor a URL: %T %v, want *ValidationError", err, err)
+		}
 		source, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{URL: Value("https://example.com")})
 		if err != nil {
 			t.Fatal(err)
@@ -68,7 +72,7 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 			t.Errorf("Refresh() = %+v, %v", refreshed, err)
 		}
 
-		file, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: Value(File{Name: "hours.md", Content: strings.NewReader("Open 9-5")})})
+		file, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Source: File{Name: "hours.md", Content: strings.NewReader("Open 9-5")}})
 		if err != nil {
 			t.Fatal(err)
 		}

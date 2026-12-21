@@ -19,7 +19,7 @@ import (
 //	f, err := os.Open("faq.md")
 //	…
 //	source, err := client.Agents.Knowledge.Sources.Create(ctx, &fishaudio.KnowledgeSourcesCreateParams{
-//		Source: fishaudio.Value(fishaudio.File{Name: "faq.md", Content: f}),
+//		Source: fishaudio.File{Name: "faq.md", Content: f},
 //	})
 //
 // The SDK reads Content to the end before it sends the request, and does not
