@@ -953,6 +953,8 @@ if err != nil {
 fmt.Println(source.KnowledgeSourceID)
 ```
 
+A frequency read from a source goes back into `Update` or `CreateFromURL` as a string: `if f, ok := src.RefreshFrequency.Get(); ok { params.RefreshFrequency = fishaudio.Value(string(f)) }`.
+
 ### Webhooks, inbound calls and tool requests
 
 `webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallLLMFallback`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON.
