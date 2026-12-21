@@ -75,7 +75,7 @@ func TestAccountService_GetBillingUsage_SendsSKUAndIncludeEmptyDaysTrue(t *testi
 // Each parameter alone, with values other than the test above: a parameter
 // that is hard-coded, or sent only alongside another, fails here.
 func TestAccountService_GetBillingUsage_SendsEachParameterAlone(t *testing.T) {
-	yes := true
+	yes, no := true, false
 	for _, c := range []struct {
 		params *GetBillingUsageParams
 		want   string
@@ -86,11 +86,16 @@ func TestAccountService_GetBillingUsage_SendsEachParameterAlone(t *testing.T) {
 		{&GetBillingUsageParams{Product: "asr"}, "product=asr"},
 		{&GetBillingUsageParams{Model: "transcribe-2"}, "model=transcribe-2"},
 		{&GetBillingUsageParams{IncludeEmptyDays: &yes}, "include_empty_days=true"},
+		{&GetBillingUsageParams{IncludeEmptyDays: &no}, "include_empty_days=false"},
 	} {
 		var seen http.Request
 		client := billingUsageServer(t, &seen)
-		if _, err := client.Account.GetBillingUsage(context.Background(), c.params); err != nil {
-			t.Fatalf("GetBillingUsage(%+v) error = %v", c.params, err)
+		usage, err := client.Account.GetBillingUsage(context.Background(), c.params)
+		if err != nil || usage == nil || usage.TeamID == "" {
+			t.Fatalf("GetBillingUsage(%+v) = %+v, %v", c.params, usage, err)
+		}
+		if seen.Method != http.MethodGet || seen.URL.Path != "/v1/billing/usage" {
+			t.Errorf("request = %s %s", seen.Method, seen.URL.Path)
 		}
 		if got := seen.URL.RawQuery; got != c.want {
 			t.Errorf("GetBillingUsage(%+v) query = %q, want %q", c.params, got, c.want)
@@ -217,7 +222,7 @@ func TestAccountService_GetBillingUsage_FieldsTheAPIMayLeaveOutHaveDefaults(t *t
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"team_id": "team_1", "from": "2026-12-16", "to": "2026-12-16", "as_of": "2026-12-16T23:10:00Z",
-		  "pricing_basis": {},
+		  "pricing_basis": {"description": "x"},
 		  "summary": {"cost_usd": null, "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null}}`))
 	}))
 	defer server.Close()
@@ -231,7 +236,7 @@ func TestAccountService_GetBillingUsage_FieldsTheAPIMayLeaveOutHaveDefaults(t *t
 		usage.Summary != (BillingUsageSummary{}) {
 		t.Errorf("usage = %+v", usage)
 	}
-	want := BillingUsagePricingBasis{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true}
+	want := BillingUsagePricingBasis{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true, Description: "x"}
 	if usage.PricingBasis == nil || *usage.PricingBasis != want {
 		t.Errorf("pricing basis = %+v, want %+v", usage.PricingBasis, want)
 	}
@@ -260,16 +265,16 @@ func TestAccountService_GetBillingUsage_DecodesValuesThatDifferFromDefaults(t *t
   "timezone": "Etc/UTC", "invoice_timezone": "Asia/Tokyo", "currency": "EUR", "amount_unit": "cents",
   "pricing_basis": {"discounts": "before_discounts", "credits": "netted", "invoice_authoritative": false},
   "as_of": "2026-12-16T23:10:00.123456789Z",
-  "summary": {"cost_usd": "3.5", "covered_by_credits_usd": "1.25", "paid_from_balance_usd": "2", "overage_usd": "0.25", "net_of_credits_usd": "2.25"},
+  "summary": {"cost_usd": "123456.789012345678000003", "covered_by_credits_usd": "1.000000000000000001", "paid_from_balance_usd": "123455.539012345678000001", "overage_usd": "0.250000000000000001", "net_of_credits_usd": "123455.789012345678000002"},
   "days": [{"date": "2026-12-16", "available": true, "source": "future_source", "is_partial": false, "last_changed_at": "2026-12-16T23:00:00Z",
-    "cost_usd": "3.5", "covered_by_credits_usd": "1.25", "paid_from_balance_usd": "2", "overage_usd": "0.25", "net_of_credits_usd": "2.25",
+    "cost_usd": "123456.789012345678000003", "covered_by_credits_usd": "1.000000000000000001", "paid_from_balance_usd": "123455.539012345678000001", "overage_usd": "0.250000000000000001", "net_of_credits_usd": "123455.789012345678000002",
     "items": [
       {"product": "tts", "model": "s3-pro", "category": "voice", "sku": "tts:s3-pro", "unit": "characters", "pricing": "deferred_to_invoice",
        "quantity": "1200", "cost_usd": "0", "covered_by_credits_usd": "0", "paid_from_balance_usd": "0", "overage_usd": "0", "net_of_credits_usd": "0"},
       {"product": "agent", "model": "agent-1", "category": null, "sku": "agent:agent-1", "unit": null, "pricing": "metered",
-       "quantity": null, "cost_usd": "1.5", "covered_by_credits_usd": "1.25", "paid_from_balance_usd": "0", "overage_usd": "0.25", "net_of_credits_usd": "0.25"},
+       "quantity": null, "cost_usd": "1.250000000000000002", "covered_by_credits_usd": "1.000000000000000001", "paid_from_balance_usd": "0", "overage_usd": "0.250000000000000001", "net_of_credits_usd": "0.250000000000000001"},
       {"product": "asr", "model": "transcribe-2", "category": null, "sku": "asr:transcribe-2", "unit": "seconds", "pricing": "future_pricing",
-       "quantity": "12345678901234567890.0000000000000000001", "cost_usd": "2", "covered_by_credits_usd": "0", "paid_from_balance_usd": "2", "overage_usd": "0", "net_of_credits_usd": "2"}
+       "quantity": "12345678901234567890.0000000000000000001", "cost_usd": "123455.539012345678000001", "covered_by_credits_usd": "0", "paid_from_balance_usd": "123455.539012345678000001", "overage_usd": "0", "net_of_credits_usd": "123455.539012345678000001"}
     ]}]
 }`))
 	}))
@@ -286,11 +291,11 @@ func TestAccountService_GetBillingUsage_DecodesValuesThatDifferFromDefaults(t *t
 		PricingBasis: &BillingUsagePricingBasis{Discounts: "before_discounts", Credits: "netted"},
 		AsOf:         "2026-12-16T23:10:00.123456789Z",
 		Summary: BillingUsageSummary{
-			CostUSD: s("3.5"), CoveredByCreditsUSD: s("1.25"), PaidFromBalanceUSD: s("2"), OverageUSD: s("0.25"), NetOfCreditsUSD: s("2.25"),
+			CostUSD: s("123456.789012345678000003"), CoveredByCreditsUSD: s("1.000000000000000001"), PaidFromBalanceUSD: s("123455.539012345678000001"), OverageUSD: s("0.250000000000000001"), NetOfCreditsUSD: s("123455.789012345678000002"),
 		},
 		Days: []BillingUsageDay{{
 			Date: "2026-12-16", Available: true, Source: s("future_source"), LastChangedAt: s("2026-12-16T23:00:00Z"),
-			CostUSD: s("3.5"), CoveredByCreditsUSD: s("1.25"), PaidFromBalanceUSD: s("2"), OverageUSD: s("0.25"), NetOfCreditsUSD: s("2.25"),
+			CostUSD: s("123456.789012345678000003"), CoveredByCreditsUSD: s("1.000000000000000001"), PaidFromBalanceUSD: s("123455.539012345678000001"), OverageUSD: s("0.250000000000000001"), NetOfCreditsUSD: s("123455.789012345678000002"),
 			Items: []BillingUsageItem{
 				{
 					Product: "tts", Model: s("s3-pro"), Category: s("voice"), SKU: s("tts:s3-pro"), Unit: s("characters"), Pricing: "deferred_to_invoice",
@@ -298,18 +303,31 @@ func TestAccountService_GetBillingUsage_DecodesValuesThatDifferFromDefaults(t *t
 				},
 				{
 					Product: "agent", Model: s("agent-1"), SKU: s("agent:agent-1"), Pricing: "metered",
-					CostUSD: "1.5", CoveredByCreditsUSD: s("1.25"), PaidFromBalanceUSD: s("0"), OverageUSD: s("0.25"), NetOfCreditsUSD: s("0.25"),
+					CostUSD: "1.250000000000000002", CoveredByCreditsUSD: s("1.000000000000000001"), PaidFromBalanceUSD: s("0"), OverageUSD: s("0.250000000000000001"), NetOfCreditsUSD: s("0.250000000000000001"),
 				},
 				{
 					Product: "asr", Model: s("transcribe-2"), SKU: s("asr:transcribe-2"), Unit: s("seconds"), Pricing: "future_pricing",
-					Quantity: s("12345678901234567890.0000000000000000001"), CostUSD: "2",
-					CoveredByCreditsUSD: s("0"), PaidFromBalanceUSD: s("2"), OverageUSD: s("0"), NetOfCreditsUSD: s("2"),
+					Quantity: s("12345678901234567890.0000000000000000001"), CostUSD: "123455.539012345678000001",
+					CoveredByCreditsUSD: s("0"), PaidFromBalanceUSD: s("123455.539012345678000001"), OverageUSD: s("0"), NetOfCreditsUSD: s("123455.539012345678000001"),
 				},
 			},
 		}},
 	}
 	if !reflect.DeepEqual(usage, want) {
 		t.Errorf("usage =\n%+v\nwant\n%+v", usage, want)
+	}
+}
+
+func TestAccountService_GetBillingUsage_MalformedPricingBasisIsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"team_id": "team_1", "pricing_basis": {"invoice_authoritative": "yes"}}`))
+	}))
+	defer server.Close()
+
+	usage, err := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)).Account.GetBillingUsage(context.Background(), nil)
+	if usage != nil || err == nil {
+		t.Fatalf("GetBillingUsage() = %+v, %v; want an error", usage, err)
 	}
 }
 
