@@ -409,3 +409,24 @@ func TestAgents_KnowledgeSourceUpdateSendsOnlyRefreshFrequency(t *testing.T) {
 		t.Errorf("sent %s %s, want one part refresh_frequency=weekly:\n%s", r.method, r.path, r.body)
 	}
 }
+
+// The frequency a source was read with, or a constant, goes into an update
+// as it is: no conversion.
+func TestAgents_KnowledgeSourceRefreshFrequencyFromResponse(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, webSourceJSON), reply(200, webSourceJSON), reply(200, webSourceJSON))
+	src, err := client.Agents.Knowledge.Sources.Get(context.Background(), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []Opt[string]{src.RefreshFrequency, Value(KnowledgeSourceRefreshFrequencyWeekly)} {
+		if _, err := client.Agents.Knowledge.Sources.Update(context.Background(), "s1",
+			&KnowledgeSourcesUpdateParams{RefreshFrequency: f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := rec.get()
+	if len(sent) != 3 || !strings.Contains(sent[1].body, "\r\n\r\n"+src.RefreshFrequency.Or("")+"\r\n") ||
+		!strings.Contains(sent[2].body, "\r\n\r\nweekly\r\n") {
+		t.Errorf("sent %d requests, want the source's frequency then weekly", len(sent))
+	}
+}

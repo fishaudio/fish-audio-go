@@ -143,8 +143,8 @@ var agentWriteNotes = map[string]lostNote{
 	// Knowledge. Refresh is not safe to repeat blindly: each one reads the page
 	// again, and a page that changed in between becomes a new revision, which
 	// configs that follow the newest revision pick up. Sources.Update sent again
-	// keeps the same fields; when RefreshFrequency is set, the repeat
-	// recalculates the next refresh from the repeat.
+	// keeps the same source: the same RefreshFrequency again keeps
+	// next_refresh_at as it is (tested against the live API).
 	"POST /v1/agent/knowledge-folders":                     other,                                            // Agents.Knowledge.Folders.Create
 	"PATCH /v1/agent/knowledge-folders/{folder_id}":        updated,                                          // Agents.Knowledge.Folders.Update
 	"DELETE /v1/agent/knowledge-folders/{folder_id}":       deleted,                                          // Agents.Knowledge.Folders.Delete
