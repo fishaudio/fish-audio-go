@@ -221,7 +221,7 @@ func (c *fakeASRConn) start() msg {
 	if c.model != "transcribe-stream-2" {
 		// transcribe-stream-1 refuses the transcribe-stream-2 result
 		// options whatever their value.
-		for _, key := range []string{"text_format", "primary_speaker"} {
+		for _, key := range []string{"text_format", "primary_speaker", "verbatim", "diarization_mode"} {
 			if _, sent := results[key]; sent {
 				c.fail("invalid_config", 400, "results."+key+" is not supported by this model", 4400)
 				return nil
@@ -240,6 +240,11 @@ func (c *fakeASRConn) start() msg {
 			started["text_format"] = format
 		}
 		started["primary_speaker"] = results["primary_speaker"] == true
+		started["verbatim"] = results["verbatim"] != false
+		started["diarization_mode"] = "standard"
+		if mode, sent := results["diarization_mode"]; sent {
+			started["diarization_mode"] = mode
+		}
 	}
 	audio, _ := config["audio"].(msg)
 	rate, _ := asInt(audio["sample_rate"])
