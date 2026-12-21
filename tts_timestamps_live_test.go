@@ -1,6 +1,7 @@
 package fishaudio
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"math"
@@ -39,9 +40,7 @@ func TestTTSTimestampsLive(t *testing.T) {
 		if result.Header.Get("X-Fish-Trace-Id") == "" {
 			t.Error("no trace id")
 		}
-		// 16-bit mono PCM after a plain 44-byte WAV header.
-		rate := binary.LittleEndian.Uint32(result.Audio[24:28])
-		seconds := float64(len(result.Audio)-44) / float64(rate*2)
+		seconds := wavSeconds(t, result.Audio)
 		duration, ok := result.Duration.Get()
 		if !ok || math.Abs(duration-seconds) > 0.1 {
 			t.Errorf("duration = %v, %v; the audio is %.2f s", duration, ok, seconds)
@@ -62,19 +61,47 @@ func TestTTSTimestampsLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = stream.Close() }()
-		events, bytes := 0, 0
+		events, size := 0, 0
 		for stream.Next() {
 			events++
-			bytes += len(stream.Event().Audio)
+			size += len(stream.Event().Audio)
 		}
 		if err := stream.Err(); err != nil {
 			t.Fatal(err)
 		}
-		if events < 2 || bytes < 1000 {
-			t.Errorf("%d events, %d bytes of audio", events, bytes)
+		if events < 2 || size < 1000 {
+			t.Errorf("%d events, %d bytes of audio", events, size)
 		}
 		if got := textsOf(stream.Segments()); !reflect.DeepEqual(got, words) {
 			t.Errorf("segments = %v, want %v", got, words)
 		}
 	})
+}
+
+// wavSeconds is the length of a WAV file, read from its fmt and data chunks.
+// A streamed file may give its data size as 0 or 0xFFFFFFFF: then the rest of
+// the file is the data.
+func wavSeconds(t *testing.T, wav []byte) float64 {
+	t.Helper()
+	if len(wav) < 12 || !bytes.Equal(wav[:4], []byte("RIFF")) || !bytes.Equal(wav[8:12], []byte("WAVE")) {
+		t.Fatalf("not a WAV file: %d bytes", len(wav))
+	}
+	var byteRate uint32
+	for pos := 12; pos+8 <= len(wav); {
+		id, size := string(wav[pos:pos+4]), binary.LittleEndian.Uint32(wav[pos+4:pos+8])
+		body := pos + 8
+		switch {
+		case id == "fmt " && size >= 16 && body+16 <= len(wav):
+			byteRate = binary.LittleEndian.Uint32(wav[body+8 : body+12])
+		case id == "data" && byteRate > 0:
+			n := len(wav) - body
+			if size != 0 && size != math.MaxUint32 && int(size) < n {
+				n = int(size)
+			}
+			return float64(n) / float64(byteRate)
+		}
+		pos = body + int(size) + int(size&1)
+	}
+	t.Fatal("no fmt or data chunk in the WAV file")
+	return 0
 }

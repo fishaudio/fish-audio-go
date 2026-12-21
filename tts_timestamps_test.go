@@ -1,7 +1,6 @@
 package fishaudio
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 // sseFrame is one `message` event as POST /v1/tts/stream/with-timestamp sends it.
@@ -140,9 +141,8 @@ func TestTTSTimestamps_Request(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	// The body is the one Stream sends.
-	want, _ := json.Marshal(tsClient(srv.URL).TTS.buildRequest((*StreamParams)(params)))
-	if !bytes.Equal(srv.bodies[0], want) {
+	want := `{"text":"Hello world. Bye.","format":"opus","reference_id":"voice-1"}`
+	if string(srv.bodies[0]) != want {
 		t.Errorf("body = %s, want %s", srv.bodies[0], want)
 	}
 }
@@ -160,6 +160,14 @@ func TestTTSTimestamps_DefaultModelAndReferencesAsMessagePack(t *testing.T) {
 	}
 	if got := srv.reqs[0].Header.Get("Content-Type"); got != "application/msgpack" {
 		t.Errorf("content type = %q, want application/msgpack", got)
+	}
+	var body map[string]any
+	if err := msgpack.Unmarshal(srv.bodies[0], &body); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"text": "Hi", "references": []any{map[string]any{"audio": []byte{1, 2}, "text": "ref"}}}
+	if !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %#v, want %#v", body, want)
 	}
 }
 
@@ -293,7 +301,7 @@ func TestTTSTimestamps_ErrorEvent(t *testing.T) {
 	}
 	audio, _ := collectAudio(t, stream)
 	var streamErr *TTSStreamError
-	if !errors.As(stream.Err(), &streamErr) || streamErr.Message != "text-to-speech stream failed: synthesis failed" {
+	if !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamServerError || streamErr.Message != "text-to-speech stream failed: synthesis failed" {
 		t.Fatalf("err = %v; want a *TTSStreamError", stream.Err())
 	}
 	var fishErr FishAudioError
@@ -318,7 +326,12 @@ func TestTTSTimestamps_MalformedEvents(t *testing.T) {
 		"a malformed alignment":         `data: {"audio_base64":"","alignment":{"segments":"x"},"chunk_seq":0}` + "\n\n",
 		"an alignment without times":    `data: {"audio_base64":"","alignment":{"segments":[]},"chunk_seq":0}` + "\n\n",
 		"a segment without times":       `data: {"audio_base64":"","alignment":{"segments":[{"text":"a"}],"audio_duration":1},"chunk_seq":0}` + "\n\n",
-		"a negative chunk_seq":          `data: {"audio_base64":"","chunk_seq":-1}` + "\n\n",
+		"a null chunk_seq":              `data: {"audio_base64":"","chunk_seq":null}` + "\n\n",
+		"a null offset":                 `data: {"audio_base64":"","chunk_seq":0,"chunk_audio_offset_sec":null}` + "\n\n",
+		"a null content":                `data: {"audio_base64":"","content":null,"chunk_seq":0}` + "\n\n",
+		"a null audio":                  `data: {"audio_base64":null,"chunk_seq":0}` + "\n\n",
+		"base64 without padding":        `data: {"audio_base64":"QQ","chunk_seq":0}` + "\n\n",
+		"base64 with a line break":      `data: {"audio_base64":"QQ\\n==","chunk_seq":0}` + "\n\n",
 		"a fractional chunk_seq":        `data: {"audio_base64":"","chunk_seq":1.5}` + "\n\n",
 		"an offset that is a string":    `data: {"audio_base64":"","chunk_seq":0,"chunk_audio_offset_sec":"1"}` + "\n\n",
 		"null instead of an object":     "data: null\n\n",
@@ -328,8 +341,11 @@ func TestTTSTimestamps_MalformedEvents(t *testing.T) {
 			srv := newSSEServer(t, []string{twoChunks(t)[0], frame, twoChunks(t)[1]}, true)
 			_, err := tsClient(srv.URL).TTS.ConvertWithTimestamps(context.Background(), &ConvertParams{Text: "Hi"})
 			var streamErr *TTSStreamError
-			if !errors.As(err, &streamErr) || !strings.HasPrefix(streamErr.Message, "unexpected event in text-to-speech stream: ") {
+			if !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamMalformedEvent || !strings.HasPrefix(streamErr.Message, "unexpected event in text-to-speech stream: ") {
 				t.Fatalf("err = %v; want a *TTSStreamError for an unexpected event", err)
+			}
+			if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+				t.Error("the error has no trace id")
 			}
 			srv.waitClosed(t)
 		})
@@ -341,12 +357,14 @@ func TestTTSTimestamps_EndsInsideAnEvent(t *testing.T) {
 	for name, last := range map[string]string{
 		"inside a line":                  full[:40],
 		"without the closing blank line": full[:len(full)-1],
+		"after an event line only":       "event: message\n",
+		"after an error event line only": "event: error\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := newSSEServer(t, []string{twoChunks(t)[0], last}, false)
 			_, err := tsClient(srv.URL).TTS.ConvertWithTimestamps(context.Background(), &ConvertParams{Text: "Hi"})
 			var streamErr *TTSStreamError
-			if !errors.As(err, &streamErr) || !strings.Contains(err.Error(), "ended in the middle of an event") {
+			if !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamIncomplete || !strings.Contains(err.Error(), "ended in the middle of an event") {
 				t.Fatalf("err = %v; want a *TTSStreamError for a stream cut inside an event", err)
 			}
 		})
@@ -493,5 +511,267 @@ func TestParseTimestampEvent_MissingFieldsReadAsPython(t *testing.T) {
 	}
 	if !reflect.DeepEqual(event, TTSTimestampEvent{Audio: []byte{}}) {
 		t.Errorf("event = %+v", event)
+	}
+	// Values are not checked against ranges: that is the server's part.
+	event, err = parseTimestampEvent(`{"audio_base64":"","chunk_seq":-1,"chunk_audio_offset_sec":-0.5}`)
+	if err != nil || event.ChunkSeq != -1 || event.ChunkAudioOffsetSec != -0.5 {
+		t.Errorf("event = %+v, err = %v", event, err)
+	}
+}
+
+func TestSSEDecoder_CRLFSplitThenBlankLF(t *testing.T) {
+	var d sseDecoder
+	var got []sseEvent
+	for _, part := range []string{`data: {"audio_base64":"QQ=="}` + "\r", "\n", "\n"} {
+		got = append(got, d.feed([]byte(part))...)
+	}
+	if !reflect.DeepEqual(got, []sseEvent{{"message", `{"audio_base64":"QQ=="}`}}) || d.endedInsideEvent() {
+		t.Errorf("got %v, inside an event: %v", got, d.endedInsideEvent())
+	}
+}
+
+func TestSSEDecoder_MixedEndingsBytewise(t *testing.T) {
+	body := []byte("event: message\r\ndata: a\r\r\ndata: b\n\r\nevent: error\rdata: x\n\ndata: y\r\n\n")
+	want := []sseEvent{{"message", "a"}, {"message", "b"}, {"error", "x"}, {"message", "y"}}
+	var d sseDecoder
+	var got []sseEvent
+	for _, c := range body {
+		got = append(got, d.feed([]byte{c})...)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("byte by byte: %v", got)
+	}
+	for i := 0; i <= len(body); i++ {
+		for j := i; j <= len(body); j += 3 {
+			var d sseDecoder
+			got := append(append(d.feed(body[:i]), d.feed(body[i:j])...), d.feed(body[j:])...)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("split at %d and %d: %v", i, j, got)
+			}
+		}
+	}
+}
+
+func TestSSEDecoder_LargeEventInLinearTime(t *testing.T) {
+	// 16 MiB of base64 in 4 KiB reads: a decoder that rescans the unfinished
+	// line on every read needs many seconds for this.
+	audio := strings.Repeat("A", 16<<20)
+	body := []byte(`data: {"audio_base64":"` + audio + `"}` + "\n\n")
+	started := time.Now()
+	var d sseDecoder
+	var events []sseEvent
+	for i := 0; i < len(body); i += 4 << 10 {
+		events = append(events, d.feed(body[i:min(i+4<<10, len(body))])...)
+	}
+	if len(events) != 1 {
+		t.Fatalf("%d events", len(events))
+	}
+	event, err := parseTimestampEvent(events[0].data)
+	if err != nil || len(event.Audio) != 12<<20 {
+		t.Fatalf("audio = %d bytes, err = %v", len(event.Audio), err)
+	}
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Errorf("took %v", elapsed)
+	}
+}
+
+// oneWriteServer sends all frames in one write and keeps the response open.
+func oneWriteServer(t *testing.T, frames []string) *sseServer {
+	s := &sseServer{closed: make(chan struct{}, 8)}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() { s.closed <- struct{}{} }()
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("X-Fish-Trace-Id", "trace-1")
+		_, _ = io.WriteString(w, strings.Join(frames, ""))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestTTSTimestamps_NothingAfterClose(t *testing.T) {
+	for name, frames := range map[string][]string{
+		"a received event":       twoChunks(t),
+		"a received error event": {twoChunks(t)[0], "event: error\ndata: x\n\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := oneWriteServer(t, frames)
+			stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !stream.Next() {
+				t.Fatal(stream.Err())
+			}
+			_ = stream.Close()
+			if stream.Next() || stream.Err() != nil {
+				t.Errorf("after Close: Next true or Err = %v", stream.Err())
+			}
+			srv.waitClosed(t)
+		})
+	}
+}
+
+func TestTTSTimestamps_NothingAfterCancel(t *testing.T) {
+	srv := oneWriteServer(t, twoChunks(t))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(ctx, &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stream.Next() {
+		t.Fatal(stream.Err())
+	}
+	cancel()
+	if stream.Next() || !errors.Is(stream.Err(), context.Canceled) {
+		t.Errorf("after cancel: Next true or Err = %v", stream.Err())
+	}
+	srv.waitClosed(t)
+}
+
+func TestTTSTimestamps_CollectInterruptedByClose(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t)[:1], true)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(50*time.Millisecond, func() { _ = stream.Close() })
+	result, err := stream.Collect()
+	var streamErr *TTSStreamError
+	if result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamClosed {
+		t.Fatalf("result = %v, err = %v; want a closed *TTSStreamError", result, err)
+	}
+	if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+		t.Error("the error has no trace id")
+	}
+	srv.waitClosed(t)
+}
+
+func TestTTSTimestamps_CollectAfterCloseIsAnError(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t), true)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	var streamErr *TTSStreamError
+	if result, err := stream.Collect(); result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamClosed {
+		t.Errorf("result = %v, err = %v; want a closed *TTSStreamError", result, err)
+	}
+}
+
+func TestTTSTimestamps_CollectIsTheOnlyReader(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t)[:1], true)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collected := make(chan error, 1)
+	go func() {
+		_, err := stream.Collect()
+		collected <- err
+	}()
+	time.Sleep(30 * time.Millisecond)
+	if stream.Next() {
+		t.Error("Next returned true while Collect runs")
+	}
+	if _, err := stream.Collect(); err == nil || !strings.Contains(err.Error(), "Collect was already called") {
+		t.Errorf("second Collect: err = %v", err)
+	}
+	_ = stream.Close()
+	if err := <-collected; err == nil {
+		t.Error("Collect succeeded")
+	}
+}
+
+func TestTTSTimestamps_CollectWithNextRefused(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t), false)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.misused.Store(true) // as by a Next from another goroutine while Collect reads
+	if _, err := stream.Collect(); err == nil || !strings.Contains(err.Error(), "Collect is then the only reader") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestTTSTimestamps_NotAnEventStream(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status      int
+		contentType string
+		body        string
+	}{
+		"200 application/json": {200, "application/json", `{"message":"failed"}` + "\n"},
+		"200 text/html":        {200, "text/html", "<html>proxy error</html>\n"},
+		"204":                  {204, "", ""},
+		"304":                  {304, "", ""},
+		"302 without Location": {302, "text/plain", "busy\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			closed := make(chan struct{}, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer func() { closed <- struct{}{} }()
+				_, _ = io.ReadAll(r.Body)
+				if tc.contentType != "" {
+					w.Header().Set("Content-Type", tc.contentType)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+				w.(http.Flusher).Flush()
+				if tc.status == 200 {
+					<-r.Context().Done() // held open: the SDK must close it
+				}
+			}))
+			defer srv.Close()
+			stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+			var apiErr *APIError
+			if stream != nil || !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status || !strings.Contains(err.Error(), "not an event stream") {
+				t.Fatalf("stream = %v, err = %v", stream, err)
+			}
+			if apiErr.Body != tc.body {
+				t.Errorf("body = %q, want %q", apiErr.Body, tc.body)
+			}
+			select {
+			case <-closed:
+			case <-time.After(3 * time.Second):
+				t.Fatal("the connection was not closed")
+			}
+		})
+	}
+}
+
+func TestTTSTimestamps_MediaTypeParametersAndCase(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "Text/Event-Stream; charset=utf-8")
+		_, _ = io.WriteString(w, strings.Join(twoChunks(t), ""))
+	}))
+	defer srv.Close()
+	result, err := tsClient(srv.URL).TTS.ConvertWithTimestamps(context.Background(), &ConvertParams{Text: "Hi"})
+	if err != nil || string(result.Audio) != "aabbccdd" {
+		t.Errorf("result = %+v, err = %v", result, err)
+	}
+}
+
+func TestTTSTimestamps_EventsAreTheCallers(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t), false)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	for stream.Next() {
+		if a := stream.Event().Alignment; a != nil {
+			a.Segments[0].Text = "changed"
+			a.Segments[0].Start = 99
+		}
+	}
+	want := []TTSTimestampSegment{{"Hello", 0, 0.4}, {"world", 0.5, 1.9}, {"Bye", 2.1, 2.6}}
+	if got := stream.Segments(); !reflect.DeepEqual(got, want) {
+		t.Errorf("segments = %v, want %v", got, want)
 	}
 }

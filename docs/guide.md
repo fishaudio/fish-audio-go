@@ -270,9 +270,10 @@ if err := stream.Err(); err != nil {
 }
 ```
 
-- Call `Segments()` again after each event instead of keeping an earlier copy: later events can still correct the last entries.
-- `Close`, from any goroutine, or cancelling `ctx` stops the stream and frees the connection. `Collect()` returns the same result as `ConvertWithTimestamps`; call it instead of `Next`, not after.
-- An error the API reports inside the stream, an event the SDK cannot read, or a stream that stops in the middle of an event ends it with a `*fishaudio.TTSStreamError` from `Err()`, whose `Header` holds `x-fish-trace-id`. A lost connection or a cancelled `ctx` gives the read error, as on `Stream`.
+- Call `Segments()` again after each event instead of keeping an earlier copy: later events can still correct the last entries. An event is yours to change; that does not change `Segments()`.
+- `Close`, from any goroutine, or cancelling `ctx` stops the stream and frees the connection; `Next` returns false after it, also for events already received. `Collect()` returns the same result as `ConvertWithTimestamps`; call it instead of `Next`, not after. Called after `Next`, it returns an error and leaves the stream open, so still close it. A stream closed before its end never gives a result from `Collect()`.
+- When the stream fails after the response headers, `Err()` (or `Collect`) returns a `*fishaudio.TTSStreamError` whose `Kind` tells what happened: `TTSStreamServerError` (the API reported an error inside the stream), `TTSStreamMalformedEvent` (an event the SDK cannot read), `TTSStreamIncomplete` (the stream stopped in the middle of an event) or `TTSStreamClosed` (`Collect` on a stream closed before its end). Its `Header` holds `x-fish-trace-id`. A lost connection or a cancelled `ctx` gives the read error, as on `Stream`. An answer that is not an event stream is an `*fishaudio.APIError` with its `StatusCode`, from the call.
+- Both are sent once, as `Stream` is: the SDK does not send them again on 408, 429, 5xx or a lost connection, whatever `WithMaxRetries` says; `net/http` itself follows a 307 or 308 redirect with the same body. Sending one again yourself after the synthesis began can bill it twice.
 
 [Learn more](https://docs.fish.audio/features/text-to-speech)
 
@@ -1041,7 +1042,7 @@ fmt.Printf("%d of %d passed\n", batch.Passed, batch.RunCount)
 
 ### Retries, timeouts and errors
 
-The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. Most writes are sent once. If the connection is lost after a write went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again; with an `ImportID`, a repeat answers 409), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. When the effect of a second request is unknown, the error says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind.
+The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. Most writes are sent once. If the connection is lost after a write went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again; with an `ImportID`, a repeat answers 409), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. When the effect of a second request is unknown, the error says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `TTS.ConvertWithTimestamps`, `TTS.StreamWithTimestamps`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind.
 
 `client.Agents.Calls.Create` and `client.Agents.Campaigns.Create` use the same `Idempotency-Key` on every attempt of a request, so a retry never dials twice or creates a second campaign. Pass `RequestOptions{IdempotencyKey: fishaudio.Value(key)}` to keep the key across your own retries.
 
@@ -1091,7 +1092,7 @@ fmt.Println("API credit:", credits.Credit) // a decimal number in a string
 
 ## Timeouts and long audio
 
-By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`) is limited per wait, not in total:
+By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`, `TTS.StreamWithTimestamps`, `TTS.ConvertWithTimestamps`) is limited per wait, not in total:
 
 - The final response headers must arrive within `DefaultTimeout` (240 s): connecting, sending the request, redirects and waiting for the headers (and reading the body of an error response, which keeps its status error).
 - Once audio is coming, there is no limit on the total: a 30-minute chapter that takes 6 minutes to generate finishes with the default client, as long as each read of the audio returns within 240 s.
