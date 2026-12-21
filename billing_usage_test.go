@@ -72,6 +72,32 @@ func TestAccountService_GetBillingUsage_SendsSKUAndIncludeEmptyDaysTrue(t *testi
 	}
 }
 
+// Each parameter alone, with values other than the test above: a parameter
+// that is hard-coded, or sent only alongside another, fails here.
+func TestAccountService_GetBillingUsage_SendsEachParameterAlone(t *testing.T) {
+	yes := true
+	for _, c := range []struct {
+		params *GetBillingUsageParams
+		want   string
+	}{
+		{&GetBillingUsageParams{From: "2026-11-02"}, "from=2026-11-02"},
+		{&GetBillingUsageParams{To: "2026-11-03"}, "to=2026-11-03"},
+		{&GetBillingUsageParams{GroupBy: BillingUsageGroupBySKU}, "group_by=sku"},
+		{&GetBillingUsageParams{Product: "asr"}, "product=asr"},
+		{&GetBillingUsageParams{Model: "transcribe-2"}, "model=transcribe-2"},
+		{&GetBillingUsageParams{IncludeEmptyDays: &yes}, "include_empty_days=true"},
+	} {
+		var seen http.Request
+		client := billingUsageServer(t, &seen)
+		if _, err := client.Account.GetBillingUsage(context.Background(), c.params); err != nil {
+			t.Fatalf("GetBillingUsage(%+v) error = %v", c.params, err)
+		}
+		if got := seen.URL.RawQuery; got != c.want {
+			t.Errorf("GetBillingUsage(%+v) query = %q, want %q", c.params, got, c.want)
+		}
+	}
+}
+
 func TestAccountService_GetBillingUsage_SendsEveryParameterByItsWireName(t *testing.T) {
 	var seen http.Request
 	client := billingUsageServer(t, &seen)
@@ -201,7 +227,8 @@ func TestAccountService_GetBillingUsage_FieldsTheAPIMayLeaveOutHaveDefaults(t *t
 		t.Fatalf("GetBillingUsage() error = %v", err)
 	}
 	if usage.SchemaVersion != "1" || usage.Timezone != "UTC" || usage.InvoiceTimezone != "UTC" ||
-		usage.Currency != "USD" || usage.AmountUnit != "dollars" || len(usage.Days) != 0 {
+		usage.Currency != "USD" || usage.AmountUnit != "dollars" || len(usage.Days) != 0 ||
+		usage.Summary != (BillingUsageSummary{}) {
 		t.Errorf("usage = %+v", usage)
 	}
 	want := BillingUsagePricingBasis{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true}
@@ -217,7 +244,7 @@ func TestAccountService_GetBillingUsage_FieldsTheAPIMayLeaveOutHaveDefaults(t *t
 	}))
 	defer server.Close()
 	usage, err = NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)).Account.GetBillingUsage(context.Background(), nil)
-	if err != nil || usage.PricingBasis != nil {
+	if err != nil || usage.PricingBasis != nil || usage.Summary != (BillingUsageSummary{}) {
 		t.Errorf("GetBillingUsage() = %+v, %v; want a nil PricingBasis", usage, err)
 	}
 }
@@ -237,7 +264,9 @@ func TestAccountService_GetBillingUsage_DecodesValuesThatDifferFromDefaults(t *t
   "days": [{"date": "2026-12-16", "available": true, "source": "future_source", "is_partial": false, "last_changed_at": "2026-12-16T23:00:00Z",
     "cost_usd": "3.5", "covered_by_credits_usd": "1.25", "paid_from_balance_usd": "2", "overage_usd": "0.25", "net_of_credits_usd": "2.25",
     "items": [
-      {"product": "tts", "model": "s3-pro", "category": "voice", "sku": "tts:s3-pro", "unit": null, "pricing": "deferred_to_invoice",
+      {"product": "tts", "model": "s3-pro", "category": "voice", "sku": "tts:s3-pro", "unit": "characters", "pricing": "deferred_to_invoice",
+       "quantity": "1200", "cost_usd": "0", "covered_by_credits_usd": "0", "paid_from_balance_usd": "0", "overage_usd": "0", "net_of_credits_usd": "0"},
+      {"product": "agent", "model": "agent-1", "category": null, "sku": "agent:agent-1", "unit": null, "pricing": "metered",
        "quantity": null, "cost_usd": "1.5", "covered_by_credits_usd": "1.25", "paid_from_balance_usd": "0", "overage_usd": "0.25", "net_of_credits_usd": "0.25"},
       {"product": "asr", "model": "transcribe-2", "category": null, "sku": "asr:transcribe-2", "unit": "seconds", "pricing": "future_pricing",
        "quantity": "12345678901234567890.0000000000000000001", "cost_usd": "2", "covered_by_credits_usd": "0", "paid_from_balance_usd": "2", "overage_usd": "0", "net_of_credits_usd": "2"}
@@ -264,7 +293,11 @@ func TestAccountService_GetBillingUsage_DecodesValuesThatDifferFromDefaults(t *t
 			CostUSD: s("3.5"), CoveredByCreditsUSD: s("1.25"), PaidFromBalanceUSD: s("2"), OverageUSD: s("0.25"), NetOfCreditsUSD: s("2.25"),
 			Items: []BillingUsageItem{
 				{
-					Product: "tts", Model: s("s3-pro"), Category: s("voice"), SKU: s("tts:s3-pro"), Pricing: "deferred_to_invoice",
+					Product: "tts", Model: s("s3-pro"), Category: s("voice"), SKU: s("tts:s3-pro"), Unit: s("characters"), Pricing: "deferred_to_invoice",
+					Quantity: s("1200"), CostUSD: "0", CoveredByCreditsUSD: s("0"), PaidFromBalanceUSD: s("0"), OverageUSD: s("0"), NetOfCreditsUSD: s("0"),
+				},
+				{
+					Product: "agent", Model: s("agent-1"), SKU: s("agent:agent-1"), Pricing: "metered",
 					CostUSD: "1.5", CoveredByCreditsUSD: s("1.25"), PaidFromBalanceUSD: s("0"), OverageUSD: s("0.25"), NetOfCreditsUSD: s("0.25"),
 				},
 				{
@@ -297,7 +330,8 @@ func TestAccountService_GetBillingUsage_MissingScopeIsPermissionError(t *testing
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL))
 	usage, err := client.Account.GetBillingUsage(context.Background(), nil)
 	var permission *PermissionError
-	if usage != nil || !errors.As(err, &permission) || permission.StatusCode != http.StatusForbidden {
+	if usage != nil || !errors.As(err, &permission) || permission.StatusCode != http.StatusForbidden ||
+		permission.Reason != "api_key_scope_forbidden" {
 		t.Fatalf("GetBillingUsage() = %v, %v; want a *PermissionError", usage, err)
 	}
 }

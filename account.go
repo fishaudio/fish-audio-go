@@ -95,7 +95,8 @@ type BillingUsagePricingBasis struct {
 	Credits string `json:"credits"`
 	// InvoiceAuthoritative is always true: the invoice is authoritative.
 	InvoiceAuthoritative bool `json:"invoice_authoritative"`
-	// Description is the rules above in words.
+	// Description is the rules above in words; "" when the API leaves it out
+	// (the schema's default text is not copied).
 	Description string `json:"description,omitempty"`
 }
 
@@ -162,7 +163,8 @@ type BillingUsageItem struct {
 	Unit *string `json:"unit"`
 	// Pricing is "metered", "included_free" or "deferred_to_invoice".
 	Pricing string `json:"pricing"`
-	// Quantity is the delivered quantity in Unit, a decimal string.
+	// Quantity is the refund-adjusted quantity in Unit, an exact decimal
+	// string; nil when unavailable or mixed across units.
 	Quantity            *string `json:"quantity"`
 	CostUSD             string  `json:"cost_usd"`
 	CoveredByCreditsUSD *string `json:"covered_by_credits_usd"`
