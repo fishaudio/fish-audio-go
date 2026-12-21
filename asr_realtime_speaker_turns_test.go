@@ -38,8 +38,13 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 		{"type": "committed", "turn_index": 3, "text": "Okay.", "reason": "eot", "user_turn": true, "speaker_turns": []msg{}},
 		// Not requested, or diarize off: no list.
 		{"type": "committed", "turn_index": 4, "text": "Okay.", "reason": "eot", "user_turn": true},
+		// Turn 5: neither scored nor timed.
+		{"type": "draft", "turn_index": 5, "text": "<|speaker:0|> Bye.", "settled_text": "",
+			"speaker_turns": []msg{{"speaker": "speaker:0", "new": false}}},
+		{"type": "committed", "turn_index": 5, "text": "<|speaker:0|> Bye.", "reason": "eot", "user_turn": true,
+			"speaker_turns": []msg{{"speaker": "speaker:0", "text": "Bye.", "new": false}}},
 	}
-	sent := make(chan msg, 3)
+	sent := make(chan msg, 4)
 	f := newFakeASRServer(t, func(c *fakeASRConn) {
 		config := c.start()
 		if config == nil {
@@ -68,8 +73,12 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 	stream := mustStream(t, f, context.Background(), audio, &ASRRealtimeParams{
 		Model: ASRModelTranscribeStream1, Results: &ASRResults{SpeakerTurns: Bool(false)},
 	})
-	for _, on := range []bool{true, false} {
-		if err := stream.Configure(&ASRConfigureParams{Results: &ASRResults{SpeakerTurns: Bool(on)}}); err != nil {
+	for _, results := range []*ASRResults{
+		{SpeakerTurns: Bool(true)},
+		{SpeakerTurns: Bool(false)},
+		{Diarize: Bool(false), SpeakerTurns: Bool(true)},
+	} {
+		if err := stream.Configure(&ASRConfigureParams{Results: results}); err != nil {
 			t.Fatalf("Configure() error = %v", err)
 		}
 	}
@@ -78,7 +87,8 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 	if err := stream.Err(); err != nil {
 		t.Fatalf("Err() = %v", err)
 	}
-	for _, want := range []msg{{"speaker_turns": false}, {"speaker_turns": true}, {"speaker_turns": false}} {
+	for _, want := range []msg{{"speaker_turns": false}, {"speaker_turns": true}, {"speaker_turns": false},
+		{"diarize": false, "speaker_turns": true}} {
 		if got := <-sent; !reflect.DeepEqual(got, want) {
 			t.Errorf("results sent = %v, want %v", got, want)
 		}
@@ -107,6 +117,10 @@ func TestASRRealtime_SpeakerTurns(t *testing.T) {
 		&ASREagerEndOfTurnEvent{Seq: 7, TurnIndex: 3, Text: "Okay.", SpeakerTurns: []ASREagerSpeakerTurn{}},
 		&ASRCommittedEvent{Seq: 8, TurnIndex: 3, Text: "Okay.", Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{}},
 		&ASRCommittedEvent{Seq: 9, TurnIndex: 4, Text: "Okay.", Reason: "eot", UserTurn: true},
+		&ASRDraftEvent{Seq: 10, TurnIndex: 5, Text: "<|speaker:0|> Bye.", SpeakerTurns: []ASRDraftSpeakerTurn{{Speaker: "speaker:0"}}},
+		&ASRCommittedEvent{Seq: 11, TurnIndex: 5, Text: "<|speaker:0|> Bye.", Reason: "eot", UserTurn: true, SpeakerTurns: []ASRCommittedSpeakerTurn{
+			{Speaker: "speaker:0", Text: "Bye."},
+		}},
 	}
 	if len(events) != len(want)+2 {
 		t.Fatalf("got %d events (%v), want %d", len(events), eventTypes(events), len(want)+2)

@@ -327,6 +327,16 @@ func TestASRRealtime_ConfigMessage(t *testing.T) {
 				"language_hints": []interface{}{"en"}},
 		},
 		{
+			// speaker_turns is accepted with diarize false.
+			name: "speaker_turns true with diarize false",
+			params: &ASRRealtimeParams{
+				Results: &ASRResults{Diarize: Bool(false), SpeakerTurns: Bool(true)},
+			},
+			want: msg{"type": "config",
+				"audio":   msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results": msg{"diarize": false, "speaker_turns": true}},
+		},
+		{
 			name: "speaker_turns true on transcribe-stream-1",
 			params: &ASRRealtimeParams{
 				Model:   ASRModelTranscribeStream1,
@@ -381,9 +391,21 @@ func TestASRRealtime_ConfigMessage(t *testing.T) {
 				c.serve2()
 			})
 			stream := mustStream(t, f, context.Background(), audioOf(), tt.params)
-			collect(t, stream)
+			events := collect(t, stream)
 			if config := <-got; !reflect.DeepEqual(config, tt.want) {
 				t.Errorf("config =\n %v\nwant\n %v", config, tt.want)
+			}
+			// The fake server echoes speaker_turns as asked.
+			if tt.params != nil && tt.params.Results != nil && tt.params.Results.SpeakerTurns != nil {
+				r := tt.params.Results
+				started, _ := events[0].(*ASRSessionStartedEvent)
+				var results msg
+				if started != nil {
+					results = normalize(started.Config["results"])
+				}
+				if started == nil || results["speaker_turns"] != *r.SpeakerTurns {
+					t.Errorf("session_started results = %v, want speaker_turns %v", results, *r.SpeakerTurns)
+				}
 			}
 		})
 	}
