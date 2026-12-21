@@ -12537,16 +12537,17 @@ type KnowledgeSource struct {
 	RevisionNumber int `json:"revision_number"`
 	// The web page this source was imported from; null for a source made from an
 	// uploaded file. Its text is what the page held when it was last read, and
-	// Refresh Knowledge Source reads it again.
+	// Agents.Knowledge.Sources.Refresh reads it again.
 	SourceURL Opt[string] `json:"source_url"`
 	// When the web page at source_url was last read, whether or not its text had
 	// changed. Null for a source made from a file.
 	LastFetchedAt Opt[string] `json:"last_fetched_at"`
 	// How often the web page at source_url is read again by itself. off (the
-	// default) reads it only when Refresh Knowledge Source is called. While it is
-	// daily or weekly, sessions use the source's newest text without the agent
-	// being published again: see knowledge_base.knowledge_sources[].follows_latest
-	// on the agent config. Always off for a source made from a file.
+	// default) reads it only when Agents.Knowledge.Sources.Refresh is called.
+	// While it is daily or weekly, sessions use the source's newest text without
+	// the agent being published again: see
+	// knowledge_base.knowledge_sources[].follows_latest on the agent config.
+	// Always off for a source made from a file.
 	RefreshFrequency Opt[KnowledgeSourceRefreshFrequency] `json:"refresh_frequency"`
 	// When the page is read next by the automatic refresh. Null while
 	// refresh_frequency is off, and while the refresh is paused after five failed
@@ -12610,16 +12611,17 @@ type KnowledgeSourceSummary struct {
 	RevisionNumber int `json:"revision_number"`
 	// The web page this source was imported from; null for a source made from an
 	// uploaded file. Its text is what the page held when it was last read, and
-	// Refresh Knowledge Source reads it again.
+	// Agents.Knowledge.Sources.Refresh reads it again.
 	SourceURL Opt[string] `json:"source_url"`
 	// When the web page at source_url was last read, whether or not its text had
 	// changed. Null for a source made from a file.
 	LastFetchedAt Opt[string] `json:"last_fetched_at"`
 	// How often the web page at source_url is read again by itself. off (the
-	// default) reads it only when Refresh Knowledge Source is called. While it is
-	// daily or weekly, sessions use the source's newest text without the agent
-	// being published again: see knowledge_base.knowledge_sources[].follows_latest
-	// on the agent config. Always off for a source made from a file.
+	// default) reads it only when Agents.Knowledge.Sources.Refresh is called.
+	// While it is daily or weekly, sessions use the source's newest text without
+	// the agent being published again: see
+	// knowledge_base.knowledge_sources[].follows_latest on the agent config.
+	// Always off for a source made from a file.
 	RefreshFrequency Opt[KnowledgeSourceSummaryRefreshFrequency] `json:"refresh_frequency"`
 	// When the page is read next by the automatic refresh. Null while
 	// refresh_frequency is off, and while the refresh is paused after five failed

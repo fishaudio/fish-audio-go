@@ -249,6 +249,17 @@ func TestAgents_NewResponseFieldsDecode(t *testing.T) {
 		t.Errorf("contact %+v", contact)
 	}
 
+	var full CampaignContact
+	if err := json.Unmarshal([]byte(`{"id":"c1","timezone":"Asia/Taipei","resolved_timezone":"America/New_York"}`), &full); err != nil {
+		t.Fatal(err)
+	}
+	if tz, _ := full.Timezone.Get(); tz != "Asia/Taipei" {
+		t.Errorf("campaign contact timezone %+v", full.Timezone)
+	}
+	if tz, _ := full.ResolvedTimezone.Get(); tz != "America/New_York" {
+		t.Errorf("campaign contact resolved_timezone %+v", full.ResolvedTimezone)
+	}
+
 	var snapshot AgentKnowledgeSourceSnapshot
 	if err := json.Unmarshal([]byte(`{"knowledge_source_id":"s1","revision_number":3,"follows_latest":true}`), &snapshot); err != nil {
 		t.Fatal(err)
@@ -380,5 +391,21 @@ func TestAgents_KnowledgeSourceRenameLeavesRefreshFrequencyOut(t *testing.T) {
 	body := rec.get()[0].body
 	if strings.Contains(body, "refresh_frequency") || !strings.Contains(body, "name=\"name\"\r\n\r\nfaq\r\n") {
 		t.Errorf("want name and no refresh_frequency:\n%s", body)
+	}
+}
+
+// A typed frequency-only update sends one form field, refresh_frequency.
+func TestAgents_KnowledgeSourceUpdateSendsOnlyRefreshFrequency(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, webSourceJSON))
+	_, err := client.Agents.Knowledge.Sources.Update(context.Background(), "s1",
+		&KnowledgeSourcesUpdateParams{RefreshFrequency: Value("weekly")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rec.get()[0]
+	if r.method != "PATCH" || r.path != "/v1/agent/knowledge-sources/s1" ||
+		strings.Count(r.body, "Content-Disposition: form-data;") != 1 ||
+		!strings.Contains(r.body, "Content-Disposition: form-data; name=\"refresh_frequency\"\r\n\r\nweekly\r\n") {
+		t.Errorf("sent %s %s, want one part refresh_frequency=weekly:\n%s", r.method, r.path, r.body)
 	}
 }

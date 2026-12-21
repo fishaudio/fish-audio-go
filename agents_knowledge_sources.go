@@ -77,9 +77,9 @@ func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *Know
 // the request and its text becomes the source's content; name defaults to the
 // page's title, and source_url keeps the address. Send refresh_frequency
 // (daily or weekly) to have the page read again by itself; without it the
-// source changes only when Refresh Knowledge Source is called. Page imports
-// and refreshes together are limited to 120 a minute per team (429). To upload
-// a file instead, use Create.
+// source changes only when Agents.Knowledge.Sources.Refresh is called. Page
+// imports and refreshes together are limited to 120 a minute per team (429).
+// To upload a file instead, use Create.
 //
 // To import a whole website, call this once per page, a second or so apart.
 //
@@ -141,8 +141,8 @@ func (s *AgentsKnowledgeSourcesService) Get(ctx context.Context, sourceID string
 //
 // A source imported from a web page (source_url is set) can be renamed and
 // moved, but not given a file: sending source returns 400. Its content changes
-// through Refresh Knowledge Source, or by itself when refresh_frequency is
-// daily or weekly.
+// through Agents.Knowledge.Sources.Refresh, or by itself when
+// refresh_frequency is daily or weekly.
 func (s *AgentsKnowledgeSourcesService) Update(ctx context.Context, sourceID string, params *KnowledgeSourcesUpdateParams, opts ...RequestOptions) (*KnowledgeSource, error) {
 	var out KnowledgeSource
 	if err := s.client.sendOp(ctx, &operation{
