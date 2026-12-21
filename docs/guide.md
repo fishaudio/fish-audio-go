@@ -224,6 +224,56 @@ if err := os.WriteFile("hello.mp3", audio, 0644); err != nil {
 }
 ```
 
+**Word timestamps:**
+
+`ConvertWithTimestamps` returns the audio together with the time each word is spoken, for captions, highlighting words during playback, or editing on a timeline. It takes the same params as `Convert` and calls [`POST /v1/tts/stream/with-timestamp`](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps).
+
+```go
+result, err := client.TTS.ConvertWithTimestamps(ctx, &fishaudio.ConvertParams{
+	Text: "Hello! Welcome to Fish Audio.",
+})
+if err != nil {
+	log.Fatal(err)
+}
+// result.Audio is the whole MP3 file.
+for _, s := range result.Segments {
+	fmt.Printf("%.2f-%.2f  %s\n", s.Start, s.End, s.Text)
+}
+if d, ok := result.Duration.Get(); ok {
+	fmt.Printf("%.2f seconds\n", d)
+}
+```
+
+- `Start` and `End` are seconds from the start of `result.Audio`, also for long text that is generated in several chunks.
+- A segment is usually one word without punctuation; text without spaces, such as Chinese, comes one character per segment. When the API cannot time the text (only punctuation, or a sound tag such as `[sigh]`), the audio is complete but `Segments` is empty and `Duration` is absent.
+
+To use audio and timings while they arrive, call `StreamWithTimestamps`. Each event carries the next piece of audio in `Event().Audio`, which can be empty, and `Segments()` returns the timings received so far:
+
+```go
+stream, err := client.TTS.StreamWithTimestamps(ctx, &fishaudio.StreamParams{
+	Text:   "A long passage...",
+	Format: fishaudio.AudioFormatOpus,
+})
+if err != nil {
+	log.Fatal(err)
+}
+defer stream.Close()
+for stream.Next() {
+	_ = stream.Event().Audio // play or save it here
+	if segments := stream.Segments(); len(segments) > 0 {
+		latest := segments[len(segments)-1]
+		fmt.Printf("timed up to %.2f s: %s\n", latest.End, latest.Text)
+	}
+}
+if err := stream.Err(); err != nil {
+	log.Fatal(err)
+}
+```
+
+- Call `Segments()` again after each event instead of keeping an earlier copy: later events can still correct the last entries.
+- `Close`, from any goroutine, or cancelling `ctx` stops the stream and frees the connection. `Collect()` returns the same result as `ConvertWithTimestamps`; call it instead of `Next`, not after.
+- An error the API reports inside the stream, an event the SDK cannot read, or a stream that stops in the middle of an event ends it with a `*fishaudio.TTSStreamError` from `Err()`, whose `Header` holds `x-fish-trace-id`. A lost connection or a cancelled `ctx` gives the read error, as on `Stream`.
+
 [Learn more](https://docs.fish.audio/features/text-to-speech)
 
 ### Speech-to-Text
