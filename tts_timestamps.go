@@ -481,12 +481,7 @@ func (s *TTSTimestampStream) Close() error {
 	s.mu.Lock()
 	s.endLocked(nil, false)
 	s.mu.Unlock()
-	err := s.closeBody()
-	var timeout *audioTimeoutError
-	if errors.As(err, &timeout) {
-		return s.streamError(TTSStreamClosed, "text-to-speech stream did not close in time: "+err.Error(), err)
-	}
-	return err
+	return s.closeBody()
 }
 
 // timeline keeps the newest timing snapshot of every text chunk.
