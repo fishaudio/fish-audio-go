@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -29,7 +30,9 @@ const billingUsageReport = `{
     {"date": "2026-12-16", "available": true, "source": "ledger", "is_partial": true, "last_changed_at": "2026-12-16T23:10:00Z",
      "cost_usd": "12.024540266667", "covered_by_credits_usd": "0.58822475", "paid_from_balance_usd": "11.436315516667", "overage_usd": "0", "net_of_credits_usd": "11.436315516667",
      "items": [{"product": "tts", "model": null, "category": null, "sku": null, "unit": "bytes", "pricing": "included_free",
-       "quantity": "1518", "cost_usd": "0", "covered_by_credits_usd": "0", "paid_from_balance_usd": "0", "overage_usd": "0", "net_of_credits_usd": "0"}]}
+       "quantity": "1518", "cost_usd": "0", "covered_by_credits_usd": "0", "paid_from_balance_usd": "0", "overage_usd": "0", "net_of_credits_usd": "0"},
+      {"product": "tts", "model": null, "category": null, "sku": null, "unit": "bytes", "pricing": "metered",
+       "quantity": "80166935", "cost_usd": "12.024540266667", "covered_by_credits_usd": "0.58822475", "paid_from_balance_usd": "11.436315516667", "overage_usd": "0", "net_of_credits_usd": "11.436315516667"}]}
   ]
 }`
 
@@ -121,6 +124,84 @@ func TestAccountService_GetBillingUsage_KeepsNullAmountsNil(t *testing.T) {
 	}
 }
 
+func TestAccountService_GetBillingUsage_DecodesEveryField(t *testing.T) {
+	var seen http.Request
+	client := billingUsageServer(t, &seen)
+	usage, err := client.Account.GetBillingUsage(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	s := func(v string) *string { return &v }
+	want := &BillingUsage{
+		SchemaVersion: "1", TeamID: "team_1", From: "2026-12-14", To: "2026-12-16",
+		Timezone: "UTC", InvoiceTimezone: "UTC", Currency: "USD", AmountUnit: "dollars",
+		PricingBasis: BillingUsagePricingBasis{
+			Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true, Description: "d",
+		},
+		AsOf:    "2026-12-16T23:10:00Z",
+		Summary: BillingUsageSummary{CostUSD: s("12.038940266667")},
+		Days: []BillingUsageDay{
+			{Date: "2026-12-14", Items: []BillingUsageItem{}},
+			{
+				Date: "2026-12-15", Available: true, Source: s("legacy_stats"), LastChangedAt: s("2026-12-16T00:31:04Z"),
+				CostUSD: s("0.0144"),
+				Items: []BillingUsageItem{{
+					Product: "asr", Model: s("transcribe-1"), SKU: s("asr:transcribe-1"), Unit: s("seconds"),
+					Pricing: "metered", Quantity: s("144"), CostUSD: "0.0144",
+				}},
+			},
+			{
+				Date: "2026-12-16", Available: true, Source: s("ledger"), IsPartial: true, LastChangedAt: s("2026-12-16T23:10:00Z"),
+				CostUSD: s("12.024540266667"), CoveredByCreditsUSD: s("0.58822475"), PaidFromBalanceUSD: s("11.436315516667"),
+				OverageUSD: s("0"), NetOfCreditsUSD: s("11.436315516667"),
+				Items: []BillingUsageItem{
+					{
+						Product: "tts", Unit: s("bytes"), Pricing: "included_free", Quantity: s("1518"), CostUSD: "0",
+						CoveredByCreditsUSD: s("0"), PaidFromBalanceUSD: s("0"), OverageUSD: s("0"), NetOfCreditsUSD: s("0"),
+					},
+					{
+						Product: "tts", Unit: s("bytes"), Pricing: "metered", Quantity: s("80166935"), CostUSD: "12.024540266667",
+						CoveredByCreditsUSD: s("0.58822475"), PaidFromBalanceUSD: s("11.436315516667"), OverageUSD: s("0"),
+						NetOfCreditsUSD: s("11.436315516667"),
+					},
+				},
+			},
+		},
+	}
+	if !reflect.DeepEqual(usage, want) {
+		t.Errorf("usage =\n%+v\nwant\n%+v", usage, want)
+	}
+}
+
+func TestAccountService_GetBillingUsage_FieldsTheAPIMayLeaveOutHaveDefaults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"team_id": "team_1", "from": "2026-12-16", "to": "2026-12-16", "as_of": "2026-12-16T23:10:00Z",
+		  "pricing_basis": {"discounts": "after_discounts"},
+		  "summary": {"cost_usd": null, "covered_by_credits_usd": null, "paid_from_balance_usd": null, "overage_usd": null, "net_of_credits_usd": null}}`))
+	}))
+	defer server.Close()
+
+	usage, err := NewClient(WithAPIKey("test-key"), WithBaseURL(server.URL)).Account.GetBillingUsage(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("GetBillingUsage() error = %v", err)
+	}
+	if usage.SchemaVersion != "1" || usage.Timezone != "UTC" || usage.InvoiceTimezone != "UTC" ||
+		usage.Currency != "USD" || usage.AmountUnit != "dollars" || len(usage.Days) != 0 {
+		t.Errorf("usage = %+v", usage)
+	}
+	want := BillingUsagePricingBasis{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true}
+	if usage.PricingBasis != want {
+		t.Errorf("pricing basis = %+v, want %+v", usage.PricingBasis, want)
+	}
+}
+
+func TestBillingUsageGroupBy_WireValues(t *testing.T) {
+	if BillingUsageGroupBySKU != "sku" || BillingUsageGroupByProduct != "product" {
+		t.Errorf("group_by values = %q, %q", BillingUsageGroupBySKU, BillingUsageGroupByProduct)
+	}
+}
+
 func TestAccountService_GetBillingUsage_MissingScopeIsPermissionError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -148,16 +229,19 @@ func TestAccountService_GetBillingUsage_Live(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
+	// The last 7 completed UTC days: the API reads at most 730 days back.
+	today := time.Now().UTC()
+	from, to := today.AddDate(0, 0, -7).Format(time.DateOnly), today.AddDate(0, 0, -1).Format(time.DateOnly)
 	usage, err := NewClient(WithAPIKey(key)).Account.GetBillingUsage(ctx, &GetBillingUsageParams{
-		From: "2026-12-10", To: "2026-12-16", GroupBy: BillingUsageGroupByProduct,
+		From: from, To: to, GroupBy: BillingUsageGroupByProduct,
 	})
 	if err != nil {
 		t.Fatalf("GetBillingUsage() error = %v", err)
 	}
-	if usage.From != "2026-12-10" || usage.To != "2026-12-16" || usage.Currency != "USD" || len(usage.Days) != 7 {
+	if usage.From != from || usage.To != to || usage.Currency != "USD" || len(usage.Days) != 7 {
 		t.Fatalf("usage = %+v", usage)
 	}
-	if usage.Days[0].Date != "2026-12-10" {
+	if usage.Days[0].Date != from {
 		t.Errorf("first day = %q", usage.Days[0].Date)
 	}
 	for _, day := range usage.Days {

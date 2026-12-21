@@ -99,7 +99,8 @@ type BillingUsagePricingBasis struct {
 
 // BillingUsageSummary holds the totals over the requested days. A field is
 // nil when no requested day has data; the four funding fields are also nil
-// when a day in the range has no funding breakdown (Source "legacy_stats").
+// when an available day in the range has no funding breakdown (Source
+// "legacy_stats").
 type BillingUsageSummary struct {
 	// CostUSD is the metered usage cost after discounts, before credits or balance.
 	CostUSD *string `json:"cost_usd"`
@@ -205,10 +206,11 @@ func (s *AccountService) GetPackage(ctx context.Context) (*Package, error) {
 //
 // Example:
 //
-//	usage, err := client.Account.GetBillingUsage(ctx, &fishaudio.GetBillingUsageParams{
-//		From: "2026-12-01",
-//		To:   "2026-12-16",
-//	})
+//	// The last 30 UTC days up to today; set From and To for another range.
+//	usage, err := client.Account.GetBillingUsage(ctx, nil)
+//	if err != nil {
+//		return err
+//	}
 //	if usage.Summary.CostUSD != nil {
 //		fmt.Printf("Total: $%s\n", *usage.Summary.CostUSD)
 //	}
@@ -240,7 +242,19 @@ func (s *AccountService) GetBillingUsage(ctx context.Context, params *GetBilling
 		path += "?" + query.Encode()
 	}
 
-	var result BillingUsage
+	// The schema's defaults, for a field the API leaves out.
+	result := BillingUsage{
+		SchemaVersion:   "1",
+		Timezone:        "UTC",
+		InvoiceTimezone: "UTC",
+		Currency:        "USD",
+		AmountUnit:      "dollars",
+		PricingBasis: BillingUsagePricingBasis{
+			Discounts:            "after_discounts",
+			Credits:              "broken_out",
+			InvoiceAuthoritative: true,
+		},
+	}
 	if err := s.client.doJSONRequest(ctx, http.MethodGet, path, nil, &result, nil); err != nil {
 		return nil, err
 	}
