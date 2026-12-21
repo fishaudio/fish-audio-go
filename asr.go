@@ -88,7 +88,8 @@ const (
 	ASRModelTranscribeStream1 ASRModel = "transcribe-stream-1"
 	// ASRModelTranscribeStream2 is the recommended realtime model, and the
 	// default of ASRService.StreamWebSocket. It also takes ASRResults.TextFormat,
-	// ASRResults.PrimarySpeaker and ASRRealtimeParams.LanguageHints.
+	// ASRResults.PrimarySpeaker, ASRResults.Verbatim,
+	// ASRResults.DiarizationMode and ASRRealtimeParams.LanguageHints.
 	ASRModelTranscribeStream2 ASRModel = "transcribe-stream-2"
 )
 
