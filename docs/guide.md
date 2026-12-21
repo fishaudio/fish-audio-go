@@ -1020,7 +1020,7 @@ if err := resp.JSON(&models); err != nil {
 | `client.ASR`     | Speech recognition | `Transcribe()`, `StreamWebSocket()`      |
 | `client.Duplex`  | Duplex API       | `Converse()`; see [Duplex API](#duplex-api) |
 | `client.Voices`  | Voice management | `List()`, `Get()`, `Create()`, `Update()`, `Delete()` |
-| `client.Account` | Account info     | `GetCredits()`, `GetPackage()`           |
+| `client.Account` | Account info     | `GetCredits()`, `GetPackage()`, `GetBillingUsage()` (daily usage and cost of the whole team, with a `billing:read` key) |
 | `client.Auth`    | Tokens for browsers and apps | `Tokens.Create()`            |
 | `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, `Sessions.Delete()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
 | `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
