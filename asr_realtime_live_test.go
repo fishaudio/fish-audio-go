@@ -95,17 +95,17 @@ func TestASRRealtime_Stream2OptionsLive(t *testing.T) {
 	}
 	// A's two lines share one label and B's two lines another; which number
 	// each voice gets is up to the server.
+	segments := regexp.MustCompile(`<\|speaker:(\d+)\|>([^<]*)`).FindAllStringSubmatch(text, -1)
 	speakerOf := func(word string) string {
-		for _, turn := range strings.Split(text, " | ") {
-			if strings.Contains(strings.ToLower(turn), word) {
-				return strings.Join(regexp.MustCompile(`<\|speaker:\d+\|>`).FindAllString(turn, -1), "")
+		for _, m := range segments {
+			if strings.Contains(strings.ToLower(m[2]), word) {
+				return m[1]
 			}
 		}
 		return ""
 	}
 	a, b := speakerOf("calling"), speakerOf("delivery")
-	if strings.Count(a, "<|") != 1 || strings.Count(b, "<|") != 1 || a == b ||
-		speakerOf("new address") != a || speakerOf("oak") != b {
+	if a == "" || b == "" || a == b || speakerOf("new address") != a || speakerOf("oak") != b {
 		t.Errorf("pro: speakers of A's lines %q %q, of B's lines %q %q; want one label per voice, different",
 			a, speakerOf("new address"), b, speakerOf("oak"))
 	}

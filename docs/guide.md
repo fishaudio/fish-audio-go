@@ -346,7 +346,7 @@ if err := stream.Err(); err != nil {
 
 **Sending audio.** The SDK reads no audio before `StreamWebSocket` returns, so start the producer after it, as above. Each chunk belongs to the SDK once it is sent: send a new slice every time, not one buffer you read into again (`buf := make([]byte, n)` inside the loop, or copy). The session can end before your audio does; `stream.Done()` is closed then, and a producer that does not select on it blocks on its next send.
 
-**Speaker tags.** By default every transcript starts with a speaker tag, such as `<|speaker:0|> Hello.`, and a turn in which someone cuts in holds a tag for each speaker. Set `Results.Diarize` to `fishaudio.Bool(false)`, as above, for plain text. Optional booleans are pointers so that "not set" (the server default) differs from `false`; `fishaudio.Bool` makes one.
+**Speaker tags.** By default every transcript starts with a speaker tag, such as `<|speaker:0|> Hello.`; a turn in which someone cuts in can hold several. Set `Results.Diarize` to `fishaudio.Bool(false)`, as above, for plain text. Optional booleans are pointers so that "not set" (the server default) differs from `false`; `fishaudio.Bool` makes one.
 
 **Events.** Each event is its own type: `ASRSessionStartedEvent`, `ASRSpeechStartEvent`, `ASRUserTurnTakenEvent`, `ASRDraftEvent`, `ASREagerEndOfTurnEvent`, `ASRTurnResumedEvent`, `ASRUserBackchannelEvent`, `ASRCommittedEvent`, `ASRVADEvent`, `ASREOTProbEvent`, `ASRConfiguredEvent`, `ASRProgressEvent`, `ASRErrorEvent` (an error the session survived) and `ASRSessionDoneEvent`. Message types the SDK does not know are skipped.
 
