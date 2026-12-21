@@ -60,10 +60,10 @@ func TestAgents_DataRetentionUpdateSendsHoursOrNullOnce(t *testing.T) {
 	}
 }
 
-func TestAgents_AWebPageSourceIsAFormWithoutAFile(t *testing.T) {
+func TestAgents_CreateFromURLIsAFormWithoutAFile(t *testing.T) {
 	rec, client := newRecorder(t, reply(201, webSourceJSON))
-	got, err := client.Agents.Knowledge.Sources.Create(context.Background(), &KnowledgeSourcesCreateParams{
-		URL:              Value("https://example.com"),
+	got, err := client.Agents.Knowledge.Sources.CreateFromURL(context.Background(), &KnowledgeSourcesCreateFromURLParams{
+		URL:              "https://example.com",
 		RefreshFrequency: Value("daily"),
 	})
 	if err != nil {
@@ -100,41 +100,14 @@ func TestAgents_RefreshPostsNothingOnce(t *testing.T) {
 	}
 }
 
-// Code written for v1.13, when the file was required, builds and sends the
-// same request: Source is still a plain File.
-func TestAgents_AKnowledgeSourceFileIsStillAPlainFile(t *testing.T) {
-	// A compile-time check: the v1.13 literal, a File and not an Opt[File].
-	_ = KnowledgeSourcesCreateParams{Source: File{Name: "faq.md"}}
-
+// Create without a file is refused before anything is sent, as before
+// CreateFromURL existed: a web page goes through CreateFromURL.
+func TestAgents_CreateWithoutAFileSendsNothing(t *testing.T) {
 	rec, client := newRecorder(t, reply(201, `{"knowledge_source_id":"s1"}`))
-	_, err := client.Agents.Knowledge.Sources.Create(context.Background(), &KnowledgeSourcesCreateParams{
-		Source: File{Name: "faq.md", Content: strings.NewReader("We open at 9.")},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := rec.get()[0].body
-	if !strings.Contains(body, `name="source"; filename="faq.md"`) || !strings.Contains(body, "We open at 9.") || strings.Contains(body, `name="url"`) {
-		t.Errorf("body %s", body)
-	}
-}
-
-// Neither a file nor a URL, or both: the API refuses it with a 422, as in the
-// Python and TypeScript SDKs; the SDK sends no empty file in its place.
-func TestAgents_AKnowledgeSourceNeedsAFileOrAURL(t *testing.T) {
-	for name, params := range map[string]*KnowledgeSourcesCreateParams{
-		"neither": {Name: Value("faq")},
-		"both":    {Source: File{Name: "faq.md", Content: strings.NewReader("x")}, URL: Value("https://example.com")},
-	} {
-		rec, client := newRecorder(t, reply(422, `{"status":422,"message":"Send a file in `+"`source`"+` or a web page address in `+"`url`"+`"}`))
-		_, err := client.Agents.Knowledge.Sources.Create(context.Background(), params)
-		var invalid *ValidationError
-		if !errors.As(err, &invalid) || rec.n() != 1 {
-			t.Errorf("%s: %T %v after %d requests, want *ValidationError after 1", name, err, err, rec.n())
-		}
-		if name == "neither" && strings.Contains(rec.get()[0].body, `name="source"`) {
-			t.Errorf("neither: a source part was sent: %s", rec.get()[0].body)
-		}
+	_, err := client.Agents.Knowledge.Sources.Create(context.Background(), &KnowledgeSourcesCreateParams{Name: Value("faq")})
+	var input *inputError
+	if !errors.As(err, &input) || rec.n() != 0 {
+		t.Errorf("%T %v after %d requests, want an input error before any request", err, err, rec.n())
 	}
 }
 

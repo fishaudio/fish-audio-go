@@ -219,7 +219,7 @@ func fillParams(t *testing.T, v reflect.Value, args map[string]json.RawMessage) 
 	for i := 0; i < v.NumField(); i++ {
 		field := v.Type().Field(i)
 		for _, key := range []string{"json", "query", "form"} {
-			name, _, _ := strings.Cut(field.Tag.Get(key), ",") // as eachField reads it
+			name := field.Tag.Get(key)
 			if arg, ok := args[name]; ok && name != "" {
 				if key == "form" && isFileField(field.Type) {
 					var text string

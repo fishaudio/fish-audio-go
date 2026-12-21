@@ -12664,12 +12664,9 @@ const (
 	KnowledgeSourceSummaryRefreshFrequencyWeekly KnowledgeSourceSummaryRefreshFrequency = "weekly"
 )
 
-// KnowledgeSourcesCreateParams holds the parameters of
-// agents.knowledge.sources.create.
-type KnowledgeSourcesCreateParams struct {
-	// The file to import: plain text or Markdown, UTF-8, up to 1 MB. Send this or
-	// url, not both (422).
-	Source File `form:"source,omitzero"`
+// KnowledgeSourcesCreateFromURLParams holds the parameters of
+// agents.knowledge.sources.create_from_url.
+type KnowledgeSourcesCreateFromURLParams struct {
 	// The address of a public web page to import instead of a file. The page is
 	// fetched once, now, and its text is stored as the source's content: headings,
 	// lists and tables are kept, scripts are not run. An address without a scheme
@@ -12677,7 +12674,7 @@ type KnowledgeSourcesCreateParams struct {
 	// when the page cannot be imported: it cannot be reached, needs a sign-in, is
 	// not a web page, its robots.txt does not allow FishAudioBot, it has almost no
 	// text without JavaScript, or its text is over 1 MB.
-	URL Opt[string] `form:"url"`
+	URL string `form:"url"`
 	// How often the web page is read again by itself: off (the default), daily or
 	// weekly. Only for a source imported with url; any value but off with a file
 	// returns 400. While it is daily or weekly, sessions use the source's newest
@@ -12685,6 +12682,33 @@ type KnowledgeSourcesCreateParams struct {
 	RefreshFrequency Opt[string] `form:"refresh_frequency"`
 	Name             Opt[string] `form:"name"`
 	Description      Opt[string] `form:"description"`
+	// If you pass agent_id, passing a folder ID returns 400. Omit folder_id, pass
+	// root, or pass an empty string to leave the source outside any folder. For a
+	// shared source, you can pass a folder ID from your default workspace. If the
+	// folder does not exist there, the request returns 404.
+	FolderID Opt[string] `form:"folder_id"`
+	// Create the source as a private knowledge source of this agent, in the
+	// agent's own workspace: it is appended to the agent's draft
+	// knowledge_base.knowledge_source_ids and the draft's knowledge_base.enabled
+	// is turned on. It reaches the live agent only after the next publish. 404 if
+	// the agent does not exist in your team; 400 if the draft already holds the
+	// maximum of 100 knowledge sources (nothing is created). Omit it to create a
+	// shared knowledge source in your default workspace.
+	AgentID Opt[string] `form:"agent_id"`
+}
+
+// Format prints the exported fields, as fmt would, with a credential shown
+// as [redacted].
+func (t KnowledgeSourcesCreateFromURLParams) Format(f fmt.State, verb rune) { formatObject(f, verb, t) }
+
+// KnowledgeSourcesCreateParams holds the parameters of
+// agents.knowledge.sources.create.
+type KnowledgeSourcesCreateParams struct {
+	// The file to import: plain text or Markdown, UTF-8, up to 1 MB. Send this or
+	// url, not both (422).
+	Source      File        `form:"source"`
+	Name        Opt[string] `form:"name"`
+	Description Opt[string] `form:"description"`
 	// If you pass agent_id, passing a folder ID returns 400. Omit folder_id, pass
 	// root, or pass an empty string to leave the source outside any folder. For a
 	// shared source, you can pass a folder ID from your default workspace. If the

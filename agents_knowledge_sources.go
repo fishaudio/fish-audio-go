@@ -81,6 +81,45 @@ func (s *AgentsKnowledgeSourcesService) Create(ctx context.Context, params *Know
 	return &out, nil
 }
 
+// CreateFromURL sends POST /v1/agent/knowledge-sources.
+//
+// Upload a plain-text or Markdown file (UTF-8, up to 1 MB) as a knowledge
+// source. Send multipart/form-data with the file in source; name defaults to
+// the file name.
+//
+// Or import a public web page: send its address in url instead of a file. The
+// page is fetched during the request and its text becomes the source's
+// content; name defaults to the page's title, and source_url keeps the
+// address. Send refresh_frequency (daily or weekly) to have the page read
+// again by itself; without it the source changes only when Refresh Knowledge
+// Source is called. Page imports and refreshes together are limited to 120 a
+// minute per team (429).
+//
+// To import a whole website, call this once per page, a second or so apart.
+//
+// Without agent_id it creates a shared knowledge source: send folder_id to put
+// it in a knowledge folder (otherwise it is created outside any folder;
+// folder_id=root says so explicitly), and attach it to agents via the agent
+// config's knowledge_base.knowledge_source_ids.
+//
+// With agent_id it creates a private knowledge source of that agent and mounts
+// it on the agent's draft, so there is nothing to attach afterwards; publish
+// the agent to put it live. Private sources cannot go in a folder. Omit
+// folder_id, pass root, or pass an empty string.
+func (s *AgentsKnowledgeSourcesService) CreateFromURL(ctx context.Context, params *KnowledgeSourcesCreateFromURLParams, opts ...RequestOptions) (*KnowledgeSource, error) {
+	var out KnowledgeSource
+	if err := s.client.sendOp(ctx, &operation{
+		method: "POST",
+		path:   "/v1/agent/knowledge-sources",
+		params: params,
+		body:   "multipart",
+		retry:  retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // Get sends GET /v1/agent/knowledge-sources/{source_id}.
 //
 // Fetch the full text and current revision number of a knowledge source. Use

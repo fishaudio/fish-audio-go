@@ -1023,7 +1023,7 @@ if err := resp.JSON(&models); err != nil {
 | `client.Agents.Campaigns.Contacts` | Campaign contacts (Beta) | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
 | `client.Agents.DoNotCall` | Workspace do-not-call list | `List()`, `Add()`, `Remove()`, `Delete()` |
 | `client.Agents.DataRetention` | How long an agent's conversations are kept | `Get()`, `Update()` (`Hours: fishaudio.Value(0)` deletes after each call, `fishaudio.Null[int]()` follows the team default) |
-| `client.Agents.Knowledge.Sources` | Documents and web pages an agent answers from | `Create()` (a `Source` file, or instead a `URL` with `RefreshFrequency`; the API refuses neither and both), `Refresh()` to read a web page again, `Get()`, `Update()`, `Delete()`, `List()` |
+| `client.Agents.Knowledge.Sources` | Documents and web pages an agent answers from | `Create()` (a file), `CreateFromURL()` (a web page; `RefreshFrequency` reads it again daily or weekly), `Refresh()` to read a web page again, `Get()`, `Update()`, `Delete()`, `List()` |
 
 Check your API credit (a scoped API key needs the `billing:read` scope, which only a team owner or admin can grant):
 

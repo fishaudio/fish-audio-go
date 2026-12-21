@@ -504,3 +504,22 @@ func TestLostNote_CampaignAndDoNotCallTags(t *testing.T) {
 		}
 	}
 }
+
+// The data retention and knowledge source writes by name, so that two
+// swapped tags fail too.
+func TestLostNote_DataRetentionAndKnowledgeSourceTags(t *testing.T) {
+	s := "/v1/agent/knowledge-sources"
+	want := map[string]noteKind{
+		"PUT /v1/agent/agents/{agent_id}/data-retention": noteUpdate,
+		"POST " + s:                          noteCreate,
+		"PATCH " + s + "/{source_id}":        noteUpdate,
+		"DELETE " + s + "/{source_id}":       noteDelete,
+		"POST " + s + "/{source_id}/refresh": noteOther,
+	}
+	for endpoint, kind := range want {
+		n, ok := agentWriteNotes[endpoint]
+		if !ok || n.kind != kind {
+			t.Errorf("%s: tag %v (found %v), want %v", endpoint, n.kind, ok, kind)
+		}
+	}
+}

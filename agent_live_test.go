@@ -3,8 +3,10 @@ package fishaudio
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -58,16 +60,22 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 
 	t.Run("web page source", func(t *testing.T) {
 		sources := agents.Knowledge.Sources
-		var invalid *ValidationError
-		bare, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{Name: Value("no file, no url")})
+		// Create without a file is refused before a request goes out.
+		var sent atomic.Int32
+		counted := NewClient(WithAPIKey(key), WithHTTPClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			sent.Add(1)
+			return http.DefaultTransport.RoundTrip(r)
+		})})).Agents.Knowledge.Sources
+		bare, err := counted.Create(ctx, &KnowledgeSourcesCreateParams{Name: Value("no file")})
 		if err == nil && bare != nil {
-			cleanUp(t, "source made without a file or a URL", func(ctx context.Context) error { return sources.Delete(ctx, bare.KnowledgeSourceID) })
-			t.Fatalf("neither a file nor a URL: created %+v, want *ValidationError", bare)
+			cleanUp(t, "source made without a file", func(ctx context.Context) error { return sources.Delete(ctx, bare.KnowledgeSourceID) })
+			t.Fatalf("no file: created %+v, want an input error", bare)
 		}
-		if !errors.As(err, &invalid) {
-			t.Errorf("neither a file nor a URL: %T %v, want *ValidationError", err, err)
+		var input *inputError
+		if !errors.As(err, &input) || sent.Load() != 0 {
+			t.Errorf("no file: %T %v after %d requests, want an input error before any request", err, err, sent.Load())
 		}
-		source, err := sources.Create(ctx, &KnowledgeSourcesCreateParams{URL: Value("https://example.com")})
+		source, err := sources.CreateFromURL(ctx, &KnowledgeSourcesCreateFromURLParams{URL: "https://example.com"})
 		if err != nil {
 			t.Fatal(err)
 		}
