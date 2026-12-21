@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -382,10 +384,26 @@ func TestTTSTimestamps_LostConnection(t *testing.T) {
 	if !reflect.DeepEqual(audio, []string{"aa"}) {
 		t.Errorf("audio = %v", audio)
 	}
-	err = stream.Err()
 	var streamErr *TTSStreamError
-	if err == nil || errors.As(err, &streamErr) {
-		t.Fatalf("err = %v; want the read error of the lost connection", err)
+	if !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamIncomplete || streamErr.Err == nil || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+		t.Fatalf("err = %v; want an incomplete *TTSStreamError wrapping the read error", stream.Err())
+	}
+}
+
+// The review's case: Content-Length promises more than arrives.
+func TestTTSTimestamps_TruncatedBodyKeepsTheHeaders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("X-Fish-Trace-Id", "tr")
+		w.Header().Set("Content-Length", "500")
+		_, _ = io.WriteString(w, twoChunks(t)[0])
+	}))
+	defer srv.Close()
+	result, err := tsClient(srv.URL).TTS.ConvertWithTimestamps(context.Background(), &ConvertParams{Text: "Hi"})
+	var streamErr *TTSStreamError
+	if result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamIncomplete || !errors.Is(err, io.ErrUnexpectedEOF) || streamErr.Header.Get("X-Fish-Trace-Id") != "tr" {
+		t.Fatalf("result = %v, err = %v", result, err)
 	}
 }
 
@@ -445,8 +463,9 @@ func TestTTSTimestamps_ContextCancelStopsAWaitingNext(t *testing.T) {
 	if stream.Next() {
 		t.Fatal("Next returned true after cancel")
 	}
-	if !errors.Is(stream.Err(), context.Canceled) {
-		t.Errorf("Err = %v, want context.Canceled", stream.Err())
+	var streamErr *TTSStreamError
+	if !errors.Is(stream.Err(), context.Canceled) || !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamClosed || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+		t.Errorf("Err = %v, want a closed *TTSStreamError wrapping context.Canceled", stream.Err())
 	}
 	srv.waitClosed(t)
 }
@@ -704,12 +723,14 @@ func TestTTSTimestamps_NotAnEventStream(t *testing.T) {
 		status      int
 		contentType string
 		body        string
+		hold        bool
+		problem     string
 	}{
-		"200 application/json": {200, "application/json", `{"message":"failed"}` + "\n"},
-		"200 text/html":        {200, "text/html", "<html>proxy error</html>\n"},
-		"204":                  {204, "", ""},
-		"304":                  {304, "", ""},
-		"302 without Location": {302, "text/plain", "busy\n"},
+		"200 application/json":       {200, "application/json", `{"message":"failed"}` + "\n", false, `content type "application/json"`},
+		"200 text/html held open":    {200, "text/html", "<html>proxy error</html>\n", true, `content type "text/html"`},
+		"200 with 1 MiB of text":     {200, "text/plain", strings.Repeat("x", 1<<20), false, `content type "text/plain"`},
+		"200 headers, then no bytes": {200, "text/html", "", true, `content type "text/html"`},
+		"204":                        {204, "", "", false, "no body"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			closed := make(chan struct{}, 1)
@@ -719,21 +740,28 @@ func TestTTSTimestamps_NotAnEventStream(t *testing.T) {
 				if tc.contentType != "" {
 					w.Header().Set("Content-Type", tc.contentType)
 				}
+				w.Header().Set("X-Request-Id", "req-1")
+				w.Header().Set("X-Fish-Trace-Id", "trace-1")
 				w.WriteHeader(tc.status)
 				_, _ = io.WriteString(w, tc.body)
 				w.(http.Flusher).Flush()
-				if tc.status == 200 {
-					<-r.Context().Done() // held open: the SDK must close it
+				if tc.hold {
+					<-r.Context().Done() // held open: the SDK must not wait for it
 				}
 			}))
 			defer srv.Close()
+			started := time.Now()
 			stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
 			var apiErr *APIError
-			if stream != nil || !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status || !strings.Contains(err.Error(), "not an event stream") {
+			if stream != nil || !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status {
 				t.Fatalf("stream = %v, err = %v", stream, err)
 			}
-			if apiErr.Body != tc.body {
-				t.Errorf("body = %q, want %q", apiErr.Body, tc.body)
+			want := fmt.Sprintf("POST /v1/tts/stream/with-timestamp answered %d with %s, not an event stream", tc.status, tc.problem)
+			if apiErr.Message != want || apiErr.Body != "" || apiErr.RequestID != "req-1" || apiErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+				t.Errorf("error = %+v", apiErr)
+			}
+			if elapsed := time.Since(started); elapsed > time.Second {
+				t.Errorf("took %v", elapsed)
 			}
 			select {
 			case <-closed:
@@ -741,6 +769,79 @@ func TestTTSTimestamps_NotAnEventStream(t *testing.T) {
 				t.Fatal("the connection was not closed")
 			}
 		})
+	}
+}
+
+// Statuses other than 2xx are handled as Stream handles them.
+func TestTTSTimestamps_OtherStatusesAsStream(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status int
+		header map[string]string
+	}{
+		"304":                    {304, nil},
+		"302 without Location":   {302, map[string]string{"Content-Type": "text/plain"}},
+		"307 to an event stream": {307, map[string]string{"Location": "/sse"}},
+		"302 to an event stream": {302, map[string]string{"Location": "/sse"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			var methods []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+				mu.Lock()
+				methods = append(methods, r.Method)
+				mu.Unlock()
+				if r.URL.Path == "/sse" {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = io.WriteString(w, strings.Join(twoChunks(t), ""))
+					return
+				}
+				for k, v := range tc.header {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, "busy\n")
+			}))
+			defer srv.Close()
+			_, streamErr := tsClient(srv.URL).TTS.Stream(context.Background(), &StreamParams{Text: "Hi"})
+			mu.Lock()
+			viaStream := append([]string(nil), methods...)
+			methods = nil
+			mu.Unlock()
+			stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+			if (err == nil) != (streamErr == nil) {
+				t.Fatalf("err = %v, Stream's err = %v", err, streamErr)
+			}
+			if stream != nil {
+				_ = stream.Close()
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !reflect.DeepEqual(methods, viaStream) {
+				t.Errorf("requests = %v, Stream's = %v", methods, viaStream)
+			}
+		})
+	}
+}
+
+// A client whose CheckRedirect refuses redirects sends the request once.
+func TestTTSTimestamps_CheckRedirectStopsTheResend(t *testing.T) {
+	var posts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		posts.Add(1)
+		w.Header().Set("Location", "/again")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	noRedirects := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(noRedirects))
+	stream, err := client.TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if stream != nil {
+		_ = stream.Close()
+	}
+	if posts.Load() != 1 {
+		t.Errorf("%d requests, err = %v", posts.Load(), err)
 	}
 }
 
@@ -774,4 +875,108 @@ func TestTTSTimestamps_EventsAreTheCallers(t *testing.T) {
 	if got := stream.Segments(); !reflect.DeepEqual(got, want) {
 		t.Errorf("segments = %v, want %v", got, want)
 	}
+}
+
+// bigEventServer sends one event with 16 MiB of base64 audio.
+func bigEventServer(t *testing.T, audio string) *sseServer {
+	return oneWriteServer(t, []string{`data: {"audio_base64":"` + audio + `"}` + "\n\n"})
+}
+
+func TestTTSTimestamps_CloseOrCancelDuringDecodeWins(t *testing.T) {
+	valid := strings.Repeat("A", 16<<20)
+	for name, tc := range map[string]struct {
+		audio  string
+		cancel bool
+	}{
+		"Close, valid event":     {valid, false},
+		"Close, malformed event": {valid[:len(valid)-1] + "%", false},
+		"cancel, valid event":    {valid, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := bigEventServer(t, tc.audio)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(ctx, &StreamParams{Text: "Hi"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stream.afterParse = func() {
+				if tc.cancel {
+					cancel()
+				} else {
+					_ = stream.Close()
+				}
+			}
+			if stream.Next() {
+				t.Fatal("Next returned true after Close or cancel")
+			}
+			var streamErr *TTSStreamError
+			switch {
+			case tc.cancel && (!errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamClosed):
+				t.Errorf("Err = %v, want a closed *TTSStreamError", stream.Err())
+			case !tc.cancel && stream.Err() != nil:
+				t.Errorf("Err = %v after Close, want nil", stream.Err())
+			}
+			srv.waitClosed(t)
+		})
+	}
+}
+
+func TestTTSTimestamps_CloseDuringALargeEventRace(t *testing.T) {
+	srv := bigEventServer(t, strings.Repeat("A", 16<<20))
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Under -race: Close from another goroutine while a 16 MiB event is read and decoded.
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		_ = stream.Close()
+	}()
+	for stream.Next() {
+		_ = stream.Event()
+	}
+	errAfter := stream.Err()
+	time.Sleep(20 * time.Millisecond)
+	if stream.Err() != errAfter {
+		t.Error("Err changed after the stream ended")
+	}
+	srv.waitClosed(t)
+}
+
+func TestTTSTimestamps_ConcurrentCollectNextErr(t *testing.T) {
+	srv := newSSEServer(t, twoChunks(t), true)
+	stream, err := tsClient(srv.URL).TTS.StreamWithTimestamps(context.Background(), &StreamParams{Text: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collected := make(chan error, 1)
+	go func() {
+		_, err := stream.Collect()
+		collected <- err
+	}()
+	// Collect is the reader; the others only call what the docs allow from any goroutine.
+	for stream.reader.Load() != readerCollect {
+		time.Sleep(time.Millisecond)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				_ = stream.Next()
+				_ = stream.Err()
+				_ = stream.Segments()
+				_ = stream.Event()
+				time.Sleep(time.Millisecond)
+			}
+		}()
+	}
+	wg.Wait()
+	_ = stream.Close()
+	if err := <-collected; err == nil {
+		t.Error("Collect succeeded although Next ran during it and the stream was closed")
+	}
+	_ = stream.Err()
 }

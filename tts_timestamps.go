@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -90,10 +91,12 @@ const (
 	TTSStreamServerError TTSStreamErrorKind = "server_error"
 	// TTSStreamMalformedEvent: the API sent an event the SDK cannot read.
 	TTSStreamMalformedEvent TTSStreamErrorKind = "malformed_event"
-	// TTSStreamIncomplete: the stream stopped in the middle of an event, so
-	// the audio is incomplete.
+	// TTSStreamIncomplete: the stream stopped in the middle of an event, or
+	// reading it failed (a lost connection, a time limit; Err holds the read
+	// error), so the audio is incomplete.
 	TTSStreamIncomplete TTSStreamErrorKind = "incomplete"
-	// TTSStreamClosed: Collect could not return the whole result, because the
+	// TTSStreamClosed: ctx was cancelled or passed its deadline (Err holds
+	// ctx's error), or Collect could not return the whole result because the
 	// stream was closed before its end.
 	TTSStreamClosed TTSStreamErrorKind = "closed"
 )
@@ -108,7 +111,9 @@ type TTSStreamError struct {
 	// Header holds the headers of the HTTP response that opened the stream,
 	// for example x-fish-trace-id, to give Fish Audio support.
 	Header http.Header `json:"-"`
-	// Err is the underlying error of an event the SDK cannot read, if any.
+	// Err is the underlying error, if any: why an event cannot be read, the
+	// read error of a broken stream (such as io.ErrUnexpectedEOF), or ctx's
+	// error. errors.Is and errors.As find it.
 	Err error
 }
 
@@ -126,16 +131,17 @@ func (e *TTSStreamError) IsFishAudioError() {}
 // sends the request as Stream does; params must not be nil.
 //
 // It returns when the response headers arrive. An HTTP error status is
-// returned here, as an *APIError (such as *BadRequestError for an unknown
-// ReferenceID); so is an answer that is not an event stream, with its
-// StatusCode and the start of its body. Iterate the stream with Next and
-// Event, and read the timings so far with Segments; or call Collect for the
-// whole result.
+// returned here as for Stream, as an *APIError (such as *BadRequestError for
+// an unknown ReferenceID); so is a success status without an event stream,
+// with its StatusCode and Header (its body is closed unread). Iterate the
+// stream with Next and Event, and read the timings so far with Segments; or
+// call Collect for the whole result.
 //
 // Like Stream, it is sent once: the SDK does not send it again on 408, 429,
-// 5xx or a lost connection, whatever WithMaxRetries says (net/http itself
-// follows a 307 or 308 redirect with the same body). Sending it again
-// yourself after the synthesis began can bill it twice.
+// 5xx or a lost connection, whatever WithMaxRetries says. net/http itself
+// follows a 307 or 308 redirect with the same body; to stop that, pass
+// WithHTTPClient a client whose CheckRedirect returns http.ErrUseLastResponse.
+// Sending it again after the synthesis began can bill it twice.
 //
 // Close the stream when you stop reading it; cancelling ctx stops it too.
 // Either frees the connection, and no more events arrive after it.
@@ -166,29 +172,33 @@ func (s *TTSService) StreamWithTimestamps(ctx context.Context, params *StreamPar
 	return &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx}, nil
 }
 
-// checkEventStream returns an *APIError, and closes the body, when resp is
-// not an event stream: another content type, 204, 205, or a redirect that was
-// not followed. An empty 200 text/event-stream is a stream without events.
+// checkEventStream returns an *APIError, and closes the body unread, when a
+// success response is not an event stream: another content type, or no body
+// (204). An empty 200 text/event-stream is a stream without events. Other
+// statuses reach here as they reach Stream, and pass.
 func checkEventStream(resp *http.Response) error {
-	mediaType, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
-	ok := resp.StatusCode >= 200 && resp.StatusCode < 300 && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusResetContent
-	if ok && strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil
 	}
-	// One read: a body that is held open must not hold the call.
-	excerpt := make([]byte, 200)
-	n, _ := resp.Body.Read(excerpt)
-	_ = resp.Body.Close()
-	contentType := "no content type"
-	if t := resp.Header.Get("Content-Type"); t != "" {
-		contentType = fmt.Sprintf("content type %q", t)
+	mediaType, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
+	if resp.StatusCode != http.StatusNoContent && strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
+		return nil
 	}
-	return &APIError{
+	_ = resp.Body.Close()
+	problem := "no body"
+	if resp.StatusCode != http.StatusNoContent {
+		problem = "no content type"
+		if t := resp.Header.Get("Content-Type"); t != "" {
+			problem = fmt.Sprintf("content type %q", t)
+		}
+	}
+	e := &APIError{
 		StatusCode: resp.StatusCode,
-		Message:    fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, contentType),
-		Body:       dropCutRune(string(excerpt[:n])),
+		Message:    fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, problem),
 		Header:     resp.Header,
 	}
+	addErrorDetails(e, "", resp.Header)
+	return e
 }
 
 // ConvertWithTimestamps generates speech from text and returns the complete
@@ -216,35 +226,46 @@ const (
 // produces them, from TTSService.StreamWithTimestamps.
 //
 // Next advances to the next event and Event returns it. When Next returns
-// false, Err tells why: nil after the end of the stream or Close; a
-// *TTSStreamError when the API reported an error inside the stream, sent an
-// event the SDK cannot read, or ended the stream in the middle of an event;
-// otherwise the error of reading the response, as for AudioStream, such as
-// ctx's error after cancellation or the error of a lost connection.
+// false, Err tells why: nil after the end of the stream or Close; otherwise a
+// *TTSStreamError with the response Header, whose Kind says what happened
+// (see TTSStreamErrorKind). A lost connection is TTSStreamIncomplete and a
+// cancelled ctx TTSStreamClosed; both wrap the cause, so errors.Is(err,
+// io.ErrUnexpectedEOF) or errors.Is(err, context.Canceled) still hold.
 //
 // A stream is read by one goroutine at a time. Close may be called from
-// another goroutine: a waiting Next then returns false. After Close, or once
-// ctx is done, Next returns false, also for events already received, and Err
-// does not change after Close.
+// another goroutine: a waiting Next then returns false. Once Close has
+// returned or ctx is done, Next never returns true again, also for events
+// already received, and Err does not change after Close.
 type TTSTimestampStream struct {
 	// Header holds the headers of the HTTP response that opened the stream,
 	// for example x-fish-trace-id. It stays readable after the stream is
 	// closed or has failed.
 	Header http.Header `json:"-"`
 
-	body     io.ReadCloser
-	ctx      context.Context
-	decoder  sseDecoder
-	pending  []sseEvent
-	event    TTSTimestampEvent
-	timeline timeline
-	err      error
-	readErr  error
+	body io.ReadCloser
+	ctx  context.Context
+
+	// Used only by the reading goroutine.
+	decoder sseDecoder
+	pending []sseEvent
+	readErr error
+
+	reader  atomic.Int32
+	misused atomic.Bool
+
+	// mu guards the outcome, which Close and other goroutines also touch.
+	mu       sync.Mutex
 	done     bool
 	ended    bool // reached the natural end of the stream
-	reader   atomic.Int32
-	misused  atomic.Bool
-	closed   atomic.Bool
+	err      error
+	event    TTSTimestampEvent
+	timeline timeline
+
+	bodyOnce sync.Once
+	bodyErr  error
+
+	// afterParse, in tests, runs after an event is decoded, before it is delivered.
+	afterParse func()
 }
 
 // Next advances to the next event. It returns false at the end of the
@@ -259,45 +280,31 @@ func (s *TTSTimestampStream) Next() bool {
 }
 
 func (s *TTSTimestampStream) next() bool {
-	if s.done {
-		return false
-	}
 	for {
-		if s.closed.Load() {
-			return s.fail(nil)
+		s.mu.Lock()
+		if s.stoppedLocked() {
+			s.mu.Unlock()
+			s.closeBody()
+			return false
 		}
-		if s.ctx != nil && s.ctx.Err() != nil {
-			return s.fail(context.Cause(s.ctx))
-		}
-		for len(s.pending) > 0 {
+		s.mu.Unlock()
+		if len(s.pending) > 0 {
 			sse := s.pending[0]
 			s.pending = s.pending[1:]
-			switch sse.event {
-			case "error":
-				return s.fail(s.streamError(TTSStreamServerError, "text-to-speech stream failed: "+sse.data, nil))
-			case "message":
-				event, err := parseTimestampEvent(sse.data)
-				if err != nil {
-					data := sse.data
-					if len(data) > 200 {
-						data = dropCutRune(data[:200])
-					}
-					return s.fail(s.streamError(TTSStreamMalformedEvent, "unexpected event in text-to-speech stream: "+data, err))
-				}
-				s.event = event
-				s.timeline.add(event)
-				return true
+			if delivered, again := s.deliver(sse); !again {
+				return delivered
 			}
+			continue
 		}
 		if s.readErr != nil {
-			if !errors.Is(s.readErr, io.EOF) {
-				return s.fail(s.readErr)
+			switch {
+			case !errors.Is(s.readErr, io.EOF):
+				return s.finish(s.streamError(TTSStreamIncomplete, "text-to-speech stream broke: "+s.readErr.Error()+"; the audio is incomplete", s.readErr), false)
+			case s.decoder.endedInsideEvent():
+				return s.finish(s.streamError(TTSStreamIncomplete, "text-to-speech stream ended in the middle of an event; the audio is incomplete", nil), false)
+			default:
+				return s.finish(nil, true)
 			}
-			if s.decoder.endedInsideEvent() {
-				return s.fail(s.streamError(TTSStreamIncomplete, "text-to-speech stream ended in the middle of an event; the audio is incomplete", nil))
-			}
-			s.ended = true
-			return s.fail(nil)
 		}
 		buf := make([]byte, 32*1024)
 		n, err := s.body.Read(buf)
@@ -307,24 +314,91 @@ func (s *TTSTimestampStream) next() bool {
 	}
 }
 
-func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
-	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err}
+// deliver handles one dispatched event: it returns (true, false) when Next
+// should return true, (false, false) when the stream has ended, and
+// (false, true) for an event that is skipped.
+func (s *TTSTimestampStream) deliver(sse sseEvent) (delivered, again bool) {
+	switch sse.event {
+	case "error":
+		return s.finish(s.streamError(TTSStreamServerError, "text-to-speech stream failed: "+sse.data, nil), false), false
+	case "message":
+	default:
+		return false, true
+	}
+	// Decoded without the lock, so that Close never waits for a large event.
+	event, err := parseTimestampEvent(sse.data)
+	if s.afterParse != nil {
+		s.afterParse()
+	}
+	if err != nil {
+		data := sse.data
+		if len(data) > 200 {
+			data = dropCutRune(data[:200])
+		}
+		return s.finish(s.streamError(TTSStreamMalformedEvent, "unexpected event in text-to-speech stream: "+data, err), false), false
+	}
+	s.mu.Lock()
+	// Close or ctx may have come while the event was decoded: then it is not delivered.
+	if s.stoppedLocked() {
+		s.mu.Unlock()
+		s.closeBody()
+		return false, false
+	}
+	s.event = event
+	s.timeline.add(event)
+	s.mu.Unlock()
+	return true, false
 }
 
-// fail ends the stream with err (nil for a normal end or Close), closes the
-// body and returns false.
-func (s *TTSTimestampStream) fail(err error) bool {
+// stoppedLocked reports whether the stream has ended, ending it first when
+// Close was called or ctx is done. s.mu must be held.
+func (s *TTSTimestampStream) stoppedLocked() bool {
+	if s.done {
+		return true
+	}
+	if s.ctx != nil && s.ctx.Err() != nil {
+		s.endLocked(s.streamError(TTSStreamClosed, "text-to-speech stream stopped: "+s.ctx.Err().Error(), s.ctx.Err()), false)
+		return true
+	}
+	return false
+}
+
+// endLocked records the outcome once. s.mu must be held.
+func (s *TTSTimestampStream) endLocked(err error, ended bool) {
+	if s.done {
+		return
+	}
 	s.done = true
 	s.err = err
+	s.ended = ended
 	s.event = TTSTimestampEvent{}
-	s.pending = nil
-	_ = s.Close()
+}
+
+// finish ends the stream with err (nil for its natural end), unless Close or
+// ctx ended it first, closes the body and returns false.
+func (s *TTSTimestampStream) finish(err error, ended bool) bool {
+	s.mu.Lock()
+	if !s.stoppedLocked() {
+		s.endLocked(err, ended)
+	}
+	s.mu.Unlock()
+	s.closeBody()
 	return false
+}
+
+func (s *TTSTimestampStream) closeBody() {
+	s.bodyOnce.Do(func() { s.bodyErr = s.body.Close() })
+}
+
+func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
+	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err}
 }
 
 // Event returns the event that the last successful Next advanced to. It is
 // yours: changing it does not change the stream's timings.
 func (s *TTSTimestampStream) Event() TTSTimestampEvent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.event
 }
 
@@ -333,11 +407,16 @@ func (s *TTSTimestampStream) Event() TTSTimestampEvent {
 // the last entries: call it again after each event instead of keeping an
 // earlier copy.
 func (s *TTSTimestampStream) Segments() []TTSTimestampSegment {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.timeline.segments()
 }
 
-// Err returns the error that ended the stream, or nil.
+// Err returns the error that ended the stream, or nil. It is safe to call
+// from any goroutine.
 func (s *TTSTimestampStream) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.err
 }
 
@@ -357,8 +436,12 @@ func (s *TTSTimestampStream) Collect() (*TTSTimestampResult, error) {
 	}
 	var audio bytes.Buffer
 	for s.next() {
+		s.mu.Lock()
 		audio.Write(s.event.Audio)
+		s.mu.Unlock()
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -377,12 +460,14 @@ func (s *TTSTimestampStream) Collect() (*TTSTimestampResult, error) {
 }
 
 // Close closes the connection. It is safe to call more than once and from
-// another goroutine than the one reading.
+// another goroutine than the one reading. Once it has returned, Next returns
+// false and Err does not change.
 func (s *TTSTimestampStream) Close() error {
-	if s.closed.Swap(true) {
-		return nil
-	}
-	return s.body.Close()
+	s.mu.Lock()
+	s.endLocked(nil, false)
+	s.mu.Unlock()
+	s.closeBody()
+	return s.bodyErr
 }
 
 // timeline keeps the newest timing snapshot of every text chunk.
