@@ -139,7 +139,9 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/do-not-call/remove":       other,   // Agents.DoNotCall.Remove
 	"DELETE /v1/agent/do-not-call/{entry_id}": deleted, // Agents.DoNotCall.Delete
 
-	// Knowledge
+	// Knowledge. Refresh is safe to repeat, though not the same answer: each
+	// refresh reads the page again and moves last_fetched_at; a changed page is a
+	// new revision.
 	"POST /v1/agent/knowledge-folders":                     other,                                            // Agents.Knowledge.Folders.Create
 	"PATCH /v1/agent/knowledge-folders/{folder_id}":        updated,                                          // Agents.Knowledge.Folders.Update
 	"DELETE /v1/agent/knowledge-folders/{folder_id}":       deleted,                                          // Agents.Knowledge.Folders.Delete
