@@ -240,8 +240,7 @@ func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
 	}
 }
 
-// PrimarySpeaker, Verbatim and DiarizationMode can be changed during a
-// session.
+// Configure sends PrimarySpeaker, Verbatim and DiarizationMode as given.
 func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
 	asrTestDeadline(t)
 	got := make(chan msg, 1)
