@@ -197,7 +197,9 @@ type ASRConfigureParams struct {
 	// expect from now on, for the turns that open after ASRConfiguredEvent:
 	// Strings("ja") sets it, Strings() clears it and returns to automatic
 	// detection, nil keeps the current hint. An invalid hint changes nothing
-	// (ASRConfiguredEvent.OK is false, with the reason in Message).
+	// (ASRConfiguredEvent.OK is false, with the reason in Message) and the
+	// previous hint stays. ASRConfiguredEvent.Config["language_hints"] shows
+	// the hint in effect ("ja-JP" comes back as "ja").
 	LanguageHints *[]string
 }
 
