@@ -193,6 +193,12 @@ type ASRConfigureParams struct {
 	// Terms replaces the list of terms. nil keeps the current list; an empty,
 	// non-nil slice clears it.
 	Terms []string
+	// LanguageHints is for transcribe-stream-2 only. It sets the language you
+	// expect from now on, for the turns that open after ASRConfiguredEvent:
+	// Strings("ja") sets it, Strings() clears it and returns to automatic
+	// detection, nil keeps the current hint. An invalid hint changes nothing
+	// (ASRConfiguredEvent.OK is false, with the reason in Message).
+	LanguageHints *[]string
 }
 
 // Client messages.
@@ -245,6 +251,7 @@ type asrConfigureMessage struct {
 	TurnDetection *ASRTurnDetection `msgpack:"turn_detection,omitempty"`
 	Results       *ASRResults       `msgpack:"results,omitempty"`
 	Context       *asrTermsUpdate   `msgpack:"context,omitempty"`
+	LanguageHints *[]string         `msgpack:"language_hints,omitempty"`
 }
 
 func newASRConfigMessage(params *ASRRealtimeParams) *asrConfigMessage {
@@ -275,6 +282,12 @@ func newASRConfigureMessage(params *ASRConfigureParams) *asrConfigureMessage {
 	if params.Terms != nil {
 		// A non-nil slice, so that an empty list is sent as [] and not as nil.
 		msg.Context = &asrTermsUpdate{Terms: append([]string{}, params.Terms...)}
+	}
+	if params.LanguageHints != nil {
+		// A non-nil slice, so that Strings() is sent as [] (clear) and not as
+		// nil (keep).
+		hints := append([]string{}, *params.LanguageHints...)
+		msg.LanguageHints = &hints
 	}
 	return msg
 }

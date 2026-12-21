@@ -265,6 +265,79 @@ func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
 	}
 }
 
+// Configure sends LanguageHints top-level: Strings("ja") as ["ja"],
+// Strings() as [] (clear), nil not at all (keep). The configured event's
+// Config carries the hint in effect.
+func TestASRRealtime_ConfigureSendsLanguageHints(t *testing.T) {
+	asrTestDeadline(t)
+	var mu sync.Mutex
+	var got []msg
+	f := newFakeASRServer(t, func(c *fakeASRConn) {
+		if c.start() == nil {
+			return
+		}
+		for {
+			m, _, ok := c.recv()
+			if !ok {
+				return
+			}
+			switch m["type"] {
+			case "configure":
+				mu.Lock()
+				got = append(got, normalize(m))
+				mu.Unlock()
+				config := msg{}
+				if hints, ok := m["language_hints"]; ok {
+					config["language_hints"] = hints
+				}
+				c.send(msg{"type": "configured", "ok": true, "config": config})
+			case "audio_done":
+				c.done()
+				return
+			}
+		}
+	})
+	audio := make(chan []byte)
+	stream := mustStream(t, f, context.Background(), audio, &ASRRealtimeParams{Model: ASRModelTranscribeStream2})
+	for _, params := range []*ASRConfigureParams{
+		{LanguageHints: Strings("ja")},
+		{LanguageHints: Strings()},
+		{LanguageHints: &[]string{}},
+		{LanguageHints: nil},
+	} {
+		if err := stream.Configure(params); err != nil {
+			t.Fatalf("Configure() error = %v", err)
+		}
+	}
+	close(audio)
+	events := collect(t, stream)
+	if err := stream.Err(); err != nil {
+		t.Fatalf("Err() = %v", err)
+	}
+
+	want := []msg{
+		{"type": "configure", "language_hints": []interface{}{"ja"}},
+		{"type": "configure", "language_hints": []interface{}{}},
+		{"type": "configure", "language_hints": []interface{}{}},
+		{"type": "configure"},
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("configure messages = %v, want %v", got, want)
+	}
+	var first *ASRConfiguredEvent
+	for _, e := range events {
+		if c, ok := e.(*ASRConfiguredEvent); ok {
+			first = c
+			break
+		}
+	}
+	if first == nil || !first.OK || !reflect.DeepEqual(first.Config["language_hints"], []interface{}{"ja"}) {
+		t.Errorf("first configured = %+v, want ok with language_hints [ja]", first)
+	}
+}
+
 func TestASRRealtime_ConfigMessage(t *testing.T) {
 	asrTestDeadline(t)
 	tests := []struct {
