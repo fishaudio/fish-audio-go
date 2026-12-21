@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -71,18 +72,19 @@ type GetBillingUsageParams struct {
 // keys. Amounts are exact decimal strings in USD dollars; a nil amount means
 // no data. Invoices are authoritative.
 type BillingUsage struct {
-	SchemaVersion   string                   `json:"schema_version"`
-	TeamID          string                   `json:"team_id"`
-	From            string                   `json:"from"`
-	To              string                   `json:"to"`
-	Timezone        string                   `json:"timezone"`
-	InvoiceTimezone string                   `json:"invoice_timezone"`
-	Currency        string                   `json:"currency"`
-	AmountUnit      string                   `json:"amount_unit"`
-	PricingBasis    BillingUsagePricingBasis `json:"pricing_basis"`
-	AsOf            string                   `json:"as_of"`
-	Summary         BillingUsageSummary      `json:"summary"`
-	Days            []BillingUsageDay        `json:"days"`
+	SchemaVersion   string `json:"schema_version"`
+	TeamID          string `json:"team_id"`
+	From            string `json:"from"`
+	To              string `json:"to"`
+	Timezone        string `json:"timezone"`
+	InvoiceTimezone string `json:"invoice_timezone"`
+	Currency        string `json:"currency"`
+	AmountUnit      string `json:"amount_unit"`
+	// PricingBasis is nil when the API leaves it out.
+	PricingBasis *BillingUsagePricingBasis `json:"pricing_basis"`
+	AsOf         string                    `json:"as_of"`
+	Summary      BillingUsageSummary       `json:"summary"`
+	Days         []BillingUsageDay         `json:"days"`
 }
 
 // BillingUsagePricingBasis says how the amounts of a report are valued.
@@ -95,6 +97,17 @@ type BillingUsagePricingBasis struct {
 	InvoiceAuthoritative bool `json:"invoice_authoritative"`
 	// Description is the rules above in words.
 	Description string `json:"description,omitempty"`
+}
+
+// UnmarshalJSON keeps the schema's default for a field the API leaves out.
+func (b *BillingUsagePricingBasis) UnmarshalJSON(data []byte) error {
+	type plain BillingUsagePricingBasis
+	basis := plain{Discounts: "after_discounts", Credits: "broken_out", InvoiceAuthoritative: true}
+	if err := json.Unmarshal(data, &basis); err != nil {
+		return err
+	}
+	*b = BillingUsagePricingBasis(basis)
+	return nil
 }
 
 // BillingUsageSummary holds the totals over the requested days. A field is
@@ -249,11 +262,6 @@ func (s *AccountService) GetBillingUsage(ctx context.Context, params *GetBilling
 		InvoiceTimezone: "UTC",
 		Currency:        "USD",
 		AmountUnit:      "dollars",
-		PricingBasis: BillingUsagePricingBasis{
-			Discounts:            "after_discounts",
-			Credits:              "broken_out",
-			InvoiceAuthoritative: true,
-		},
 	}
 	if err := s.client.doJSONRequest(ctx, http.MethodGet, path, nil, &result, nil); err != nil {
 		return nil, err
