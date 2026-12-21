@@ -177,8 +177,9 @@ func TestASRRealtime_Stream2Session(t *testing.T) {
 	asrTestDeadline(t)
 	f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
 	stream := mustStream(t, f, context.Background(), audioOf([]byte{0, 0}), &ASRRealtimeParams{
-		Model:         ASRModelTranscribeStream2,
-		Results:       &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true)},
+		Model: ASRModelTranscribeStream2,
+		Results: &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true),
+			Verbatim: Bool(false), DiarizationMode: ASRDiarizationModePro},
 		LanguageHints: Strings("en"),
 	})
 	events := collect(t, stream)
@@ -192,7 +193,8 @@ func TestASRRealtime_Stream2Session(t *testing.T) {
 	results, _ := started.Config["results"].(map[string]interface{})
 	hints, _ := started.Config["language_hints"].([]interface{})
 	if started.Config["model"] != "transcribe-stream-2" || results["text_format"] != "spoken" ||
-		results["primary_speaker"] != true || len(hints) != 1 || hints[0] != "en" {
+		results["primary_speaker"] != true || results["verbatim"] != false || results["diarization_mode"] != "pro" ||
+		len(hints) != 1 || hints[0] != "en" {
 		t.Errorf("session_started.config = %v", started.Config)
 	}
 	if err := stream.Err(); err != nil {
@@ -202,7 +204,8 @@ func TestASRRealtime_Stream2Session(t *testing.T) {
 
 // What the models do with options that are not theirs comes back as the
 // server's own error, from StreamWebSocket: transcribe-stream-1 refuses
-// TextFormat and PrimarySpeaker (also Bool(false)), transcribe-stream-2
+// TextFormat, PrimarySpeaker (also Bool(false)), Verbatim (also Bool(true))
+// and DiarizationMode (also ASRDiarizationModeStandard), transcribe-stream-2
 // refuses a second language hint. transcribe-stream-1 ignores LanguageHints.
 func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
 	asrTestDeadline(t)
@@ -210,11 +213,13 @@ func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
 		params *ASRRealtimeParams
 		want   string // "" when the session starts
 	}{
-		"stream-1, TextFormat":           {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{TextFormat: ASRTextFormatWritten}}, "results.text_format is not supported by this model"},
-		"stream-1, PrimarySpeaker false": {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{PrimarySpeaker: Bool(false)}}, "results.primary_speaker is not supported by this model"},
-		"stream-1, LanguageHints":        {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, LanguageHints: Strings("en")}, ""},
-		"a misspelled model is stream-1": {&ASRRealtimeParams{Model: "transcribe-steam-2", Results: &ASRResults{PrimarySpeaker: Bool(true)}}, "results.primary_speaker is not supported by this model"},
-		"stream-2, two LanguageHints":    {&ASRRealtimeParams{Model: ASRModelTranscribeStream2, LanguageHints: Strings("en", "zh")}, "language_hints supports at most one language"},
+		"stream-1, TextFormat":               {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{TextFormat: ASRTextFormatWritten}}, "results.text_format is not supported by this model"},
+		"stream-1, PrimarySpeaker false":     {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{PrimarySpeaker: Bool(false)}}, "results.primary_speaker is not supported by this model"},
+		"stream-1, Verbatim true":            {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{Verbatim: Bool(true)}}, "results.verbatim is not supported by this model"},
+		"stream-1, DiarizationMode standard": {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, Results: &ASRResults{DiarizationMode: ASRDiarizationModeStandard}}, "results.diarization_mode is not supported by this model"},
+		"stream-1, LanguageHints":            {&ASRRealtimeParams{Model: ASRModelTranscribeStream1, LanguageHints: Strings("en")}, ""},
+		"a misspelled model is stream-1":     {&ASRRealtimeParams{Model: "transcribe-steam-2", Results: &ASRResults{PrimarySpeaker: Bool(true)}}, "results.primary_speaker is not supported by this model"},
+		"stream-2, two LanguageHints":        {&ASRRealtimeParams{Model: ASRModelTranscribeStream2, LanguageHints: Strings("en", "zh")}, "language_hints supports at most one language"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeASRServer(t, func(c *fakeASRConn) { c.serve(nil) })
@@ -235,7 +240,8 @@ func TestASRRealtime_Stream2OptionsRefusedByTheServer(t *testing.T) {
 	}
 }
 
-// PrimarySpeaker can be changed during a session.
+// PrimarySpeaker, Verbatim and DiarizationMode can be changed during a
+// session.
 func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
 	asrTestDeadline(t)
 	got := make(chan msg, 1)
@@ -248,12 +254,13 @@ func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
 	})
 	audio := make(chan []byte)
 	stream := mustStream(t, f, context.Background(), audio, &ASRRealtimeParams{Model: ASRModelTranscribeStream2})
-	if err := stream.Configure(&ASRConfigureParams{Results: &ASRResults{PrimarySpeaker: Bool(true)}}); err != nil {
+	if err := stream.Configure(&ASRConfigureParams{Results: &ASRResults{PrimarySpeaker: Bool(true),
+		Verbatim: Bool(false), DiarizationMode: ASRDiarizationModeStandard}}); err != nil {
 		t.Fatalf("Configure() error = %v", err)
 	}
 	close(audio)
 	collect(t, stream)
-	want := msg{"type": "configure", "results": msg{"primary_speaker": true}}
+	want := msg{"type": "configure", "results": msg{"primary_speaker": true, "verbatim": false, "diarization_mode": "standard"}}
 	if m := <-got; !reflect.DeepEqual(m, want) {
 		t.Errorf("configure = %v, want %v", m, want)
 	}
@@ -308,14 +315,28 @@ func TestASRRealtime_ConfigMessage(t *testing.T) {
 		{
 			name: "transcribe-stream-2 options",
 			params: &ASRRealtimeParams{
-				Model:         ASRModelTranscribeStream2,
-				Results:       &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true)},
+				Model: ASRModelTranscribeStream2,
+				Results: &ASRResults{TextFormat: ASRTextFormatSpoken, PrimarySpeaker: Bool(true),
+					Verbatim: Bool(true), DiarizationMode: ASRDiarizationModePro},
 				LanguageHints: Strings("en"),
 			},
 			want: msg{"type": "config",
-				"audio":          msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
-				"results":        msg{"text_format": "spoken", "primary_speaker": true},
+				"audio": msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results": msg{"text_format": "spoken", "primary_speaker": true,
+					"verbatim": true, "diarization_mode": "pro"},
 				"language_hints": []interface{}{"en"}},
+		},
+		{
+			// transcribe-stream-1 refuses verbatim and diarization_mode
+			// whatever their value: set ones are sent, unset ones are not.
+			name: "verbatim false and diarization_mode standard are sent",
+			params: &ASRRealtimeParams{
+				Model:   ASRModelTranscribeStream2,
+				Results: &ASRResults{Verbatim: Bool(false), DiarizationMode: ASRDiarizationModeStandard},
+			},
+			want: msg{"type": "config",
+				"audio":   msg{"format": "pcm_s16le", "sample_rate": int64(16000), "channels": int64(1)},
+				"results": msg{"verbatim": false, "diarization_mode": "standard"}},
 		},
 		{
 			// transcribe-stream-1 refuses primary_speaker even when false,

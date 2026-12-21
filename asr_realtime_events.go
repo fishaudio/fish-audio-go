@@ -29,6 +29,18 @@ const (
 	ASRTurnDetectionManual ASRTurnDetectionMode = "manual"
 )
 
+// ASRDiarizationMode selects how transcribe-stream-2 tells speakers apart,
+// for ASRResults.DiarizationMode.
+type ASRDiarizationMode string
+
+const (
+	// ASRDiarizationModeStandard is the default speaker separation.
+	ASRDiarizationModeStandard ASRDiarizationMode = "standard"
+	// ASRDiarizationModePro is the enhanced speaker separation for several
+	// speakers, a paid add-on.
+	ASRDiarizationModePro ASRDiarizationMode = "pro"
+)
+
 // ASRTurnDetection configures turn detection. Zero-valued fields are left out,
 // so the server default (in ASRRealtimeParams) or the current value (in
 // ASRConfigureParams) applies.
@@ -66,9 +78,11 @@ type ASRResults struct {
 	// TextFormat is for transcribe-stream-2 only. It chooses how numbers,
 	// amounts and times are written: ASRTextFormatWritten ("$25 at 3:30 PM",
 	// the default) or ASRTextFormatSpoken ("twenty-five dollars at three
-	// thirty PM"). Set it when the session starts: the API defines it for
-	// the whole session. transcribe-stream-1 refuses the field with an
-	// invalid_config error, so leave it empty there.
+	// thirty PM"). It can be changed with Configure, for the turns that
+	// open after ASRConfiguredEvent. transcribe-stream-1 refuses the field,
+	// so leave it empty there: at the start that is an invalid_config error,
+	// and a Configure that carries it changes nothing (ASRConfiguredEvent.OK
+	// is false).
 	TextFormat ASRTextFormat `msgpack:"text_format,omitempty"`
 	// PrimarySpeaker is for transcribe-stream-2 only. Bool(true) transcribes
 	// the person speaking to your agent and leaves out other voices in the
@@ -78,6 +92,26 @@ type ASRResults struct {
 	// a Configure that carries it changes nothing (ASRConfiguredEvent.OK is
 	// false, with the reason in Message).
 	PrimarySpeaker *bool `msgpack:"primary_speaker,omitempty"`
+	// Verbatim is for transcribe-stream-2 only. Bool(false) leaves out fillers
+	// such as "um" and "uh", stutters, accidental repetitions and short false
+	// starts. Default: true. Set it when the session starts. transcribe-stream-1
+	// refuses the field, also when it is Bool(true), so leave it nil there: at
+	// the start that is an invalid_config error, and a Configure that carries it
+	// changes nothing (ASRConfiguredEvent.OK is false, with the reason in
+	// Message).
+	Verbatim *bool `msgpack:"verbatim,omitempty"`
+	// DiarizationMode is for transcribe-stream-2 only. ASRDiarizationModePro
+	// separates the speakers of a conversation better than
+	// ASRDiarizationModeStandard, the default, while Diarize is not false.
+	// Pro is a paid add-on: +$0.06 per session hour, billed per second while
+	// it is on; switching back to standard or turning Diarize off during the
+	// session keeps the add-on for the rest of the session. With pro, the speaker numbers in drafts are provisional. It
+	// can be changed with Configure, for the turns that open after
+	// ASRConfiguredEvent. transcribe-stream-1 refuses the field, also
+	// ASRDiarizationModeStandard, so leave it empty there: at the start that
+	// is an invalid_config error, and a Configure that carries it changes
+	// nothing (ASRConfiguredEvent.OK is false).
+	DiarizationMode ASRDiarizationMode `msgpack:"diarization_mode,omitempty"`
 }
 
 // ASRContextRole is the speaker of an ASRContextItem.
