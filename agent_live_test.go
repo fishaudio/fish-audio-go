@@ -27,7 +27,7 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = agents.Delete(ctx, agent.AgentID) }()
+		defer cleanUp(t, "agent", func(ctx context.Context) error { return agents.Delete(ctx, agent.AgentID) })
 
 		retention, err := agents.DataRetention.Get(ctx, agent.AgentID)
 		if err != nil || retention.AgentID != agent.AgentID || !retention.Hours.IsNull() {
@@ -36,8 +36,11 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 		lowest := retention.Policy.MinHours
 		// A new agent has no sessions, so nothing is shortened.
 		updated, err := agents.DataRetention.Update(ctx, agent.AgentID, &AgentDataRetentionUpdatePayload{Hours: Value(lowest)})
-		if h, _ := updated.Hours.Get(); err != nil || h != lowest {
-			t.Fatalf("Update(%d) = %+v, %v", lowest, updated, err)
+		if err != nil {
+			t.Fatalf("Update(%d): %v", lowest, err)
+		}
+		if h, ok := updated.Hours.Get(); !ok || h != lowest {
+			t.Fatalf("Update(%d) = %+v", lowest, updated)
 		}
 		if n, _ := updated.RescheduledSessions.Get(); n != 0 {
 			t.Errorf("rescheduled_sessions = %d", n)
@@ -63,12 +66,12 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = sources.Delete(ctx, source.KnowledgeSourceID) }()
+		defer cleanUp(t, "web page source", func(ctx context.Context) error { return sources.Delete(ctx, source.KnowledgeSourceID) })
 		if u, _ := source.SourceURL.Get(); u != "https://example.com" {
 			t.Errorf("source_url = %+v", source.SourceURL)
 		}
 		refreshed, err := sources.Refresh(ctx, source.KnowledgeSourceID)
-		if err != nil || refreshed.LastFetchedAt == source.LastFetchedAt {
+		if at, ok := refreshed.LastFetchedAt.Get(); err != nil || !ok || at == "" || refreshed.LastFetchedAt == source.LastFetchedAt {
 			t.Errorf("Refresh() = %+v, %v", refreshed, err)
 		}
 
@@ -76,11 +79,21 @@ func TestAgents_DataRetentionAndWebPageSourceLive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = sources.Delete(ctx, file.KnowledgeSourceID) }()
+		defer cleanUp(t, "file source", func(ctx context.Context) error { return sources.Delete(ctx, file.KnowledgeSourceID) })
 		_, err = sources.Refresh(ctx, file.KnowledgeSourceID)
 		var bad *BadRequestError
 		if !errors.As(err, &bad) {
 			t.Errorf("refresh of a file source: %T %v, want *BadRequestError", err, err)
 		}
 	})
+}
+
+// cleanUp deletes what a live test made with a context of its own, so a slow
+// test still cleans up, and fails the test when the delete fails.
+func cleanUp(t *testing.T, what string, del func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := del(ctx); err != nil {
+		t.Errorf("delete the %s: %v", what, err)
+	}
 }
