@@ -56,8 +56,9 @@ type APIError struct {
 	// ErrorCode is the API's machine-readable code, such as
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
 	// else the body's "reason", else its "code". Empty when the response has
-	// none of them. Like Reason, it is not read from a body over 64 KiB, or
-	// from a refused WebSocket handshake whose body is over 1,024 bytes.
+	// none of them. The body is searched as for Reason: at most 64 KiB,
+	// and the first 1,024 bytes of a refused WebSocket handshake when they are
+	// complete JSON. An error without a Body has the header's code only.
 	ErrorCode string `json:"-"`
 }
 
