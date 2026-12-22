@@ -55,7 +55,9 @@ type APIError struct {
 	TraceID string `json:"-"`
 	// ErrorCode is the API's machine-readable code, such as
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
-	// else Reason. Empty when the response has none of them.
+	// else the body's "reason", else its "code". Empty when the response has
+	// none of them. Like Reason, it is not read from a body over 64 KiB, or
+	// from a refused WebSocket handshake whose body is over 1,024 bytes.
 	ErrorCode string `json:"-"`
 }
 
@@ -689,6 +691,14 @@ func (e *refusedHandshakeError) As(target any) bool {
 
 func (e *refusedHandshakeError) Is(target error) bool {
 	return errors.Is(e.api, target)
+}
+
+// addTraceAndCode fills only TraceID and ErrorCode of e, for a response that is
+// not an error status: a caller must not see a Reason or a RetryAfter there.
+func addTraceAndCode(e *APIError, body string, header http.Header) {
+	var details APIError
+	addErrorDetails(&details, body, header)
+	e.TraceID, e.ErrorCode = details.TraceID, details.ErrorCode
 }
 
 // addErrorDetails fills the fields of e that come from the body and headers

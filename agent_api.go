@@ -281,7 +281,7 @@ func unexpected(op *operation, status int, header http.Header, body []byte, prob
 		Body:       string(body),
 		Header:     header,
 	}
-	addErrorDetails(err, err.Body, header)
+	addTraceAndCode(err, err.Body, header)
 	return err
 }
 
@@ -431,7 +431,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 			Body:   string(data),
 			Header: header,
 		}
-		addErrorDetails(redirected, redirected.Body, header)
+		addTraceAndCode(redirected, redirected.Body, header)
 		return 0, nil, nil, redirected
 	}
 	if readErr != nil && attemptCtx.Err() != nil {

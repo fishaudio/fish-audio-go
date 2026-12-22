@@ -1190,7 +1190,7 @@ If the SDK's time limit expires while `client.Agents` or `Client.Request` reads 
 
 When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an error in which `errors.As` finds the type for that status, as in the table above, built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
 
-When you contact support, include the trace id and the error code. `TraceID` is the `x-fish-trace-id` header. `ErrorCode` is the API's machine-readable code, such as `invalid_api_key`: the `x-fish-error-code` header, else the `reason` or `code` of the body. Either is `""` when the API did not send it. `Header` has all the headers of the response.
+When you contact support, include the trace id and the error code. `TraceID` is the `x-fish-trace-id` header. `ErrorCode` is the API's machine-readable code, such as `invalid_api_key`: the `x-fish-error-code` header, else the `reason` or `code` of the body. Either is `""` when the API did not send it. A body over 64 KiB, or over 1,024 bytes on a refused WebSocket handshake, is not searched for the code. `Header` has all the headers of the response.
 
 <!-- example: continues -->
 ```go

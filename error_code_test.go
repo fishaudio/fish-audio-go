@@ -72,6 +72,27 @@ func TestAPIError_TraceIDAndErrorCodeOnEveryPath(t *testing.T) {
 	}
 }
 
+// A redirect and a success with the wrong body keep the fields they had: only
+// the two new ones are filled.
+func TestAPIError_NotAnErrorStatusFillsOnlyTheNewFields(t *testing.T) {
+	body := `{"reason":"r","errors":[{"field":"f","message":"m"}]}`
+	headers := []string{"X-Fish-Trace-Id", "t", "X-Request-Id", "q", "Retry-After", "12", "Location", "/elsewhere"}
+	for _, status := range []int{200, 302} {
+		_, client := newRecorder(t, reply(status, body, headers...))
+		_, err := client.Agents.List(context.Background(), nil)
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			t.Fatalf("%d: %T is not an APIError: %v", status, err, err)
+		}
+		if apiErr.TraceID != "t" || apiErr.ErrorCode != "r" {
+			t.Errorf("%d: TraceID %q, ErrorCode %q", status, apiErr.TraceID, apiErr.ErrorCode)
+		}
+		if apiErr.Reason != "" || apiErr.RequestID != "" || apiErr.Errors != nil || apiErr.RetryAfter != (APIError{}).RetryAfter {
+			t.Errorf("%d: a field from before changed: %+v", status, apiErr)
+		}
+	}
+}
+
 // Code written before TraceID and ErrorCode: the types it matches, the fields
 // it reads and the JSON it logs are unchanged.
 func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {

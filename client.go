@@ -374,7 +374,7 @@ func decodeObject(resp *http.Response, result any) error {
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
-		addErrorDetails(err, err.Body, resp.Header)
+		addTraceAndCode(err, err.Body, resp.Header)
 		return err
 	}
 	for skipped := 0; ; skipped++ {
