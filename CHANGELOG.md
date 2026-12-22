@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/fishaudio/fish-audio-go/compare/v1.14.0...v1.15.0) (2026-12-22)
+
+
+### Features
+
+* **asr:** change language_hints mid-session with configure ([#120](https://github.com/fishaudio/fish-audio-go/issues/120)) ([b3314fe](https://github.com/fishaudio/fish-audio-go/commit/b3314fe0b56bb54e3ef1bde6b999c04b9ad302db))
+* **tts:** text to speech with word timestamps ([#122](https://github.com/fishaudio/fish-audio-go/issues/122)) ([08af073](https://github.com/fishaudio/fish-audio-go/commit/08af0736e1b936cccbbc9b1a2dd799c860c4ac1d))
+
 ## [1.14.0](https://github.com/fishaudio/fish-audio-go/compare/v1.13.0...v1.14.0) (2026-12-21)
 
 
