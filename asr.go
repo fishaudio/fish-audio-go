@@ -176,6 +176,9 @@ type ASRService struct {
 //	    Model:    fishaudio.ASRModelTranscribe2Pro,
 //	    Language: "en",
 //	})
+//	if err != nil {
+//	    return err
+//	}
 //	fmt.Println(result.Text)
 //
 // A plain transcript on transcribe-2-pro, without speaker markers or sound

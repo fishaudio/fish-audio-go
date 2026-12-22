@@ -199,6 +199,9 @@ type AccountService struct {
 // Example:
 //
 //	credits, err := client.Account.GetCredits(ctx, nil)
+//	if err != nil {
+//	    return err
+//	}
 //	fmt.Printf("Available credits: %s\n", credits.Credit)
 func (s *AccountService) GetCredits(ctx context.Context, params *GetCreditsParams) (*Credits, error) {
 	path := "/wallet/self/api-credit"
@@ -219,6 +222,9 @@ func (s *AccountService) GetCredits(ctx context.Context, params *GetCreditsParam
 // Example:
 //
 //	pkg, err := client.Account.GetPackage(ctx)
+//	if err != nil {
+//	    return err
+//	}
 //	fmt.Printf("Balance: %d/%d\n", pkg.Balance, pkg.Total)
 func (s *AccountService) GetPackage(ctx context.Context) (*Package, error) {
 	var result Package

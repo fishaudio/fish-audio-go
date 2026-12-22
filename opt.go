@@ -8,7 +8,7 @@ import (
 	"reflect"
 )
 
-// Opt is a field of the Agent API that may be absent, null or a value. The
+// Opt is a field that may be absent, null or a value. The
 // zero value is absent: in a request the field is not sent, so the API keeps
 // what it has. Value sends a value, and Null sends null, which on an update
 // resets a setting to its default.

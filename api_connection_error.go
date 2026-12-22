@@ -22,9 +22,13 @@ import (
 // passed. errors.Is then finds ctx.Err() for client.Agents and
 // Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
 // of a WebSocket stream. The other HTTP calls return what net/http returns:
-// from Go 1.23 context.Cause(ctx) only, so for a context canceled with a
-// cause (context.WithCancelCause) errors.Is finds the cause and not
-// context.Canceled; before Go 1.23, ctx.Err(). Nor is it returned
+// from Go 1.23, over HTTP/1.1 or while the connection is being opened,
+// context.Cause(ctx) only, so for a context canceled with a cause
+// (context.WithCancelCause) errors.Is finds the cause and not
+// context.Canceled; on an open HTTP/2 connection, which is how the API is
+// reached after the first call, and before Go 1.23, ctx.Err() without the
+// cause. To tell why a call was canceled, read context.Cause(ctx) itself.
+// Nor is it returned
 // for an HTTP error status (an *APIError), or for a failure on a WebSocket
 // stream that has opened.
 //
