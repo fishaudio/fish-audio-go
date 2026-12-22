@@ -760,8 +760,9 @@ func errorCodeOf(header http.Header, body string) string {
 }
 
 // diagnosed is err with the TraceID and ErrorCode of the *APIError in it. The
-// body is searched only when it was received whole. apiKey is masked in the two
-// as in the message, and is empty where the message does not mask it.
+// body is searched only when it was received whole. Where the message masks
+// apiKey, a value with apiKey in it counts as missing; apiKey is empty where
+// the message does not mask it.
 func diagnosed(err error, whole bool, apiKey string) error {
 	var e *APIError
 	if errors.As(err, &e) {
@@ -769,7 +770,13 @@ func diagnosed(err error, whole bool, apiKey string) error {
 		if whole {
 			body = e.Body
 		}
-		e.TraceID, e.ErrorCode = maskKey(traceIDOf(e.Header), apiKey), maskKey(errorCodeOf(e.Header, body), apiKey)
+		keyless := func(v string) string {
+			if apiKey != "" && strings.Contains(v, apiKey) {
+				return ""
+			}
+			return v
+		}
+		e.TraceID, e.ErrorCode = keyless(traceIDOf(e.Header)), keyless(errorCodeOf(e.Header, body))
 	}
 	return err
 }
