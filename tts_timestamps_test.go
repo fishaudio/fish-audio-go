@@ -312,7 +312,7 @@ func TestTTSTimestamps_ErrorEvent(t *testing.T) {
 	if !errors.As(stream.Err(), &fishErr) {
 		t.Error("not a FishAudioError")
 	}
-	if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+	if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" || streamErr.TraceID != "trace-1" {
 		t.Error("the error has no trace id")
 	}
 	if !reflect.DeepEqual(audio, []string{"aa"}) {
@@ -348,7 +348,7 @@ func TestTTSTimestamps_MalformedEvents(t *testing.T) {
 			if !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamMalformedEvent || !strings.HasPrefix(streamErr.Message, "unexpected event in text-to-speech stream: ") {
 				t.Fatalf("err = %v; want a *TTSStreamError for an unexpected event", err)
 			}
-			if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+			if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" || streamErr.TraceID != "trace-1" {
 				t.Error("the error has no trace id")
 			}
 			srv.waitClosed(t)
@@ -387,7 +387,7 @@ func TestTTSTimestamps_LostConnection(t *testing.T) {
 		t.Errorf("audio = %v", audio)
 	}
 	var streamErr *TTSStreamError
-	if !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamIncomplete || streamErr.Err == nil || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+	if !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamIncomplete || streamErr.Err == nil || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" || streamErr.TraceID != "trace-1" {
 		t.Fatalf("err = %v; want an incomplete *TTSStreamError wrapping the read error", stream.Err())
 	}
 }
@@ -404,7 +404,7 @@ func TestTTSTimestamps_TruncatedBodyKeepsTheHeaders(t *testing.T) {
 	defer srv.Close()
 	result, err := tsClient(srv.URL).TTS.ConvertWithTimestamps(context.Background(), &ConvertParams{Text: "Hi"})
 	var streamErr *TTSStreamError
-	if result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamIncomplete || !errors.Is(err, io.ErrUnexpectedEOF) || streamErr.Header.Get("X-Fish-Trace-Id") != "tr" {
+	if result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamIncomplete || !errors.Is(err, io.ErrUnexpectedEOF) || streamErr.Header.Get("X-Fish-Trace-Id") != "tr" || streamErr.TraceID != "tr" {
 		t.Fatalf("result = %v, err = %v", result, err)
 	}
 }
@@ -466,7 +466,7 @@ func TestTTSTimestamps_ContextCancelStopsAWaitingNext(t *testing.T) {
 		t.Fatal("Next returned true after cancel")
 	}
 	var streamErr *TTSStreamError
-	if !errors.Is(stream.Err(), context.Canceled) || !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamClosed || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+	if !errors.Is(stream.Err(), context.Canceled) || !errors.As(stream.Err(), &streamErr) || streamErr.Kind != TTSStreamClosed || streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" || streamErr.TraceID != "trace-1" {
 		t.Errorf("Err = %v, want a closed *TTSStreamError wrapping context.Canceled", stream.Err())
 	}
 	srv.waitClosed(t)
@@ -665,7 +665,7 @@ func TestTTSTimestamps_CollectInterruptedByClose(t *testing.T) {
 	if result != nil || !errors.As(err, &streamErr) || streamErr.Kind != TTSStreamClosed {
 		t.Fatalf("result = %v, err = %v; want a closed *TTSStreamError", result, err)
 	}
-	if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" {
+	if streamErr.Header.Get("X-Fish-Trace-Id") != "trace-1" || streamErr.TraceID != "trace-1" {
 		t.Error("the error has no trace id")
 	}
 	srv.waitClosed(t)

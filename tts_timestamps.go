@@ -115,6 +115,9 @@ type TTSStreamError struct {
 	// read error of a broken stream (such as io.ErrUnexpectedEOF), or ctx's
 	// error. errors.Is and errors.As find it.
 	Err error
+	// TraceID is the x-fish-trace-id in Header, as APIError.TraceID is.
+	// Include it when you contact support. Empty when the response has none.
+	TraceID string `json:"-"`
 }
 
 func (e *TTSStreamError) Error() string { return e.Message }
@@ -405,7 +408,7 @@ func (s *TTSTimestampStream) closeBody() error {
 }
 
 func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
-	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err}
+	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err, TraceID: s.Header.Get("X-Fish-Trace-Id")}
 }
 
 // Event returns the event that the last successful Next advanced to. It is

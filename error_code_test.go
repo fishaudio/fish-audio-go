@@ -116,3 +116,22 @@ func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {
 		t.Errorf("JSON = %s, %v, want %s", encoded, jsonErr, want)
 	}
 }
+
+// TTSStreamError has the trace id as APIError does: a field, empty when the
+// response has none, next to Header, and not in the JSON it logs.
+func TestTTSStreamError_TraceID(t *testing.T) {
+	for _, trace := range []string{"trace-123", ""} {
+		header := http.Header{}
+		if trace != "" {
+			header.Set("X-Fish-Trace-Id", trace)
+		}
+		err := (&TTSTimestampStream{Header: header}).streamError(TTSStreamServerError, "m", nil)
+		if err.TraceID != trace || err.Header.Get("x-fish-trace-id") != trace {
+			t.Errorf("TraceID %q, Header %q, want %q", err.TraceID, err.Header.Get("x-fish-trace-id"), trace)
+		}
+		encoded, jsonErr := json.Marshal(err)
+		if want := `{"Kind":"server_error","Message":"m","Err":null}`; jsonErr != nil || string(encoded) != want {
+			t.Errorf("JSON = %s, %v, want %s", encoded, jsonErr, want)
+		}
+	}
+}
