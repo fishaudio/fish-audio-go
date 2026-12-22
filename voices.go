@@ -283,8 +283,8 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+		bodyBytes, readErr := io.ReadAll(resp.Body)
+		return nil, responseAPIError(resp, bodyBytes, readErr, s.client.apiKey)
 	}
 
 	var result Voice
@@ -332,8 +332,8 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+		bodyBytes, readErr := io.ReadAll(resp.Body)
+		return responseAPIError(resp, bodyBytes, readErr, s.client.apiKey)
 	}
 
 	return nil

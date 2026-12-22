@@ -205,23 +205,33 @@ func (c *Client) sendOpHeader(ctx context.Context, op *operation, opts []Request
 		if len(bytes.TrimSpace(body)) == 0 || json.Valid(body) {
 			return header, nil
 		}
-		return nil, unexpected(op, status, header, body, "a body that is not JSON")
+		return nil, unexpected(op, status, header, body, "a body that is not JSON", c.credentials(opts))
 	}
 	if op.credential != "" {
 		if !isObject(body) {
-			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object")
+			return nil, unexpected(op, status, header, nil, "a body that is not a JSON object", c.credentials(opts))
 		}
 		if value, _ := unionTag(body, op.credential); value == "" {
-			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential))
+			return nil, unexpected(op, status, header, nil, fmt.Sprintf("no %q", op.credential), c.credentials(opts))
 		}
 	}
 	// isObject has checked the syntax, and the types' UnmarshalJSON
 	// tolerate a value of another type, so Unmarshal fails only for a
 	// result that is not a generated type.
 	if !isObject(body) || json.Unmarshal(body, result) != nil {
-		return nil, unexpected(op, status, header, body, "a body that is not a JSON object")
+		return nil, unexpected(op, status, header, body, "a body that is not a JSON object", c.credentials(opts))
 	}
 	return header, nil
+}
+
+// credentials is what authenticates a call with opts.
+func (c *Client) credentials(opts []RequestOptions) []string {
+	header := http.Header{}
+	o := mergeOptions(opts)
+	for k, v := range o.headers {
+		header.Set(k, v)
+	}
+	return append(headerCredentials(header), c.apiKey, o.query["token"])
 }
 
 // maskKey replaces the configured key in messages for Agents and Client.Request.
@@ -274,15 +284,14 @@ func inputErrorf(format string, args ...any) error {
 
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
-func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
+func unexpected(op *operation, status int, header http.Header, body []byte, problem string, credentials []string) error {
 	err := &APIError{
 		StatusCode: status,
 		Message:    fmt.Sprintf("%s answered %d with %s", op.endpoint(), status, problem),
 		Body:       string(body),
 		Header:     header,
 	}
-	addTraceAndCode(err, err.Body, header)
-	return err
+	return diagnosed(err, true, credentials)
 }
 
 func isObject(body []byte) bool {
@@ -431,8 +440,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 			Body:   string(data),
 			Header: header,
 		}
-		addTraceAndCode(redirected, redirected.Body, header)
-		return 0, nil, nil, redirected
+		return 0, nil, nil, diagnosed(redirected, readErr == nil, sentCredentials(req, c.apiKey))
 	}
 	if readErr != nil && attemptCtx.Err() != nil {
 		// The time ran out while the body was read: a timeout, also when
@@ -442,7 +450,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
-		return 0, nil, nil, buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
+		err := buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
+		return 0, nil, nil, diagnosed(err, readErr == nil, sentCredentials(req, c.apiKey))
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
