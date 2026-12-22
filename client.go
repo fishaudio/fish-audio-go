@@ -337,7 +337,7 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 func (c *Client) responseError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
 	bodyBytes, readErr := io.ReadAll(resp.Body)
-	return responseAPIError(resp, bodyBytes, readErr, c.apiKey)
+	return responseAPIError(resp, bodyBytes, readErr)
 }
 
 // doJSONRequest performs an HTTP request and decodes the JSON response.
@@ -374,7 +374,7 @@ func decodeObject(resp *http.Response, result any) error {
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
-		return diagnosed(err, true, sentCredentials(resp.Request, ""))
+		return diagnosed(err, true, "")
 	}
 	for skipped := 0; ; skipped++ {
 		b, err := r.ReadByte()

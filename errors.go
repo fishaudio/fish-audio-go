@@ -58,7 +58,7 @@ type APIError struct {
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
 	// else the body's "reason", else its "code". Empty when the response has
 	// none of them. Only a short plain token (at most 64 letters, digits and
-	// "_.:-") without the API key counts; Reason and Header have what was
+	// "_.:-") counts; Reason and Header have what was
 	// sent. The body is searched up to 64 KiB, and in a refused WebSocket
 	// handshake only when it is under 1,024 bytes and its Content-Length shows
 	// that it was received whole. An error without a Body has
@@ -645,14 +645,14 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 func refusedUpgradeError(resp *http.Response, body string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return diagnosed(err, whole, sentCredentials(resp.Request, ""))
+	return diagnosed(err, whole, "")
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
 // readErr is the error that ended the reading, if any.
-func responseAPIError(resp *http.Response, body []byte, readErr error, apiKey string) error {
+func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return diagnosed(err, readErr == nil, sentCredentials(resp.Request, apiKey))
+	return diagnosed(err, readErr == nil, "")
 }
 
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {
@@ -663,7 +663,7 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 		Header:     header,
 	}
 	addErrorDetails(base, body, header)
-	_ = diagnosed(base, !mayBeCut, []string{apiKey})
+	_ = diagnosed(base, !mayBeCut, apiKey)
 	switch statusCode {
 	case 400:
 		return &BadRequestError{APIError: base}
@@ -715,70 +715,30 @@ func (e *refusedHandshakeError) Is(target error) bool {
 	return errors.Is(e.api, target)
 }
 
-// A response is untrusted text. Only a short plain token that does not hold a
-// credential of the request is a code or a trace id, so both are safe to log as
-// they are; anything else counts as not sent.
+// A response is untrusted text. Only a short plain token is a code or a trace id;
+// anything else counts as not sent.
 var (
 	codeToken    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	traceIDToken = regexp.MustCompile(`^[!-~]{1,128}$`)
 )
 
-// sentCredentials is what authenticated req, and the requests that were
-// redirected to it: the API key, or the credential sent in its place. req may be
-// nil.
-func sentCredentials(req *http.Request, apiKey string) []string {
-	found := []string{apiKey}
-	for req != nil {
-		found = append(found, headerCredentials(req.Header)...)
-		if req.URL != nil {
-			found = append(found, req.URL.Query()["token"]...)
-		}
-		if req.Response == nil {
-			break
-		}
-		req = req.Response.Request
-	}
-	return found
-}
-
-// headerCredentials is each credential in header without its scheme, such as
-// Bearer.
-func headerCredentials(header http.Header) []string {
-	var found []string
-	for _, name := range []string{"Authorization", "Proxy-Authorization", "Api-Key"} {
-		for _, value := range header.Values(name) {
-			if parts := strings.Fields(value); len(parts) > 0 {
-				found = append(found, parts[len(parts)-1])
-			}
-		}
-	}
-	return found
-}
-
-// plainToken is value when token matches it and it neither is nor contains one
-// of credentials, else "". A credential of under 8 characters is a placeholder:
-// "key" is not looked for in "invalid_api_key".
-func plainToken(value string, token *regexp.Regexp, credentials []string) string {
+// plainToken is value when token matches it, else "".
+func plainToken(value string, token *regexp.Regexp) string {
 	if !token.MatchString(value) {
 		return ""
-	}
-	for _, c := range credentials {
-		if value == c || (len(c) >= 8 && strings.Contains(value, c)) {
-			return ""
-		}
 	}
 	return value
 }
 
 // traceIDOf is the trace id in header. A header sent more than once is joined
 // with ", ", which no token has.
-func traceIDOf(header http.Header, credentials []string) string {
-	return plainToken(strings.Join(header.Values("X-Fish-Trace-Id"), ", "), traceIDToken, credentials)
+func traceIDOf(header http.Header) string {
+	return plainToken(strings.Join(header.Values("X-Fish-Trace-Id"), ", "), traceIDToken)
 }
 
 // errorCodeOf is the code in header, else the reason or the code of body.
-func errorCodeOf(header http.Header, body string, credentials []string) string {
-	if code := plainToken(strings.Join(header.Values("X-Fish-Error-Code"), ", "), codeToken, credentials); code != "" {
+func errorCodeOf(header http.Header, body string) string {
+	if code := plainToken(strings.Join(header.Values("X-Fish-Error-Code"), ", "), codeToken); code != "" {
 		return code
 	}
 	var parsed struct {
@@ -791,7 +751,7 @@ func errorCodeOf(header http.Header, body string, credentials []string) string {
 	for _, raw := range []json.RawMessage{parsed.Reason, parsed.Code} {
 		var code string
 		if json.Unmarshal(raw, &code) == nil {
-			if code = plainToken(code, codeToken, credentials); code != "" {
+			if code = plainToken(code, codeToken); code != "" {
 				return code
 			}
 		}
@@ -800,15 +760,16 @@ func errorCodeOf(header http.Header, body string, credentials []string) string {
 }
 
 // diagnosed is err with the TraceID and ErrorCode of the *APIError in it. The
-// body is searched only when it was received whole.
-func diagnosed(err error, whole bool, credentials []string) error {
+// body is searched only when it was received whole. apiKey is masked in the two
+// as in the message, and is empty where the message does not mask it.
+func diagnosed(err error, whole bool, apiKey string) error {
 	var e *APIError
 	if errors.As(err, &e) {
 		body := ""
 		if whole {
 			body = e.Body
 		}
-		e.TraceID, e.ErrorCode = traceIDOf(e.Header, credentials), errorCodeOf(e.Header, body, credentials)
+		e.TraceID, e.ErrorCode = maskKey(traceIDOf(e.Header), apiKey), maskKey(errorCodeOf(e.Header, body), apiKey)
 	}
 	return err
 }

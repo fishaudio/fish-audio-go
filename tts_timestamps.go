@@ -177,9 +177,7 @@ func (s *TTSService) StreamWithTimestamps(ctx context.Context, params *StreamPar
 	if err := checkEventStream(resp, cancel); err != nil {
 		return nil, err
 	}
-	stream := &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx, cancel: cancel}
-	stream.noTraceID = traceIDOf(resp.Header, sentCredentials(resp.Request, s.client.apiKey)) == ""
-	return stream, nil
+	return &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx, cancel: cancel}, nil
 }
 
 // checkEventStream returns an *APIError, and closes the body unread, when a
@@ -208,7 +206,7 @@ func checkEventStream(resp *http.Response, cancel context.CancelFunc) error {
 	if e, ok := err.(*APIError); ok {
 		e.Message = fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, problem)
 	}
-	return diagnosed(err, true, sentCredentials(resp.Request, ""))
+	return diagnosed(err, true, "")
 }
 
 // ConvertWithTimestamps generates speech from text and returns the complete
@@ -255,9 +253,6 @@ type TTSTimestampStream struct {
 	body   io.ReadCloser
 	ctx    context.Context // the caller's: only its end stops the stream as TTSStreamClosed
 	cancel context.CancelFunc
-	// noTraceID says that the response had no trace id an error can carry: none,
-	// or one that echoes the API key.
-	noTraceID bool
 
 	// Used only by the reading goroutine.
 	decoder sseDecoder
@@ -413,11 +408,7 @@ func (s *TTSTimestampStream) closeBody() error {
 }
 
 func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
-	e := &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err}
-	if !s.noTraceID {
-		e.TraceID = traceIDOf(s.Header, nil)
-	}
-	return e
+	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err, TraceID: traceIDOf(s.Header)}
 }
 
 // Event returns the event that the last successful Next advanced to. It is

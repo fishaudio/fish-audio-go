@@ -284,7 +284,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 
 	if resp.StatusCode >= 400 {
 		bodyBytes, readErr := io.ReadAll(resp.Body)
-		return nil, responseAPIError(resp, bodyBytes, readErr, s.client.apiKey)
+		return nil, responseAPIError(resp, bodyBytes, readErr)
 	}
 
 	var result Voice
@@ -333,7 +333,7 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 
 	if resp.StatusCode >= 400 {
 		bodyBytes, readErr := io.ReadAll(resp.Body)
-		return responseAPIError(resp, bodyBytes, readErr, s.client.apiKey)
+		return responseAPIError(resp, bodyBytes, readErr)
 	}
 
 	return nil

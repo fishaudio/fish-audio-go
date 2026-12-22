@@ -112,78 +112,37 @@ func TestAPIError_ErrorCodeOfARefusedHandshake(t *testing.T) {
 	}
 }
 
-// The API key, or the credential sent in its place, is never a code or a trace
-// id, whichever way the API was called.
-func TestAPIError_AnEchoedCredentialIsNotACodeOrATraceID(t *testing.T) {
-	const key, other = "demo-secret", "other-secret"
-	status, contentType, trace, reply := 400, "application/json", "", ""
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("X-Fish-Trace-Id", trace)
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, reply)
-	}))
-	defer server.Close()
+// The API key is masked in the two fields where it is masked in the message,
+// and only there; Header and Body have what was sent.
+func TestAPIError_TraceIDAndErrorCodeAreMaskedAsTheMessage(t *testing.T) {
+	const key = "demo-secret"
 	ctx := context.Background()
-	client := NewClient(WithAPIKey(key), WithBaseURL(server.URL))
-	texts := make(chan string)
-	close(texts)
-	handshake := DefaultWebSocketOptions()
-	handshake.Header = http.Header{"Authorization": {"Bearer " + other}}
-	calls := map[string]func() error{
-		"credits": func() error { _, err := client.Account.GetCredits(ctx, nil); return err },
-		"voice":   func() error { _, err := client.Voices.Get(ctx, "a"); return err },
-		"stream":  func() error { _, err := client.TTS.Stream(ctx, &StreamParams{Text: "a"}); return err },
-		"ASR":     func() error { _, err := client.ASR.Transcribe(ctx, []byte("a"), nil); return err },
-		"agent":   func() error { _, err := client.Agents.Get(ctx, "a"); return err },
-		"agent, a header of the call": func() error {
-			_, err := client.Agents.Get(ctx, "a", RequestOptions{AdditionalHeaders: map[string]string{"Authorization": "Bearer " + other}})
-			return err
-		},
-		"timestamps": func() error {
-			stream, err := client.TTS.StreamWithTimestamps(ctx, &StreamParams{Text: "a"})
-			if err == nil {
-				_, err = stream.Collect()
-			}
-			return err
-		},
-		"TTS handshake": func() error { _, err := client.TTS.StreamWebSocket(ctx, texts, nil, handshake); return err },
-		"ASR handshake": func() error { _, err := client.ASR.StreamWebSocket(ctx, make(chan []byte), nil, handshake); return err },
-	}
-	for _, tc := range []struct {
-		status             int
-		contentType, reply string
+	body := `{"message":"denied demo-secret","reason":"x.demo-secret"}`
+	for name, tc := range map[string]struct {
+		status  int
+		headers []string
+		call    func(*Client) error
+		want    string
 	}{
-		{400, "application/json", `{"reason":"SECRET","code":"x.SECRET"}`},
-		{200, "application/json", `["not an object"]`},
-		{200, "text/event-stream", "event: error\ndata: failed\n\n"},
+		"Agents, an error status": {400, nil, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]"},
+		"Agents, a redirect":      {302, []string{"Location", "/demo-secret"}, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]"},
+		"Client.Request":          {400, nil, func(c *Client) error { _, err := c.Request(ctx, "GET", "/a", nil); return err }, "[redacted]"},
+		"credits":                 {400, nil, func(c *Client) error { _, err := c.Account.GetCredits(ctx, nil); return err }, key},
 	} {
-		for name, call := range calls {
-			for _, secret := range []string{key, other} {
-				status, contentType, reply = tc.status, tc.contentType, strings.ReplaceAll(tc.reply, "SECRET", secret)
-				trace = "t-" + secret
-				err := call()
-				sent := secret == key && !strings.Contains(name, "handshake") || secret == other && (strings.Contains(name, "handshake") || strings.Contains(name, "header"))
-				if !sent {
-					continue
-				}
-				var apiErr *APIError
-				var streamErr *TTSStreamError
-				if errors.As(err, &apiErr) && (apiErr.TraceID != "" || apiErr.ErrorCode != "") {
-					t.Errorf("%s, %d: TraceID %q, ErrorCode %q", name, status, apiErr.TraceID, apiErr.ErrorCode)
-				}
-				if errors.As(err, &streamErr) && streamErr.TraceID != "" {
-					t.Errorf("%s, %d: TraceID %q", name, status, streamErr.TraceID)
-				}
-				if status == 400 && apiErr == nil {
-					t.Errorf("%s: %v is not an APIError", name, err)
-				}
-			}
+		headers := append([]string{"X-Fish-Trace-Id", "t-" + key}, tc.headers...)
+		server := httptest.NewServer(http.HandlerFunc(reply(tc.status, body, headers...)))
+		err := tc.call(NewClient(WithAPIKey(key), WithBaseURL(server.URL)))
+		server.Close()
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			t.Fatalf("%s: %T is not an APIError: %v", name, err, err)
 		}
-	}
-	// A placeholder key does not hide the code of the refusal.
-	if got := plainToken("invalid_api_key", codeToken, []string{"", "key"}); got != "invalid_api_key" {
-		t.Errorf("code %q", got)
+		if !strings.Contains(apiErr.Message, tc.want) || apiErr.TraceID != "t-"+tc.want || apiErr.ErrorCode != "x."+tc.want {
+			t.Errorf("%s: Message %q, TraceID %q, ErrorCode %q", name, apiErr.Message, apiErr.TraceID, apiErr.ErrorCode)
+		}
+		if apiErr.Header.Get("X-Fish-Trace-Id") != "t-"+key || apiErr.Body != body {
+			t.Errorf("%s: Header or Body is not as sent: %+v", name, apiErr)
+		}
 	}
 }
 
