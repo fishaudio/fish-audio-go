@@ -408,7 +408,7 @@ func (s *TTSTimestampStream) closeBody() error {
 }
 
 func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
-	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err, TraceID: s.Header.Get("X-Fish-Trace-Id")}
+	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err, TraceID: traceIDOf(s.Header)}
 }
 
 // Event returns the event that the last successful Next advanced to. It is

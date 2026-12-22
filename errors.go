@@ -8,6 +8,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -56,9 +57,11 @@ type APIError struct {
 	// ErrorCode is the API's machine-readable code, such as
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
 	// else the body's "reason", else its "code". Empty when the response has
-	// none of them. The body is searched as for Reason: at most 64 KiB,
-	// and the first 1,024 bytes of a refused WebSocket handshake when they are
-	// complete JSON. An error without a Body has the header's code only.
+	// none of them. Only a short plain token (at most 64 letters, digits and
+	// "_.:-") counts; Reason and Header have what was sent. The body is
+	// searched up to 64 KiB, and in a refused WebSocket handshake only when it
+	// was received whole and is under 1,024 bytes. An error without a Body has
+	// the header's code only.
 	ErrorCode string `json:"-"`
 }
 
@@ -634,6 +637,17 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 	return buildAPIError(statusCode, status, body, header, len(body) >= handshakeBodyLimit, "")
 }
 
+// refusedUpgradeError is newHandshakeAPIError for resp and what was received of
+// its body. A body shorter than its Content-Length was cut, so it gives no code.
+func refusedUpgradeError(resp *http.Response, body string) error {
+	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
+	var api *APIError
+	if resp.ContentLength > int64(len(body)) && errors.As(err, &api) {
+		api.ErrorCode = headerCode(resp.Header)
+	}
+	return err
+}
+
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {
 	base := &APIError{
 		StatusCode: statusCode,
@@ -642,6 +656,9 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 		Header:     header,
 	}
 	addErrorDetails(base, body, header)
+	if mayBeCut {
+		base.ErrorCode = headerCode(header)
+	}
 
 	switch statusCode {
 	case 400:
@@ -702,6 +719,30 @@ func addTraceAndCode(e *APIError, body string, header http.Header) {
 	e.TraceID, e.ErrorCode = details.TraceID, details.ErrorCode
 }
 
+// A response is untrusted text. Only a short plain token is a code or a trace
+// id, so both are safe to log as they are; anything else counts as not sent.
+var (
+	codeToken    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	traceIDToken = regexp.MustCompile(`^[!-~]{1,128}$`)
+)
+
+// headerToken is the header's value when token matches it, else "". A header
+// sent more than once is joined with ", ", which no token has.
+func headerToken(header http.Header, name string, token *regexp.Regexp) string {
+	if value := strings.Join(header.Values(name), ", "); token.MatchString(value) {
+		return value
+	}
+	return ""
+}
+
+func traceIDOf(header http.Header) string {
+	return headerToken(header, "X-Fish-Trace-Id", traceIDToken)
+}
+
+func headerCode(header http.Header) string {
+	return headerToken(header, "X-Fish-Error-Code", codeToken)
+}
+
 // addErrorDetails fills the fields of e that come from the body and headers
 // of a response: Reason, Errors, RetryAfter, RequestID, TraceID and ErrorCode.
 // A body that is not a JSON object leaves the body's part empty.
@@ -726,9 +767,13 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 	if e.Reason = text(parsed.Reason); e.Reason == "" {
 		e.Reason = text(parsed.Code)
 	}
-	e.TraceID = header.Get("X-Fish-Trace-Id")
-	if e.ErrorCode = header.Get("X-Fish-Error-Code"); e.ErrorCode == "" {
-		e.ErrorCode = e.Reason
+	e.TraceID = traceIDOf(header)
+	e.ErrorCode = headerCode(header)
+	for _, raw := range []json.RawMessage{parsed.Reason, parsed.Code} {
+		var code string
+		if e.ErrorCode == "" && json.Unmarshal(raw, &code) == nil && codeToken.MatchString(code) {
+			e.ErrorCode = code
+		}
 	}
 	var entries []json.RawMessage
 	if json.Unmarshal(parsed.Errors, &entries) == nil {

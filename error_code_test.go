@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +28,16 @@ func TestAPIError_TraceIDAndErrorCode(t *testing.T) {
 		"the body for an empty header": {`{"code":"a_code"}`, http.Header{"X-Fish-Error-Code": {""}}, "a_code", ""},
 		"none":                         {`{"status":404,"message":"Model not found","code":7}`, http.Header{}, "", ""},
 		"a body that is not JSON":      {`<html>`, http.Header{"X-Fish-Trace-Id": {"t"}}, "", "t"},
+		"a reason that is not a token": {`{"reason":"denied\nBearer x","code":"a_code"}`, nil, "a_code", ""},
+		"a reason of another type":     {`{"reason":7,"code":"a_code"}`, nil, "a_code", ""},
+		"a lone surrogate":             {`{"reason":"\ud800"}`, nil, "", ""},
+		"a line break after it":        {`{"code":"a_code\n"}`, nil, "", ""},
+		"64 characters":                {`{"code":"` + strings.Repeat("a", 64) + `"}`, nil, strings.Repeat("a", 64), ""},
+		"65 characters":                {`{"code":"` + strings.Repeat("a", 65) + `"}`, nil, "", ""},
+		"headers that are not tokens":  {`{"code":"a_code"}`, http.Header{"X-Fish-Error-Code": {"two words"}, "X-Fish-Trace-Id": {strings.Repeat("t", 129)}}, "a_code", ""},
+		"headers sent twice":           {`{"code":"a_code"}`, http.Header{"X-Fish-Error-Code": {"first", "second"}, "X-Fish-Trace-Id": {"a", "b"}}, "a_code", ""},
+		"a body of 64 KiB":             {`{"code":"a_code"}` + strings.Repeat(" ", maxParsed-17), nil, "a_code", ""},
+		"a body over 64 KiB":           {`{"code":"a_code"}` + strings.Repeat(" ", maxParsed-16), nil, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var apiErr *APIError
@@ -68,6 +80,33 @@ func TestAPIError_TraceIDAndErrorCodeOnEveryPath(t *testing.T) {
 		}
 		if apiErr.TraceID != "trace-123" || apiErr.ErrorCode != "invalid_api_key" {
 			t.Errorf("%s: TraceID %q, ErrorCode %q", name, apiErr.TraceID, apiErr.ErrorCode)
+		}
+	}
+}
+
+// A refused handshake gives the code of a body received whole, and no other.
+func TestAPIError_ErrorCodeOfARefusedHandshake(t *testing.T) {
+	const body = `{"reason":"a_reason"}`
+	for name, tc := range map[string]struct {
+		body   string
+		length int64
+		header string
+		code   string
+	}{
+		"whole":                         {body, int64(len(body)), "", "a_reason"},
+		"no Content-Length":             {body, -1, "", "a_reason"},
+		"cut before its Content-Length": {body, 500, "", ""},
+		"1,023 bytes":                   {body + strings.Repeat(" ", 1023-len(body)), 1023, "", "a_reason"},
+		"1,024 bytes, may be cut":       {body + strings.Repeat(" ", 1024-len(body)), -1, "", ""},
+		"cut, with the header":          {body, 500, "a_header", "a_header"},
+	} {
+		resp := &http.Response{StatusCode: 403, Status: "403 Forbidden", ContentLength: tc.length, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}
+		if tc.header != "" {
+			resp.Header.Set("X-Fish-Error-Code", tc.header)
+		}
+		var apiErr *APIError
+		if err := refusedUpgradeError(resp, tc.body); !errors.As(err, &apiErr) || apiErr.ErrorCode != tc.code || apiErr.Reason != "a_reason" {
+			t.Errorf("%s: %v, ErrorCode %q, want %q", name, err, apiErr.ErrorCode, tc.code)
 		}
 	}
 }
