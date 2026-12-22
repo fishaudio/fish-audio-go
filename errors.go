@@ -53,7 +53,8 @@ type APIError struct {
 	// TraceID is the x-fish-trace-id header, which speech and transcription
 	// requests have. Include it when you contact support. Empty when the
 	// response has none of at most 128 printable ASCII characters without a
-	// space; Header has what was sent.
+	// space; Header has what was sent. On client.Agents, Auth.Tokens.Create
+	// and Client.Request it is also empty when it contains the API key.
 	TraceID string `json:"-"`
 	// ErrorCode is the API's machine-readable code, such as
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
@@ -62,7 +63,9 @@ type APIError struct {
 	// "_.:-") counts; Reason and Header have what was sent. The body is
 	// searched up to 64 KiB, and in a refused WebSocket handshake only when it
 	// is under 1,024 bytes and its Content-Length shows that it was received
-	// whole. An error without a Body has the header's code only.
+	// whole. An error without a Body has the header's code only. On
+	// client.Agents, Auth.Tokens.Create and Client.Request it is also empty
+	// when it contains the API key.
 	ErrorCode string `json:"-"`
 }
 
