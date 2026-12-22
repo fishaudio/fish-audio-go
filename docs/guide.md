@@ -1170,7 +1170,7 @@ if err != nil {
 | 500 and above | `*ServerError` |
 | any other | `*APIError` |
 
-Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body` and `Header`. Match them with `errors.As`, as above.
+Every one of them is an `*APIError` for `errors.As`, with the same `StatusCode`, `Message`, `Body`, `Header`, `TraceID` and `ErrorCode`. Match them with `errors.As`, as above.
 
 When no answer arrived because the connection failed (refused, host not found, TLS handshake, proxy, lost before the response) or timed out, every call returns an error in which `errors.As` finds an `*fishaudio.APIConnectionError`: HTTP calls of every service, and the opening of a WebSocket stream. `Timeout()` tells a timeout apart. It is not returned when your context was canceled or its deadline passed. `errors.Is` then finds `ctx.Err()` for `client.Agents`, `client.Auth` and `Client.Request`, and both `ctx.Err()` and the cause of a context canceled with one (`context.WithCancelCause`) for the opening of a WebSocket stream. The other HTTP calls return what `net/http` returns: from Go 1.23 only the cause, so `errors.Is(err, context.Canceled)` is false when you gave one; before Go 1.23, `ctx.Err()`. `errors.Is` and `errors.As` also find the transport's error inside it, such as `syscall.ECONNREFUSED`, a `*net.OpError` or the `*url.Error`. `client.Agents`, `client.Auth` and `Client.Request` also return it if the connection drops while they read a 2xx response body. A failed connection does not tell whether the API got the request, so send a write again only when doing it twice is safe (see [Retries, timeouts and errors](#retries-timeouts-and-errors)).
 
@@ -1190,13 +1190,13 @@ If the SDK's time limit expires while `client.Agents` or `Client.Request` reads 
 
 When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an error in which `errors.As` finds the type for that status, as in the table above, built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
 
-Every `APIError` carries the headers of the error response. When you contact support, include the trace id and the error code. Either can be absent.
+When you contact support, include the trace id and the error code. `TraceID` is the `x-fish-trace-id` header. `ErrorCode` is the API's machine-readable code, such as `invalid_api_key`: the `x-fish-error-code` header, else the `reason` or `code` of the body. Either is `""` when the API did not send it. `Header` has all the headers of the response.
 
 <!-- example: continues -->
 ```go
 var apiErr *fishaudio.APIError
 if errors.As(err, &apiErr) {
-	fmt.Println(apiErr.Header.Get("x-fish-trace-id"), apiErr.Header.Get("x-fish-error-code"))
+	fmt.Println(apiErr.TraceID, apiErr.ErrorCode)
 }
 ```
 

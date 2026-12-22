@@ -49,6 +49,14 @@ type APIError struct {
 	// RequestID identifies the request to Fish Audio support: the
 	// x-request-id header, else the body's "request_id".
 	RequestID string `json:"-"`
+	// TraceID is the x-fish-trace-id header, which speech and transcription
+	// requests have. Include it when you contact support. Empty when the
+	// response has none.
+	TraceID string `json:"-"`
+	// ErrorCode is the API's machine-readable code, such as
+	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
+	// else Reason. Empty when the response has none of them.
+	ErrorCode string `json:"-"`
 }
 
 // FieldError is one field that failed validation, in the API's 422 body.
@@ -684,8 +692,8 @@ func (e *refusedHandshakeError) Is(target error) bool {
 }
 
 // addErrorDetails fills the fields of e that come from the body and headers
-// of an error response: Reason, Errors, RetryAfter and RequestID. A body that
-// is not a JSON object leaves the body's part empty.
+// of a response: Reason, Errors, RetryAfter, RequestID, TraceID and ErrorCode.
+// A body that is not a JSON object leaves the body's part empty.
 func addErrorDetails(e *APIError, body string, header http.Header) {
 	var parsed struct {
 		Reason     json.RawMessage `json:"reason"`
@@ -706,6 +714,10 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 	}
 	if e.Reason = text(parsed.Reason); e.Reason == "" {
 		e.Reason = text(parsed.Code)
+	}
+	e.TraceID = strings.TrimSpace(header.Get("X-Fish-Trace-Id"))
+	if e.ErrorCode = strings.TrimSpace(header.Get("X-Fish-Error-Code")); e.ErrorCode == "" {
+		e.ErrorCode = e.Reason
 	}
 	var entries []json.RawMessage
 	if json.Unmarshal(parsed.Errors, &entries) == nil {

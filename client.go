@@ -368,12 +368,14 @@ func decodeObject(resp *http.Response, result any) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
 	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
 	notObject := func() error {
-		return &APIError{
+		err := &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    "the response body is not a JSON object",
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
+		addErrorDetails(err, err.Body, resp.Header)
+		return err
 	}
 	for skipped := 0; ; skipped++ {
 		b, err := r.ReadByte()

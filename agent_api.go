@@ -275,12 +275,14 @@ func inputErrorf(format string, args ...any) error {
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
 func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
-	return &APIError{
+	err := &APIError{
 		StatusCode: status,
 		Message:    fmt.Sprintf("%s answered %d with %s", op.endpoint(), status, problem),
 		Body:       string(body),
 		Header:     header,
 	}
+	addErrorDetails(err, err.Body, header)
+	return err
 }
 
 func isObject(body []byte) bool {
@@ -422,13 +424,15 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header := resp.Header.Clone()
 		header.Del(locationHeader)
 		header.Set("Location", shown)
-		return 0, nil, nil, &APIError{
+		redirected := &APIError{
 			StatusCode: resp.StatusCode,
 			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
 				op.endpoint(), shown), c.apiKey),
 			Body:   string(data),
 			Header: header,
 		}
+		addErrorDetails(redirected, redirected.Body, header)
+		return 0, nil, nil, redirected
 	}
 	if readErr != nil && attemptCtx.Err() != nil {
 		// The time ran out while the body was read: a timeout, also when
