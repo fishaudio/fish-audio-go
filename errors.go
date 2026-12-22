@@ -726,8 +726,8 @@ func addErrorDetails(e *APIError, body string, header http.Header) {
 	if e.Reason = text(parsed.Reason); e.Reason == "" {
 		e.Reason = text(parsed.Code)
 	}
-	e.TraceID = strings.TrimSpace(header.Get("X-Fish-Trace-Id"))
-	if e.ErrorCode = strings.TrimSpace(header.Get("X-Fish-Error-Code")); e.ErrorCode == "" {
+	e.TraceID = header.Get("X-Fish-Trace-Id")
+	if e.ErrorCode = header.Get("X-Fish-Error-Code"); e.ErrorCode == "" {
 		e.ErrorCode = e.Reason
 	}
 	var entries []json.RawMessage
