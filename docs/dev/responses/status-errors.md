@@ -62,6 +62,7 @@ Use `var conn *APIConnectionError` and `errors.As(err, &conn)`. The outer error 
 | --- | --- | --- |
 | `client.Agents`, `Auth.Tokens.Create` and `Client.Request` | `*APIConnectionError`. On timeout, the outer error exposes it through `errors.As` and matches `context.DeadlineExceeded` with `errors.Is`. | A failed read of a 2xx body follows the same rules. An incomplete error response keeps its status error. If the attempt deadline stops the read, even on a 503, the SDK reports a timeout. |
 | `TTS.Convert` and `TTS.Stream` | `*APIConnectionError` | Audio reads keep their own errors and timeouts without a write note. A stalled error body keeps the status error. |
+| `TTS.ConvertWithTimestamps` and `TTS.StreamWithTimestamps` | `*APIConnectionError` | A failed read is a `*TTSStreamError` of kind `incomplete` with the response `Header`, wrapping the read error; a done context is kind `closed`, wrapping its error. A stalled error body keeps the status error. |
 | `ASR.Transcribe`, voice reads and account reads | `*APIConnectionError` | A read failure can give a wrapped decode error. Incomplete JSON can give `*APIError`. |
 | `Voices.Create` and `Voices.Update` | `*url.Error` wraps the connection error. | Create decodes JSON as above. Update ignores the success body. |
 | `Voices.Delete` | `*APIConnectionError` | Delete ignores the success body. |

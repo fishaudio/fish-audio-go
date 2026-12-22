@@ -224,6 +224,57 @@ if err := os.WriteFile("hello.mp3", audio, 0644); err != nil {
 }
 ```
 
+**Word timestamps:**
+
+`ConvertWithTimestamps` returns the audio together with the time each word is spoken, for captions, highlighting words during playback, or editing on a timeline. It takes the same params as `Convert` and calls [`POST /v1/tts/stream/with-timestamp`](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps).
+
+```go
+result, err := client.TTS.ConvertWithTimestamps(ctx, &fishaudio.ConvertParams{
+	Text: "Hello! Welcome to Fish Audio.",
+})
+if err != nil {
+	log.Fatal(err)
+}
+// result.Audio is the whole MP3 file.
+for _, s := range result.Segments {
+	fmt.Printf("%.2f-%.2f  %s\n", s.Start, s.End, s.Text)
+}
+if d, ok := result.Duration.Get(); ok {
+	fmt.Printf("%.2f seconds\n", d)
+}
+```
+
+- `Start` and `End` are seconds from the start of `result.Audio`, also for long text that is generated in several chunks.
+- A segment is usually one word without punctuation; text without spaces, such as Chinese, comes one character per segment. When the API cannot time the text (only punctuation, or a sound tag such as `[sigh]`), the audio is complete but `Segments` is empty and `Duration` is absent.
+
+To use audio and timings while they arrive, call `StreamWithTimestamps`. Each event carries the next piece of audio in `Event().Audio`, which can be empty, and `Segments()` returns the timings received so far:
+
+```go
+stream, err := client.TTS.StreamWithTimestamps(ctx, &fishaudio.StreamParams{
+	Text:   "A long passage...",
+	Format: fishaudio.AudioFormatOpus,
+})
+if err != nil {
+	log.Fatal(err)
+}
+defer stream.Close()
+for stream.Next() {
+	_ = stream.Event().Audio // play or save it here
+	if segments := stream.Segments(); len(segments) > 0 {
+		latest := segments[len(segments)-1]
+		fmt.Printf("timed up to %.2f s: %s\n", latest.End, latest.Text)
+	}
+}
+if err := stream.Err(); err != nil {
+	log.Fatal(err)
+}
+```
+
+- Call `Segments()` again after each event instead of keeping an earlier copy: later events can still correct the last entries. An event is yours to change; that does not change `Segments()`.
+- `Close`, from any goroutine, or cancelling `ctx` stops the stream and frees the connection; `Next` returns false after it, also for events already received. `Collect()` returns the same result as `ConvertWithTimestamps`; call it instead of `Next`, not after. Called after `Next`, it returns an error and leaves the stream open, so still close it. A stream closed before its end never gives a result from `Collect()`. `Close` cancels the request before it closes the body, so it and a `Next` waiting meanwhile return at once, also with timeouts disabled.
+- When the stream fails after the response headers, `Err()` (or `Collect`) returns a `*fishaudio.TTSStreamError` whose `Kind` tells what happened: `TTSStreamServerError` (the API reported an error inside the stream), `TTSStreamMalformedEvent` (an event the SDK cannot read), `TTSStreamIncomplete` (the stream stopped in the middle of an event) or `TTSStreamClosed` (`Collect` on a stream closed before its end). Its `Header` holds `x-fish-trace-id`. A broken connection is kind `TTSStreamIncomplete` and a cancelled or expired `ctx` kind `TTSStreamClosed`; both wrap the cause, so `errors.Is(err, io.ErrUnexpectedEOF)` or `errors.Is(err, context.Canceled)` still hold. A success answer that is not an event stream is an `*fishaudio.APIError` with its `StatusCode`, `RequestID` and `Header`, from the call; its body is not read. Other statuses and redirects behave as for `Stream`.
+- Both are sent once, as `Stream` is: the SDK does not send them again on 408, 429, 5xx or a lost connection, whatever `WithMaxRetries` says. A redirect is followed by `net/http`, as for every HTTP call: a 307 or 308 sends the request again with the same body, which can bill it twice, and `WithMaxRetries(0)` does not stop that. To stop it, pass `fishaudio.WithHTTPClient(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})`. Sending one again yourself after the synthesis began can bill it twice too.
+
 [Learn more](https://docs.fish.audio/features/text-to-speech)
 
 ### Speech-to-Text
@@ -993,7 +1044,7 @@ fmt.Printf("%d of %d passed\n", batch.Passed, batch.RunCount)
 
 ### Retries, timeouts and errors
 
-The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. Most writes are sent once. If the connection is lost after a write went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again; with an `ImportID`, a repeat answers 409), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. When the effect of a second request is unknown, the error says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind.
+The SDK sends a read again on 408, 429, 5xx and a failed or lost connection (an `*fishaudio.APIConnectionError` that is not a timeout), twice by default, after the wait the API asks for (up to 60 s; a longer one is returned to you as `APIError.RetryAfter`) or a short backoff. Most writes are sent once. If the connection is lost after a write went out, the error says what the API may have done and what to do for that call: for example, that `Agents.Create` may have created the agent (list your agents before you create it again; with an `ImportID`, a repeat answers 409), that sending `Agents.Update` again is safe, or that `TTS.Convert` may have generated the audio and sending it again may bill it twice. When the effect of a second request is unknown, the error says to check before you send it again. The same holds for `TTS.Convert`, `TTS.Stream`, `TTS.ConvertWithTimestamps`, `TTS.StreamWithTimestamps`, `ASR.Transcribe` and the voice writes; a connection that never opened (refused, host not found, TLS handshake) says nothing of the kind.
 
 `client.Agents.Calls.Create` and `client.Agents.Campaigns.Create` use the same `Idempotency-Key` on every attempt of a request, so a retry never dials twice or creates a second campaign. Pass `RequestOptions{IdempotencyKey: fishaudio.Value(key)}` to keep the key across your own retries.
 
@@ -1043,7 +1094,7 @@ fmt.Println("API credit:", credits.Credit) // a decimal number in a string
 
 ## Timeouts and long audio
 
-By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`) is limited per wait, not in total:
+By default (no `WithTimeout`), text to speech over HTTP (`TTS.Stream`, `TTS.Convert`, `TTS.StreamWithTimestamps`, `TTS.ConvertWithTimestamps`) is limited per wait, not in total:
 
 - The final response headers must arrive within `DefaultTimeout` (240 s): connecting, sending the request, redirects and waiting for the headers (and reading the body of an error response, which keeps its status error).
 - Once audio is coming, there is no limit on the total: a 30-minute chapter that takes 6 minutes to generate finishes with the default client, as long as each read of the audio returns within 240 s.
@@ -1064,7 +1115,7 @@ audio, err := stream.Collect()
 
 Every other HTTP request (speech to text, voices, account) is limited to 240 s in total, response body included.
 
-A timeout of this default limit satisfies `errors.Is(err, context.DeadlineExceeded)` (with a context type of your own that passes its deadline on late, it may be reported before the context's error), and `errors.As(err, &netErr)` finds a `net.Error` whose `Timeout()` is true. (A timeout of `WithTimeout(d)` comes from net/http: `Timeout()` is true; `errors.Is(err, context.DeadlineExceeded)` is true on current Go but not on Go 1.22.) A timeout before the response, of this limit, of `WithTimeout(d)`, of `RequestOptions.Timeout` or of opening a WebSocket, is also an `*fishaudio.APIConnectionError` whose `Timeout()` is true; the end of your context's deadline is not. `Collect` and `Convert` return no audio when the stream fails; to keep what arrived, read with `Next` and `Bytes`.
+A timeout of this default limit satisfies `errors.Is(err, context.DeadlineExceeded)` (with a context type of your own that passes its deadline on late, it may be reported before the context's error), and `errors.As(err, &netErr)` finds a `net.Error` whose `Timeout()` is true. (A timeout of `WithTimeout(d)` comes from net/http: `Timeout()` is true; `errors.Is(err, context.DeadlineExceeded)` is true on current Go but not on Go 1.22.) A timeout before the response, of this limit, of `WithTimeout(d)`, of `RequestOptions.Timeout` or of opening a WebSocket, is also an `*fishaudio.APIConnectionError` whose `Timeout()` is true; the end of your context's deadline is not. `Collect` and `Convert` return no audio when the stream fails; to keep what arrived, read with `Next` and `Bytes`. The same holds for `ConvertWithTimestamps`; on its stream, read with `Next` and `Event().Audio`. A timeout while reading a timestamp stream is a `*fishaudio.TTSStreamError` of kind `TTSStreamIncomplete` that wraps the timeout error, so `errors.Is` and `errors.As` above still find it.
 
 `WithTimeout(d)` sets one limit on the whole of every HTTP request, response body included, text to speech too: an audio stream that lasts longer than `d` is cut. `WithTimeout(0)` removes the limit; the context then bounds each call. A client passed with `WithHTTPClient` that has its own `Timeout` is used as given, and its `Timeout` also covers the audio; a client without one gets the default behaviour above.
 
@@ -1165,7 +1216,7 @@ if err != nil {
 }
 ```
 
-`TTS.StreamWebSocket` and `ASR.StreamWebSocket` return a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
+`TTS.StreamWebSocket` and `ASR.StreamWebSocket` return a stream with the same `Header` field (the headers of the handshake response), and `ASR.Transcribe` returns them as `result.Header`, next to `result.RequestID`. `TTS.StreamWithTimestamps` returns a stream with `Header` too, `TTS.ConvertWithTimestamps` returns `result.Header`, and every error of theirs after the headers (`*fishaudio.TTSStreamError`, or the `*fishaudio.APIError` for an answer that is not an event stream) carries them in `Header`. `TTS.Convert` returns only the audio; use `TTS.Stream` and `Collect` when you need the headers. A header the API did not send reads as `""`.
 
 ## Tracing
 

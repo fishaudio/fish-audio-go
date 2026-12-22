@@ -24,7 +24,8 @@ const (
 
 	// DefaultTimeout is the time limit of each HTTP request when WithTimeout
 	// is not given. It covers the whole request, the response body included,
-	// except for text to speech over HTTP (TTS.Stream, TTS.Convert): there
+	// except for text to speech over HTTP (TTS.Stream, TTS.Convert,
+	// TTS.StreamWithTimestamps, TTS.ConvertWithTimestamps): there
 	// the response headers must arrive within DefaultTimeout, and then the
 	// SDK cancels the request only when one Read or Close of the audio has
 	// not returned within DefaultTimeout. Each read that returns starts a fresh

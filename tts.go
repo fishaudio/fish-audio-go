@@ -171,18 +171,31 @@ func (s *TTSService) Convert(ctx context.Context, params *ConvertParams) ([]byte
 // Stream generates speech from text and returns an audio stream.
 // params must not be nil.
 func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioStream, error) {
+	resp, err := s.send(ctx, "/v1/tts", params)
+	if err != nil {
+		return nil, err
+	}
+	return newAudioStream(resp), nil
+}
+
+// send posts a text-to-speech request to path, as Stream does, and returns
+// the response once its headers have arrived.
+func (s *TTSService) send(ctx context.Context, path string, params *StreamParams) (*http.Response, error) {
 	if params == nil {
 		return nil, errNilParams
 	}
 	req := s.buildRequest(params)
 
-	// Build request options with model header
+	headers := map[string]string{}
+	if model := s.getModel(params); model != "" {
+		headers["model"] = string(model)
+	}
+	if path == timestampPath {
+		headers["Accept"] = "text/event-stream"
+	}
 	var opts *RequestOptions
-	model := s.getModel(params)
-	if model != "" {
-		opts = &RequestOptions{
-			AdditionalHeaders: map[string]string{"model": string(model)},
-		}
+	if len(headers) > 0 {
+		opts = &RequestOptions{AdditionalHeaders: headers}
 	}
 
 	// Inline reference audio goes only in a MessagePack body: in JSON its
@@ -193,17 +206,12 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 		body = msgpackBody{req}
 	}
 
-	httpReq, err := s.client.newRequest(ctx, http.MethodPost, "/v1/tts", body, opts)
+	httpReq, err := s.client.newRequest(ctx, http.MethodPost, path, body, opts)
 	if err != nil {
 		return nil, err
 	}
-	httpReq, note := traceWrite(httpReq, "/v1/tts", billedAudio)
-	resp, err := s.client.doAudio(httpReq, note)
-	if err != nil {
-		return nil, err
-	}
-
-	return newAudioStream(resp), nil
+	httpReq, note := traceWrite(httpReq, path, billedAudio)
+	return s.client.doAudio(httpReq, note)
 }
 
 // getModel returns the model to use, checking params then config, defaulting to s3-pro.
