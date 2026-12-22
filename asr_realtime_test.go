@@ -265,6 +265,109 @@ func TestASRRealtime_ConfigureSendsPrimarySpeaker(t *testing.T) {
 	}
 }
 
+// Configure sends LanguageHints top-level: Strings("ja-JP") as ["ja-JP"],
+// Strings() and &[]string{} as [] (clear), nil not at all (keep). The fake
+// server answers as the API does: "ja-JP" is normalized to "ja", an
+// unsupported code is refused and the hint stays, [] clears it and the echo
+// then has no language_hints.
+func TestASRRealtime_ConfigureSendsLanguageHints(t *testing.T) {
+	asrTestDeadline(t)
+	var mu sync.Mutex
+	var got []msg
+	f := newFakeASRServer(t, func(c *fakeASRConn) {
+		if c.start() == nil {
+			return
+		}
+		var hints []interface{}
+		for {
+			m, _, ok := c.recv()
+			if !ok {
+				return
+			}
+			switch m["type"] {
+			case "configure":
+				mu.Lock()
+				got = append(got, normalize(m))
+				mu.Unlock()
+				reply := msg{"type": "configured", "ok": true}
+				if sent, isSet := m["language_hints"].([]interface{}); isSet {
+					if len(sent) == 1 && sent[0] == "zz" {
+						reply["ok"] = false
+						reply["message"] = `unsupported language_hints value "zz"`
+					} else {
+						hints = nil
+						for _, h := range sent {
+							code, _, _ := strings.Cut(h.(string), "-")
+							hints = append(hints, code)
+						}
+					}
+				}
+				config := msg{}
+				if len(hints) > 0 {
+					config["language_hints"] = hints
+				}
+				reply["config"] = config
+				c.send(reply)
+			case "audio_done":
+				c.done()
+				return
+			}
+		}
+	})
+	audio := make(chan []byte)
+	stream := mustStream(t, f, context.Background(), audio, &ASRRealtimeParams{Model: ASRModelTranscribeStream2})
+	for _, params := range []*ASRConfigureParams{
+		{LanguageHints: Strings("ja-JP")},
+		{LanguageHints: Strings("zz")},
+		{LanguageHints: Strings()},
+		{LanguageHints: &[]string{}},
+		{LanguageHints: nil},
+	} {
+		if err := stream.Configure(params); err != nil {
+			t.Fatalf("Configure() error = %v", err)
+		}
+	}
+	close(audio)
+	events := collect(t, stream)
+	if err := stream.Err(); err != nil {
+		t.Fatalf("Err() = %v", err)
+	}
+
+	want := []msg{
+		{"type": "configure", "language_hints": []interface{}{"ja-JP"}},
+		{"type": "configure", "language_hints": []interface{}{"zz"}},
+		{"type": "configure", "language_hints": []interface{}{}},
+		{"type": "configure", "language_hints": []interface{}{}},
+		{"type": "configure"},
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("configure messages = %v, want %v", got, want)
+	}
+	var configured []*ASRConfiguredEvent
+	for _, e := range events {
+		if c, ok := e.(*ASRConfiguredEvent); ok {
+			configured = append(configured, c)
+		}
+	}
+	if len(configured) != len(want) {
+		t.Fatalf("got %d configured events, want %d", len(configured), len(want))
+	}
+	ja := []interface{}{"ja"}
+	if c := configured[0]; !c.OK || !reflect.DeepEqual(c.Config["language_hints"], ja) {
+		t.Errorf("configured 1 = %+v, want ok with language_hints [ja]", c)
+	}
+	if c := configured[1]; c.OK || !reflect.DeepEqual(c.Config["language_hints"], ja) || c.Message == "" {
+		t.Errorf("configured 2 = %+v, want not ok, a message, and language_hints still [ja]", c)
+	}
+	for i, c := range configured[2:] {
+		if _, has := c.Config["language_hints"]; !c.OK || has {
+			t.Errorf("configured %d = %+v, want ok without language_hints", i+3, c)
+		}
+	}
+}
+
 func TestASRRealtime_ConfigMessage(t *testing.T) {
 	asrTestDeadline(t)
 	tests := []struct {
