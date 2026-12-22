@@ -143,7 +143,8 @@ func (e *TTSStreamError) IsFishAudioError() {}
 // Like Stream, it is sent once: the SDK does not send it again on 408, 429,
 // 5xx or a lost connection, whatever WithMaxRetries says. net/http itself
 // follows a 307 or 308 redirect with the same body; to stop that, pass
-// WithHTTPClient a client whose CheckRedirect returns http.ErrUseLastResponse.
+// WithHTTPClient a client whose CheckRedirect returns http.ErrUseLastResponse,
+// and the redirect is returned as an *APIError.
 // Sending it again after the synthesis began can bill it twice.
 //
 // Close the stream when you stop reading it; cancelling ctx stops it too.
