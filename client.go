@@ -336,8 +336,8 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 // responseError reads an error response's body and closes it.
 func (c *Client) responseError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
-	bodyBytes, _ := io.ReadAll(resp.Body)
-	return newAPIError(resp.StatusCode, resp.Status, string(bodyBytes), resp.Header)
+	bodyBytes, readErr := io.ReadAll(resp.Body)
+	return responseAPIError(resp, bodyBytes, readErr)
 }
 
 // doJSONRequest performs an HTTP request and decodes the JSON response.
@@ -368,12 +368,13 @@ func decodeObject(resp *http.Response, result any) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
 	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
 	notObject := func() error {
-		return &APIError{
+		err := &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    "the response body is not a JSON object",
 			Body:       seen.String(),
 			Header:     resp.Header,
 		}
+		return diagnosed(err, true, "")
 	}
 	for skipped := 0; ; skipped++ {
 		b, err := r.ReadByte()

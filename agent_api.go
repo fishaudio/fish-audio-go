@@ -275,12 +275,13 @@ func inputErrorf(format string, args ...any) error {
 // unexpected is the error for a success status whose body is not what the
 // operation returns, such as a proxy's HTML page.
 func unexpected(op *operation, status int, header http.Header, body []byte, problem string) error {
-	return &APIError{
+	err := &APIError{
 		StatusCode: status,
 		Message:    fmt.Sprintf("%s answered %d with %s", op.endpoint(), status, problem),
 		Body:       string(body),
 		Header:     header,
 	}
+	return diagnosed(err, true, "")
 }
 
 func isObject(body []byte) bool {
@@ -422,13 +423,14 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		header := resp.Header.Clone()
 		header.Del(locationHeader)
 		header.Set("Location", shown)
-		return 0, nil, nil, &APIError{
+		redirected := &APIError{
 			StatusCode: resp.StatusCode,
 			Message: maskKey(fmt.Sprintf("%s is redirected to %s, which the SDK does not follow. Check the base URL",
 				op.endpoint(), shown), c.apiKey),
 			Body:   string(data),
 			Header: header,
 		}
+		return 0, nil, nil, diagnosed(redirected, readErr == nil, c.apiKey)
 	}
 	if readErr != nil && attemptCtx.Err() != nil {
 		// The time ran out while the body was read: a timeout, also when
@@ -438,7 +440,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
-		return 0, nil, nil, buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
+		err := buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
+		return 0, nil, nil, diagnosed(err, readErr == nil, c.apiKey)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)

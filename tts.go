@@ -683,7 +683,7 @@ func (s *TTSService) StreamWebSocket(ctx context.Context, textChan <-chan string
 				body, _ := io.ReadAll(resp.Body)
 				refused = &refusedHandshakeError{
 					dial: err,
-					api:  newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header),
+					api:  refusedUpgradeError(resp, string(body)),
 				}
 			}
 			// Any response that did not upgrade, also a proxy's 200 or 302:

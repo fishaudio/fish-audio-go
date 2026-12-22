@@ -236,7 +236,7 @@ func dialRealtime(ctx context.Context, baseURL, path string, header http.Header,
 			// The upgrade was refused (401, 402, 429, ...): same errors as the HTTP API.
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			apiErr := newHandshakeAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
+			apiErr := refusedUpgradeError(resp, string(body))
 			if ctxErr := dueContextError(ctx); ctxErr != nil {
 				// ctx ended while the refusal was being read: report both.
 				return nil, nil, fmt.Errorf("%w: %w", ctxErr, apiErr)

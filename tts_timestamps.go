@@ -115,6 +115,9 @@ type TTSStreamError struct {
 	// read error of a broken stream (such as io.ErrUnexpectedEOF), or ctx's
 	// error. errors.Is and errors.As find it.
 	Err error
+	// TraceID is the x-fish-trace-id in Header, by the rule of
+	// APIError.TraceID. Include it when you contact support.
+	TraceID string `json:"-"`
 }
 
 func (e *TTSStreamError) Error() string { return e.Message }
@@ -133,9 +136,9 @@ func (e *TTSStreamError) IsFishAudioError() {}
 // It returns when the response headers arrive. An HTTP error status is
 // returned here as for Stream, as an *APIError (such as *BadRequestError for
 // an unknown ReferenceID); so is a success status without an event stream,
-// with its StatusCode and Header (its body is closed unread). Iterate the
-// stream with Next and Event, and read the timings so far with Segments; or
-// call Collect for the whole result.
+// with its StatusCode, TraceID, ErrorCode and Header (its body is closed
+// unread). Iterate the stream with Next and Event, and read the timings so far
+// with Segments; or call Collect for the whole result.
 //
 // Like Stream, it is sent once: the SDK does not send it again on 408, 429,
 // 5xx or a lost connection, whatever WithMaxRetries says. net/http itself
@@ -203,7 +206,7 @@ func checkEventStream(resp *http.Response, cancel context.CancelFunc) error {
 	if e, ok := err.(*APIError); ok {
 		e.Message = fmt.Sprintf("POST %s answered %d with %s, not an event stream", timestampPath, resp.StatusCode, problem)
 	}
-	return err
+	return diagnosed(err, true, "")
 }
 
 // ConvertWithTimestamps generates speech from text and returns the complete
@@ -232,8 +235,8 @@ const (
 //
 // Next advances to the next event and Event returns it. When Next returns
 // false, Err tells why: nil after the end of the stream or Close; otherwise a
-// *TTSStreamError with the response Header, whose Kind says what happened
-// (see TTSStreamErrorKind). A lost connection is TTSStreamIncomplete and a
+// *TTSStreamError with the response's TraceID and Header, whose Kind says what
+// happened (see TTSStreamErrorKind). A lost connection is TTSStreamIncomplete and a
 // cancelled ctx TTSStreamClosed; both wrap the cause, so errors.Is(err,
 // io.ErrUnexpectedEOF) or errors.Is(err, context.Canceled) still hold.
 //
@@ -405,7 +408,7 @@ func (s *TTSTimestampStream) closeBody() error {
 }
 
 func (s *TTSTimestampStream) streamError(kind TTSStreamErrorKind, message string, err error) *TTSStreamError {
-	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err}
+	return &TTSStreamError{Kind: kind, Message: message, Header: s.Header, Err: err, TraceID: traceIDOf(s.Header)}
 }
 
 // Event returns the event that the last successful Next advanced to. It is
