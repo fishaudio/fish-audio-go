@@ -1372,16 +1372,14 @@ func TestTTSService_StreamWebSocket_ReadOnlyCallerSeesError(t *testing.T) {
 	}
 }
 
-// closePause holds up the first Close of a connection until release is
-// closed. entered is closed as soon as that Close starts, so a test sees it
-// whether it began waiting before or after; later Closes do not wait. (A
-// non-blocking send on entered lost the signal, and the first Close went
-// through without waiting, whenever it came before the test was receiving:
-// the test then blocked on entered until its timeout.)
+// closePause holds up the first Close after arm until release is closed;
+// Closes before arm, such as the one of a failed handshake, and later ones do
+// not wait. That Close announces itself by closing entered, so a test sees it
+// whether it began waiting before or after.
 type closePause struct {
 	entered chan struct{}
 	release chan struct{}
-	first   atomic.Bool
+	armed   atomic.Bool
 	closed  atomic.Bool
 }
 
@@ -1389,9 +1387,24 @@ func newClosePause() closePause {
 	return closePause{entered: make(chan struct{}), release: make(chan struct{})}
 }
 
-// close runs closeConn, waiting first if this is the first Close.
+func (p *closePause) arm() { p.armed.Store(true) }
+
+// waitEntered returns when the first Close after arm has started.
+func (p *closePause) waitEntered(t *testing.T) {
+	t.Helper()
+	select {
+	case _, open := <-p.entered:
+		if open {
+			t.Fatal("entered received a value, want it closed")
+		}
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the connection's Close was not called")
+	}
+}
+
+// close runs closeConn, waiting first if this is the first Close after arm.
 func (p *closePause) close(closeConn func() error) error {
-	if p.first.CompareAndSwap(false, true) {
+	if p.armed.CompareAndSwap(true, false) {
 		close(p.entered)
 		<-p.release
 	}
@@ -1400,8 +1413,8 @@ func (p *closePause) close(closeConn func() error) error {
 	return err
 }
 
-// pausedCloseConn is a TCP connection whose first Close waits until release
-// is closed.
+// pausedCloseConn is a TCP connection whose first Close after arm waits until
+// release is closed.
 type pausedCloseConn struct {
 	net.Conn
 	closePause
@@ -1409,42 +1422,42 @@ type pausedCloseConn struct {
 
 func (c *pausedCloseConn) Close() error { return c.close(c.Conn.Close) }
 
-func TestPausedCloseConn_CloseBeforeTheTestWaits(t *testing.T) {
-	// The tests that use pausedCloseConn wait on entered after starting the
-	// stream, and the stream may reach its first Close before that. The
-	// first Close must still wait for release, and entered must still report
-	// it.
+func TestPausedCloseConn_OnlyTheFirstCloseWaits(t *testing.T) {
+	// The stream may reach its first Close before the test waits for it: that
+	// Close must still wait for release, and entered must still report it.
 	client, server := net.Pipe()
 	defer func() { _ = server.Close() }()
 	conn := &pausedCloseConn{Conn: client, closePause: newClosePause()}
+	conn.arm()
 
-	closeDone := make(chan struct{})
-	go func() {
-		_ = conn.Close()
-		close(closeDone)
-	}()
-	for !conn.first.Load() {
-		time.Sleep(time.Millisecond)
+	closeInBackground := func() chan struct{} {
+		done := make(chan struct{})
+		go func() {
+			_ = conn.Close()
+			close(done)
+		}()
+		return done
 	}
-	time.Sleep(20 * time.Millisecond) // a first Close that does not wait has returned
+	first := closeInBackground()
+	conn.waitEntered(t)
 
 	select {
-	case <-conn.entered:
+	case <-closeInBackground():
 	case <-time.After(wsEndTimeout):
-		t.Fatal("entered did not report the first Close")
+		t.Fatal("a second Close() waited for release")
 	}
-	if conn.closed.Load() {
-		t.Fatal("the first Close did not wait for release")
+	select {
+	case <-first:
+		t.Fatal("the first Close() did not wait for release")
+	default:
 	}
+
 	close(conn.release)
 	select {
-	case <-closeDone:
+	case <-first:
 	case <-time.After(wsEndTimeout):
-		t.Fatal("Close() did not return after release")
+		t.Fatal("the first Close() did not return after release")
 	}
-	// A later Close does not wait: release is still closed, but entered is
-	// not closed again (that would panic) and nothing blocks.
-	_ = conn.Close()
 }
 
 func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
@@ -1476,6 +1489,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
+	netConn.arm()
 	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	firstDone := make(chan struct{})
@@ -1483,7 +1497,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 		_ = stream.Close()
 		close(firstDone)
 	}()
-	<-netConn.entered
+	netConn.waitEntered(t)
 	close(finish)
 	time.Sleep(50 * time.Millisecond) // the reader has seen the finish
 
@@ -1580,7 +1594,7 @@ func TestTTSService_StreamWebSocket_CollectAgreesWithErrDuringClose(t *testing.T
 }
 
 // failingWritePausedCloseConn fails writes once told to, and its first Close
-// waits until release is closed.
+// after arm waits until release is closed.
 type failingWritePausedCloseConn struct {
 	failingWriteConn
 	closePause
@@ -1621,6 +1635,7 @@ func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
 		t.Fatalf("start event error = %v", err)
 	}
 	netConn.fail.Store(true)
+	netConn.arm()
 	stream := startWebSocketStream(conn, oneText("hello"), autoFlushDefault)
 	t.Cleanup(func() {
 		select {
@@ -1630,7 +1645,7 @@ func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
 		}
 	})
 
-	<-netConn.entered // the writer has committed and is closing the connection
+	netConn.waitEntered(t) // the writer has committed and is closing the connection
 	close(sendFailed)
 
 	collected := make(chan error, 1)
@@ -1731,9 +1746,10 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
+	netConn.arm()
 	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
-	<-netConn.entered // the reader committed the error and is closing the connection
+	netConn.waitEntered(t) // the reader committed the error and is closing the connection
 	closeDone := make(chan struct{})
 	go func() {
 		_ = stream.Close()
