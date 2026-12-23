@@ -317,8 +317,9 @@ func requestURLError(req *http.Request, err error) error {
 	return &url.Error{Op: op, URL: req.URL.Redacted(), Err: err}
 }
 
-// send sends req with hc and turns an HTTP error status into an error.
-// note is the writeNote of a write, nil for a read.
+// send sends req with hc and turns a status other than 2xx into an error, as
+// a 3xx that net/http did not follow holds no result. note is the writeNote of
+// a write, nil for a read.
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
 	if err := checkHeaderValues(req.Header); err != nil {
 		return nil, err
@@ -327,15 +328,20 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 	if err != nil {
 		return nil, requestFailed(req.Context(), resp, err, note.text())
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, c.responseError(resp)
 	}
 	return resp, nil
 }
 
-// responseError reads an error response's body and closes it.
+// responseError reads an error response's body and closes it. A 101 has no
+// body: resp.Body is then the open connection, and a read from it would wait
+// past the context and every timeout.
 func (c *Client) responseError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 {
+		return responseAPIError(resp, nil, nil)
+	}
 	bodyBytes, readErr := io.ReadAll(resp.Body)
 	return responseAPIError(resp, bodyBytes, readErr)
 }

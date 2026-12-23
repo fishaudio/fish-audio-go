@@ -132,7 +132,7 @@ func (c *Client) doAudio(req *http.Request, note *writeNote) (*http.Response, er
 		w.cancel(context.Canceled)
 		return nil, requestFailed(req.Context(), resp, err, note.text())
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The error body is read in the same wait; the status error wins,
 		// as on every other call.
 		apiErr := c.responseError(resp)
