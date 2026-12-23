@@ -413,6 +413,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, err)
 	}
 	a.mayHaveReached = true
+	resp.Body = &cancelBody{ReadCloser: resp.Body, ctx: attemptCtx}
 	data, readErr := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 

@@ -922,9 +922,11 @@ A field the API may leave out, or that may be null, is an `Opt[T]`. In a request
 
 | You write | Sent | Means, in an update |
 | --- | --- | --- |
-| nothing (the zero value) | the field is left out | leave it unchanged |
+| nothing (the zero value) | the field is left out | leave it unchanged, unless another field you send changes it |
 | `fishaudio.Value(v)` | `"field": v` | set it to `v` |
 | `fishaudio.Null[T]()` | `"field": null` | clear it, where the API documents what null does |
+
+In an agent's `KnowledgeBase`, for example, sending a list of sources in `KnowledgeSourceIDs` without `Enabled` turns `Enabled` on, also when it was off. To keep it off, send `Enabled: fishaudio.Value(false)` with the list. The comment on `client.Agents.Config.Update` lists the other fields that change together, and the call returns the draft as stored.
 
 The API decides what null does for each field. For an agent's `Avatar`, null goes back to the default avatar, as in the program above. For its `Description`, the API ignores null today: send `fishaudio.Value("")` to clear it.
 

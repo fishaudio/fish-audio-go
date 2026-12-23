@@ -406,6 +406,31 @@ func decodeObject(resp *http.Response, result any) error {
 	return nil
 }
 
+// cancelBody is a response body whose end is never a cancellation. From Go
+// 1.23, net/http returns the cause of a canceled context from a body read, so
+// a context canceled with the cause io.EOF would make part of the body look
+// like all of it. Such a read returns ctx.Err() instead, which does not match
+// io.EOF. An end that was read before the cancellation stays the end.
+type cancelBody struct {
+	io.ReadCloser
+	ctx context.Context
+	end error // what the first read that reached io.EOF returned
+}
+
+func (b *cancelBody) Read(p []byte) (int, error) {
+	if b.end != nil {
+		return 0, b.end
+	}
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF { //nolint:errorlint // only io.EOF itself reads as the end
+		if b.ctx.Err() != nil && context.Cause(b.ctx) == io.EOF { //nolint:errorlint // as above
+			err = b.ctx.Err()
+		}
+		b.end = err
+	}
+	return n, err
+}
+
 // cappedBuffer keeps the first limit bytes written to it and drops the rest.
 type cappedBuffer struct {
 	bytes.Buffer
