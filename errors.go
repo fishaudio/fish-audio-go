@@ -663,35 +663,49 @@ func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
 
 // withNoKeyHint is err with noKeyHint at the end of its message when resp is
-// a 401 and no request that led to it carried an Authorization or api-key
-// header or a token as a WebSocket subprotocol: the client has no key and the
-// caller sent none of their own. A
-// redirect that dropped the header is not such a case, as the first request
-// had it. Without resp.Request, what was sent is unknown and err is kept.
+// a 401 and no request that led to it carried a credential: the client has no
+// key and the caller sent none of their own. A redirect that dropped the header
+// is not such a case, as the first request had it. Without resp.Request, what
+// was sent is unknown and err is kept.
 func withNoKeyHint(err error, resp *http.Response) error {
 	var e *APIError
 	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil || !errors.As(err, &e) {
 		return err
 	}
 	for req := resp.Request; req != nil; {
-		for name, values := range req.Header {
-			if len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key") ||
-				// A one-time token, as a WebSocket subprotocol: "bearer, <token>".
-				strings.EqualFold(name, "Sec-WebSocket-Protocol") && strings.HasPrefix(strings.ToLower(strings.TrimSpace(values[0])), "bearer")) {
-				return err
-			}
+		if carriesCredential(req) {
+			return err
 		}
 		if req.Response == nil {
 			break
 		}
 		req = req.Response.Request
 	}
-	if strings.HasSuffix(e.Message, ".") {
-		e.Message += " " + noKeyHint
-	} else {
-		e.Message += ". " + noKeyHint
+	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
+		e.Message += "."
 	}
+	e.Message += " " + noKeyHint
 	return err
+}
+
+// carriesCredential reports whether req has a credential in one of the places
+// the API reads: the Authorization or api-key header, a "bearer, <token>" pair
+// among the WebSocket subprotocols, or the token query parameter.
+func carriesCredential(req *http.Request) bool {
+	for name, values := range req.Header {
+		switch {
+		case len(values) == 0:
+		case strings.EqualFold(name, "Authorization"), strings.EqualFold(name, "Api-Key"):
+			return true
+		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
+			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {
+				if strings.EqualFold(strings.TrimSpace(protocol), "bearer") {
+					return true
+				}
+			}
+		}
+	}
+	return req.URL != nil && req.URL.Query().Has("token")
 }
 
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {

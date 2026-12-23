@@ -204,11 +204,25 @@ func TestNoKeyHint_NotGiven(t *testing.T) {
 			}
 		}
 		if strings.HasSuffix(p.name, "WebSocket") || p.name == "Duplex.Converse" {
-			t.Run("one-time token as a subprotocol/"+p.name, func(t *testing.T) {
+			for _, protocols := range [][]string{
+				{"bearer, ek-fish-token"},
+				{"model, transcribe-stream-2, bearer, ek-fish-token"},
+				{"model, transcribe-stream-2", "Bearer,ek-fish-token"},
+			} {
+				t.Run("one-time token as a subprotocol/"+p.name, func(t *testing.T) {
+					server := keylessServer(t, 401, body)
+					h := http.Header{"Sec-WebSocket-Protocol": protocols}
+					err := p.call(NewClient(WithBaseURL(server.URL)), h)
+					checkAuthenticationError(t, err, body, p.prefix+"HTTP 401: "+missingKeyReason)
+				})
+			}
+			t.Run("subprotocols without a token/"+p.name, func(t *testing.T) {
 				server := keylessServer(t, 401, body)
-				h := http.Header{"Sec-WebSocket-Protocol": {"bearer, ek-fish-token"}}
+				h := http.Header{"Sec-WebSocket-Protocol": {"model, transcribe-stream-2"}}
 				err := p.call(NewClient(WithBaseURL(server.URL)), h)
-				checkAuthenticationError(t, err, body, p.prefix+"HTTP 401: "+missingKeyReason)
+				if err == nil || !strings.HasSuffix(err.Error(), noKeyHint) {
+					t.Errorf("err = %v, want the hint", err)
+				}
 			})
 		}
 		for _, status := range []int{400, 402, 403, 404, 500} {
@@ -223,6 +237,37 @@ func TestNoKeyHint_NotGiven(t *testing.T) {
 					t.Errorf("Error() = %q", err.Error())
 				}
 			})
+		}
+	}
+}
+
+// A one-time token in the token query parameter is a credential too.
+func TestNoKeyHint_TokenInTheQuery(t *testing.T) {
+	t.Setenv("FISH_API_KEY", "")
+	server := keylessServer(t, 401, `{"message":"invalid or expired ephemeral token"}`)
+	for query, want := range map[string]string{
+		"token": "HTTP 401: invalid or expired ephemeral token",
+		"other": "HTTP 401: invalid or expired ephemeral token. " + noKeyHint,
+	} {
+		_, err := NewClient(WithBaseURL(server.URL)).Request(context.Background(), http.MethodPost, "/v1/tts",
+			&RequestParams{Query: map[string]any{query: "ek-fish-token"}})
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", query, err, want)
+		}
+	}
+}
+
+// The hint starts a new sentence whatever the API's reason ends with.
+func TestNoKeyHint_Punctuation(t *testing.T) {
+	t.Setenv("FISH_API_KEY", "")
+	for reason, want := range map[string]string{
+		"Unauthorized": "Unauthorized. ", "Unauthorized.": "Unauthorized. ", "Who are you?": "Who are you? ",
+		"No!": "No! ", "鉴权失败。": "鉴权失败。 ", "Send a <key>": "Send a <key>. ",
+	} {
+		server := keylessServer(t, 401, `{"message":"`+reason+`"}`)
+		_, err := NewClient(WithBaseURL(server.URL)).Account.GetCredits(context.Background(), nil)
+		if err == nil || err.Error() != "HTTP 401: "+want+noKeyHint {
+			t.Errorf("%q: err = %v", reason, err)
 		}
 	}
 }
