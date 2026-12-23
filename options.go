@@ -110,12 +110,18 @@ type RequestOptions struct {
 
 // WebSocketOptions configures WebSocket connections.
 type WebSocketOptions struct {
-	// PingTimeout is not used by text to speech in this version.
-	// DefaultWebSocketOptions sets it to 20 seconds.
+	// PingTimeout is not used. DefaultWebSocketOptions sets it to 20
+	// seconds.
 	PingTimeout time.Duration
 
-	// PingInterval is not used by text to speech in this version.
-	// DefaultWebSocketOptions sets it to 20 seconds.
+	// PingInterval is how often ASR.StreamWebSocket sends a WebSocket ping,
+	// which the server counts as activity: the session stays open, and
+	// billed, while the audio channel is idle. The first ping goes out after
+	// one interval, so keep it well below 30 seconds. Zero or less sends no
+	// pings, and the server closes a session after 30 idle seconds; that is
+	// also what WebSocketOptions you build yourself get when you leave it
+	// unset. DefaultWebSocketOptions sets it to 20 seconds. Text to speech
+	// and Duplex do not use it.
 	PingInterval time.Duration
 
 	// MaxMessageSize is the largest message in bytes the SDK reads from the

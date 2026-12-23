@@ -16,20 +16,30 @@ import (
 //
 // Example:
 //
-//	// Stream chunks
-//	stream, _ := client.TTS.Stream(ctx, params)
+//	stream, err := client.TTS.Stream(ctx, params)
+//	if err != nil {
+//	    return err
+//	}
 //	defer stream.Close()
 //	for stream.Next() {
 //	    chunk := stream.Bytes()
-//	    // process chunk
+//	    fmt.Println(len(chunk), "bytes") // process chunk
 //	}
 //	if err := stream.Err(); err != nil {
-//	    // handle error
+//	    return err
 //	}
 //
-//	// Or collect all at once
-//	stream, _ := client.TTS.Stream(ctx, params)
+// Or collect all at once:
+//
+//	stream, err := client.TTS.Stream(ctx, params)
+//	if err != nil {
+//	    return err
+//	}
 //	audio, err := stream.Collect()
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(len(audio), "bytes")
 type AudioStream struct {
 	// Header holds the headers of the HTTP response that opened the stream,
 	// for example x-fish-trace-id. It stays readable after the stream is
