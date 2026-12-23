@@ -111,7 +111,8 @@ func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
 	_, credits := client.Account.GetCredits(ctx, nil)
 	deleted := client.Voices.Delete(ctx, "v")
 	updated := client.Voices.Update(ctx, "v", &UpdateVoiceParams{Title: "t"})
-	for name, err := range map[string]error{"TTS.Convert": tts, "Account.GetCredits": credits, "Voices.Delete": deleted, "Voices.Update": updated} {
+	_, request := client.Request(ctx, "GET", "/v1/new", nil)
+	for name, err := range map[string]error{"Client.Request": request, "TTS.Convert": tts, "Account.GetCredits": credits, "Voices.Delete": deleted, "Voices.Update": updated} {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusSwitchingProtocols || apiErr.TraceID != "tr-1" {
 			t.Errorf("%s: %v (%T), want an *APIError with status 101", name, err, err)
