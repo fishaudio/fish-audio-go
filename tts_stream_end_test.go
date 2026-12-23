@@ -1379,15 +1379,24 @@ func TestTTSService_StreamWebSocket_ReadOnlyCallerSeesError(t *testing.T) {
 type closePause struct {
 	entered chan struct{}
 	release chan struct{}
+	unpause sync.Once
 	armed   atomic.Bool
 	closed  atomic.Bool
 }
 
-func newClosePause() closePause {
-	return closePause{entered: make(chan struct{}), release: make(chan struct{})}
+func newClosePause() *closePause {
+	return &closePause{entered: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (p *closePause) arm() { p.armed.Store(true) }
+// arm also releases at the end of the test, so that a failed one leaves no
+// goroutine behind for the tests that count them.
+func (p *closePause) arm(t *testing.T) {
+	t.Cleanup(p.resume)
+	p.armed.Store(true)
+}
+
+// resume closes release.
+func (p *closePause) resume() { p.unpause.Do(func() { close(p.release) }) }
 
 // waitEntered returns when the first Close after arm has started.
 func (p *closePause) waitEntered(t *testing.T) {
@@ -1417,7 +1426,7 @@ func (p *closePause) close(closeConn func() error) error {
 // release is closed.
 type pausedCloseConn struct {
 	net.Conn
-	closePause
+	*closePause
 }
 
 func (c *pausedCloseConn) Close() error { return c.close(c.Conn.Close) }
@@ -1428,7 +1437,7 @@ func TestPausedCloseConn_OnlyTheFirstCloseWaits(t *testing.T) {
 	client, server := net.Pipe()
 	defer func() { _ = server.Close() }()
 	conn := &pausedCloseConn{Conn: client, closePause: newClosePause()}
-	conn.arm()
+	conn.arm(t)
 
 	closeInBackground := func() chan struct{} {
 		done := make(chan struct{})
@@ -1452,7 +1461,7 @@ func TestPausedCloseConn_OnlyTheFirstCloseWaits(t *testing.T) {
 	default:
 	}
 
-	close(conn.release)
+	conn.resume()
 	select {
 	case <-first:
 	case <-time.After(wsEndTimeout):
@@ -1489,7 +1498,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	netConn.arm()
+	netConn.arm(t)
 	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	firstDone := make(chan struct{})
@@ -1512,7 +1521,7 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	close(netConn.release)
+	netConn.resume()
 	select {
 	case closed := <-secondDone:
 		if !closed {
@@ -1521,7 +1530,11 @@ func TestWebSocketStream_EveryCloseWaitsForTheConnection(t *testing.T) {
 	case <-time.After(wsEndTimeout):
 		t.Fatal("the second Close() did not return")
 	}
-	<-firstDone
+	select {
+	case <-firstDone:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("the first Close() did not return")
+	}
 }
 
 func TestTTSService_StreamWebSocket_CloseDuringCollectKeepsError(t *testing.T) {
@@ -1597,7 +1610,7 @@ func TestTTSService_StreamWebSocket_CollectAgreesWithErrDuringClose(t *testing.T
 // after arm waits until release is closed.
 type failingWritePausedCloseConn struct {
 	failingWriteConn
-	closePause
+	*closePause
 }
 
 func (c *failingWritePausedCloseConn) Close() error { return c.close(c.Conn.Close) }
@@ -1635,15 +1648,8 @@ func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
 		t.Fatalf("start event error = %v", err)
 	}
 	netConn.fail.Store(true)
-	netConn.arm()
+	netConn.arm(t)
 	stream := startWebSocketStream(conn, oneText("hello"), autoFlushDefault)
-	t.Cleanup(func() {
-		select {
-		case <-netConn.release:
-		default:
-			close(netConn.release)
-		}
-	})
 
 	netConn.waitEntered(t) // the writer has committed and is closing the connection
 	close(sendFailed)
@@ -1659,7 +1665,7 @@ func TestWebSocketStream_EndOfAudioMeansConnectionClosed(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	close(netConn.release)
+	netConn.resume()
 	select {
 	case err := <-collected:
 		if !netConn.closed.Load() {
@@ -1746,7 +1752,7 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, start); err != nil {
 		t.Fatalf("start event error = %v", err)
 	}
-	netConn.arm()
+	netConn.arm(t)
 	stream := startWebSocketStream(conn, make(chan string), autoFlushDefault)
 
 	netConn.waitEntered(t) // the reader committed the error and is closing the connection
@@ -1780,7 +1786,7 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	close(netConn.release)
+	netConn.resume()
 	select {
 	case e := <-got:
 		if e.next || e.readErr == nil || !e.socketWas {
@@ -1789,7 +1795,11 @@ func TestWebSocketStream_NextDuringCloseWaitsForTheConnection(t *testing.T) {
 	case <-time.After(wsEndTimeout):
 		t.Fatal("Next() did not return after the connection was closed")
 	}
-	<-closeDone
+	select {
+	case <-closeDone:
+	case <-time.After(wsEndTimeout):
+		t.Fatal("Close() did not return")
+	}
 
 	var wsErr *WebSocketError
 	if err := stream.Err(); !errors.As(err, &wsErr) || wsErr.Message != "Reference not found" {
