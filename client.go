@@ -334,9 +334,14 @@ func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*htt
 	return resp, nil
 }
 
-// responseError reads an error response's body and closes it.
+// responseError reads an error response's body and closes it. A 101 has no
+// body: resp.Body is then the open connection, and a read from it would wait
+// past the context and every timeout.
 func (c *Client) responseError(resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 {
+		return responseAPIError(resp, nil, nil)
+	}
 	bodyBytes, readErr := io.ReadAll(resp.Body)
 	return responseAPIError(resp, bodyBytes, readErr)
 }

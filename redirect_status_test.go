@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -83,7 +84,8 @@ func TestUnfollowedRedirectIsAnAPIError(t *testing.T) {
 	}
 }
 
-// A 101 to a plain request is no success either.
+// A 101 to a plain request is no success either, and the connection it leaves
+// open is not read: a silent peer does not hold the call.
 func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.ReadAll(r.Body)
@@ -91,16 +93,25 @@ func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
 		if err != nil {
 			return
 		}
-		_, _ = buf.WriteString("HTTP/1.1 101 Switching Protocols\r\nX-Fish-Trace-Id: tr-1\r\n\r\n")
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nX-Fish-Trace-Id: tr-1\r\n\r\n")
 		_ = buf.Flush()
-		_ = conn.Close()
+		// Silent until the client closes; the deadline ends a client that waits.
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, silent := buf.ReadByte()
+		var timeout net.Error
+		if errors.As(silent, &timeout) && timeout.Timeout() {
+			t.Error("the client waited on the connection of a 101")
+		}
 	}))
 	defer srv.Close()
 	ctx := context.Background()
 	client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL))
 	_, tts := client.TTS.Convert(ctx, &ConvertParams{Text: "hi"})
 	_, credits := client.Account.GetCredits(ctx, nil)
-	for name, err := range map[string]error{"TTS.Convert": tts, "Account.GetCredits": credits} {
+	deleted := client.Voices.Delete(ctx, "v")
+	updated := client.Voices.Update(ctx, "v", &UpdateVoiceParams{Title: "t"})
+	for name, err := range map[string]error{"TTS.Convert": tts, "Account.GetCredits": credits, "Voices.Delete": deleted, "Voices.Update": updated} {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusSwitchingProtocols || apiErr.TraceID != "tr-1" {
 			t.Errorf("%s: %v (%T), want an *APIError with status 101", name, err, err)
