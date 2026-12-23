@@ -87,6 +87,7 @@ func TestUnfollowedRedirectIsAnAPIError(t *testing.T) {
 // A 101 to a plain request is no success either, and the connection it leaves
 // open is not read: a silent peer does not hold the call.
 func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
+	waited := make(chan bool, 5) // per connection: the client left it open
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.ReadAll(r.Body)
 		conn, buf, err := w.(http.Hijacker).Hijack()
@@ -100,9 +101,7 @@ func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
 		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 		_, silent := buf.ReadByte()
 		var timeout net.Error
-		if errors.As(silent, &timeout) && timeout.Timeout() {
-			t.Error("the client waited on the connection of a 101")
-		}
+		waited <- errors.As(silent, &timeout) && timeout.Timeout()
 	}))
 	defer srv.Close()
 	ctx := context.Background()
@@ -116,6 +115,50 @@ func TestSwitchingProtocolsToAPlainRequestIsAnAPIError(t *testing.T) {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusSwitchingProtocols || apiErr.TraceID != "tr-1" {
 			t.Errorf("%s: %v (%T), want an *APIError with status 101", name, err, err)
+		}
+	}
+	for i := 0; i < cap(waited); i++ {
+		select {
+		case open := <-waited:
+			if open {
+				t.Error("the client did not close the connection of a 101")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a call left no result")
+		}
+	}
+}
+
+// closeCounter is an empty body that counts its closes.
+type closeCounter struct{ closes int }
+
+func (*closeCounter) Read([]byte) (int, error) { return 0, io.EOF }
+func (c *closeCounter) Close() error           { c.closes++; return nil }
+
+// The body of an error status is closed once: io.Closer leaves a second
+// Close undefined, and the transport may be the caller's own.
+func TestTheBodyOfAnErrorStatusIsClosedOnce(t *testing.T) {
+	ctx := context.Background()
+	for _, status := range []int{101, 307, 400, 503} {
+		var body *closeCounter
+		client := NewClient(WithAPIKey("k"), WithHTTPClient(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			body = &closeCounter{}
+			return &http.Response{StatusCode: status, Header: http.Header{}, Body: body, Request: req}, nil
+		})}))
+		for name, do := range map[string]func() error{
+			"TTS.Convert":        func() error { _, err := client.TTS.Convert(ctx, &ConvertParams{Text: "hi"}); return err },
+			"Account.GetCredits": func() error { _, err := client.Account.GetCredits(ctx, nil); return err },
+			"Voices.Create": func() error {
+				_, err := client.Voices.Create(ctx, &CreateVoiceParams{Title: "t", Voices: [][]byte{[]byte("a")}})
+				return err
+			},
+			"Voices.Update": func() error { return client.Voices.Update(ctx, "v", &UpdateVoiceParams{Title: "t"}) },
+			"Voices.Delete": func() error { return client.Voices.Delete(ctx, "v") },
+		} {
+			var apiErr *APIError
+			if err := do(); !errors.As(err, &apiErr) || apiErr.StatusCode != status || body.closes != 1 {
+				t.Errorf("%s, %d: error %v, %d closes, want an *APIError and 1 close", name, status, err, body.closes)
+			}
 		}
 	}
 }
