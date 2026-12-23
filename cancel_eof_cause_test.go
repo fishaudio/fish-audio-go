@@ -41,7 +41,7 @@ func partBody(t *testing.T, http2, gzipped bool, part string) *httptest.Server {
 // of the answer.
 type cancelAfterFirstBytes struct {
 	http.RoundTripper
-	cancel context.CancelCauseFunc
+	cancel func()
 }
 
 func (c cancelAfterFirstBytes) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -54,13 +54,13 @@ func (c cancelAfterFirstBytes) RoundTrip(req *http.Request) (*http.Response, err
 
 type cancelingBody struct {
 	io.ReadCloser
-	cancel context.CancelCauseFunc
+	cancel func()
 }
 
 func (b cancelingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
-		b.cancel(io.EOF)
+		b.cancel()
 	}
 	return n, err
 }
@@ -177,12 +177,46 @@ func TestCancelWithEOFCause_IsNotTheEndOfAnAnswer(t *testing.T) {
 				ctx, cancel := context.WithCancelCause(guardCtx(t))
 				defer cancel(nil)
 				client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(&http.Client{
-					Transport: cancelAfterFirstBytes{srv.Client().Transport, cancel},
+					Transport: cancelAfterFirstBytes{srv.Client().Transport, func() { cancel(io.EOF) }},
 				}))
 				if err := call(ctx, client); !errors.Is(err, context.Canceled) {
 					t.Errorf("error = %v, want context.Canceled", err)
 				}
 			})
 		}
+	}
+}
+
+// Any other cause: the error is the caller's own, the context's or its cause,
+// and not a failed connection.
+func TestCancelWithACause_WhileTheAnswerIsRead(t *testing.T) {
+	srv := partBody(t, false, false, `{"credit": "1`)
+	cause := errors.New("the listener hung up")
+	for name, call := range map[string]func(context.Context, *Client) error{
+		"TTS.Convert": func(ctx context.Context, c *Client) error {
+			_, err := c.TTS.Convert(ctx, &ConvertParams{Text: "hi"})
+			return err
+		},
+		"Account.GetCredits": func(ctx context.Context, c *Client) error {
+			_, err := c.Account.GetCredits(ctx, nil)
+			return err
+		},
+		"Campaigns.Export": func(ctx context.Context, c *Client) error {
+			_, err := c.Agents.Campaigns.Export(ctx, "c1")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(guardCtx(t))
+			defer cancel(nil)
+			client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(&http.Client{
+				Transport: cancelAfterFirstBytes{srv.Client().Transport, func() { cancel(cause) }},
+			}))
+			err := call(ctx, client)
+			var connection *APIConnectionError
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, cause) || errors.As(err, &connection) {
+				t.Errorf("error = %v, want the cancellation or its cause, and no *APIConnectionError", err)
+			}
+		})
 	}
 }
