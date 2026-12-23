@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.16.0](https://github.com/fishaudio/fish-audio-go/compare/v1.15.0...v1.16.0) (2026-12-23)
+
+
+### Features
+
+* **errors:** add TraceID and ErrorCode to APIError, and TraceID to TTSStreamError ([#124](https://github.com/fishaudio/fish-audio-go/issues/124)) ([7af34f4](https://github.com/fishaudio/fish-audio-go/commit/7af34f4325126a852b4fd027de7655fa7ddafd93))
+
+
+### Bug Fixes
+
+* an unfollowed redirect is an error, not audio ([#128](https://github.com/fishaudio/fish-audio-go/issues/128)) ([8a3207d](https://github.com/fishaudio/fish-audio-go/commit/8a3207d7ed1094d06b740ef7ff3462efbfdad04e))
+* **errors:** a code or trace id with the API key in it is empty ([#126](https://github.com/fishaudio/fish-audio-go/issues/126)) ([da2d816](https://github.com/fishaudio/fish-audio-go/commit/da2d8160c79ddae72a77bcf279e9a442ccccd783))
+* report a context canceled with io.EOF as its cause instead of returning part of the answer ([#129](https://github.com/fishaudio/fish-audio-go/issues/129)) ([98d396f](https://github.com/fishaudio/fish-audio-go/commit/98d396f30977f9bd6add4a0949cf6485aef39ca7))
+
 ## [1.15.0](https://github.com/fishaudio/fish-audio-go/compare/v1.14.0...v1.15.0) (2026-12-22)
 
 
