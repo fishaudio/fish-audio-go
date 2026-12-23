@@ -577,12 +577,13 @@ func retryDelay(err error, op *operation, retries int) (time.Duration, bool) {
 	if errors.As(err, &conn) && !conn.Timeout() {
 		return backoff(retries), true
 	}
+	var stalled *stalledBodyError
+	if errors.As(err, &stalled) {
+		return 0, false // a timeout is not sent again
+	}
 	var api *APIError
 	if !errors.As(err, &api) {
 		return 0, false
-	}
-	if api.bodyTimedOut {
-		return 0, false // a timeout is not sent again
 	}
 	status := api.StatusCode
 	retryable := status == 408 || status == 429 || status >= 500 ||

@@ -204,7 +204,11 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	if err != nil {
 		return nil, err
 	}
-	return c.send(c.httpClient, req, nil)
+	resp, stalled, err := c.sendRequest(c.httpClient, req, nil)
+	if stalled {
+		err = &stalledBodyError{err}
+	}
+	return resp, err
 }
 
 // newRequest builds an authenticated request. The body is sent as JSON, or
@@ -322,35 +326,54 @@ func requestURLError(req *http.Request, err error) error {
 // a 3xx that net/http did not follow holds no result. note is the writeNote of
 // a write, nil for a read.
 func (c *Client) send(hc *http.Client, req *http.Request, note *writeNote) (*http.Response, error) {
+	resp, _, err := c.sendRequest(hc, req, note)
+	return resp, err
+}
+
+// sendRequest is send. stalled says that the time ran out while the body of
+// an error response was read.
+func (c *Client) sendRequest(hc *http.Client, req *http.Request, note *writeNote) (_ *http.Response, stalled bool, _ error) {
 	if err := checkHeaderValues(req.Header); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, requestFailed(req.Context(), resp, err, note.text())
+		return nil, false, requestFailed(req.Context(), resp, err, note.text())
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, c.responseError(resp)
+		stalled, err := readResponseError(resp)
+		return nil, stalled, err
 	}
-	return resp, nil
+	return resp, false, nil
 }
+
+// stalledBodyError marks the error of a read whose error response stopped
+// before its end, so that it is not sent again. doJSONRequest takes the mark
+// off: callers get the *APIError itself.
+type stalledBodyError struct{ err error }
+
+func (e *stalledBodyError) Error() string { return e.err.Error() }
+func (e *stalledBodyError) Unwrap() error { return e.err }
 
 // responseError reads an error response's body and closes it. A 101 has no
 // body: resp.Body is then the open connection, and a read from it would wait
 // past the context and every timeout.
 func (c *Client) responseError(resp *http.Response) error {
+	_, err := readResponseError(resp)
+	return err
+}
+
+// readResponseError is responseError. stalled says that the time ran out
+// while the body was read.
+func readResponseError(resp *http.Response) (stalled bool, err error) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 {
-		return responseAPIError(resp, nil, nil)
+		return false, responseAPIError(resp, nil, nil)
 	}
 	bodyBytes, readErr := io.ReadAll(resp.Body)
-	err := responseAPIError(resp, bodyBytes, readErr)
 	var netErr net.Error
-	var api *APIError
-	if errors.As(readErr, &netErr) && netErr.Timeout() && errors.As(err, &api) {
-		api.bodyTimedOut = true
-	}
-	return err
+	stalled = errors.As(readErr, &netErr) && netErr.Timeout()
+	return stalled, responseAPIError(resp, bodyBytes, readErr)
 }
 
 // doJSONRequest performs an HTTP request and decodes the JSON response. A
@@ -362,9 +385,14 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 		op.retry = retryRead
 		op.errorAtDeadline = true
 	}
-	return sendAgain(ctx, op, c.maxRetries, func() error {
+	err := sendAgain(ctx, op, c.maxRetries, func() error {
 		return c.doJSONRequestOnce(ctx, method, path, body, result, opts)
 	})
+	var stalled *stalledBodyError
+	if errors.As(err, &stalled) {
+		return stalled.err
+	}
+	return err
 }
 
 // doJSONRequestOnce is one attempt of doJSONRequest. An error status closes

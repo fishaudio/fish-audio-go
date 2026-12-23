@@ -204,6 +204,9 @@ func TestReads_AStalledErrorBodyIsNotSentAgain(t *testing.T) {
 	if !errors.As(err, &failed) || len(requests) != 1 {
 		t.Errorf("err %v after %d requests, want a ServerError after 1", err, len(requests))
 	}
+	if _, bare := err.(*ServerError); !bare {
+		t.Errorf("err is a %T, want the *ServerError itself", err)
+	}
 }
 
 // Writes, text to speech and speech to text are still sent once.
