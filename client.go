@@ -355,7 +355,7 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	defer func() { _ = resp.Body.Close() }()
 
 	if result != nil {
-		return decodeObject(resp, result)
+		return decodeObject(ctx, resp, result)
 	}
 
 	return nil
@@ -370,9 +370,9 @@ const maxNotObjectBody = 64 << 10
 // a proxy's HTML page sent with 200, gives an *APIError with the response's
 // status and headers and at most maxNotObjectBody bytes of the body, as the
 // body holds no result. The body is read only until that is known.
-func decodeObject(resp *http.Response, result any) error {
+func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
-	r := bufio.NewReader(io.TeeReader(resp.Body, seen))
+	r := bufio.NewReader(io.TeeReader(&cancelBody{ReadCloser: resp.Body, ctx: ctx}, seen))
 	notObject := func() error {
 		err := &APIError{
 			StatusCode: resp.StatusCode,
@@ -410,6 +410,32 @@ func decodeObject(resp *http.Response, result any) error {
 		return fmt.Errorf("failed to decode response: %w", err)
 	}
 	return nil
+}
+
+// cancelBody is a response body whose end is never a cancellation. From Go
+// 1.23, net/http returns the cause of a canceled context from a body read, so
+// a context canceled with the cause io.EOF would make part of the body look
+// like all of it. Such a read returns ctx.Err() instead, which does not match
+// io.EOF. An end that was read before the cancellation stays the end.
+type cancelBody struct {
+	io.ReadCloser
+	ctx context.Context
+	end error // what the read that ended the body returned
+}
+
+func (b *cancelBody) Read(p []byte) (int, error) {
+	if b.end != nil {
+		return 0, b.end
+	}
+	n, err := b.ReadCloser.Read(p)
+	// Reading a gzip body, net/http turns the io.EOF into io.ErrUnexpectedEOF.
+	if err == io.EOF || err == io.ErrUnexpectedEOF { //nolint:errorlint // both come unwrapped
+		if b.ctx.Err() != nil && context.Cause(b.ctx) == io.EOF { //nolint:errorlint // as above
+			err = b.ctx.Err()
+		}
+		b.end = err
+	}
+	return n, err
 }
 
 // cappedBuffer keeps the first limit bytes written to it and drops the rest.

@@ -263,7 +263,7 @@ func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *Trans
 	defer func() { _ = resp.Body.Close() }()
 
 	var result ASRResponse
-	if err := decodeObject(resp, &result); err != nil {
+	if err := decodeObject(ctx, resp, &result); err != nil {
 		return nil, err
 	}
 	result.Header = resp.Header

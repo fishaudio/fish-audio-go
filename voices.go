@@ -286,7 +286,7 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	defer func() { _ = resp.Body.Close() }()
 
 	var result Voice
-	if err := decodeObject(resp, &result); err != nil {
+	if err := decodeObject(ctx, resp, &result); err != nil {
 		return nil, err
 	}
 
