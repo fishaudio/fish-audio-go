@@ -446,7 +446,7 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
 		err := buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
-		return 0, nil, nil, diagnosed(err, readErr == nil, c.apiKey)
+		return 0, nil, nil, withNoKeyHint(diagnosed(err, readErr == nil, c.apiKey), resp)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)

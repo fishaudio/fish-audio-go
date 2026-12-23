@@ -649,14 +649,62 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 func refusedUpgradeError(resp *http.Response, body string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return diagnosed(err, whole, "")
+	return withNoKeyHint(diagnosed(err, whole, ""), resp)
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
 // readErr is the error that ended the reading, if any.
 func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return diagnosed(err, readErr == nil, "")
+	return withNoKeyHint(diagnosed(err, readErr == nil, ""), resp)
+}
+
+// noKeyHint ends the message of a 401 whose request went out without a key.
+const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
+
+// withNoKeyHint is err with noKeyHint at the end of its message when resp is
+// a 401 and no request that led to it carried a credential: the client has no
+// key and the caller sent none of their own. A redirect that dropped the header
+// is not such a case, as the first request had it. Without resp.Request, what
+// was sent is unknown and err is kept.
+func withNoKeyHint(err error, resp *http.Response) error {
+	var e *APIError
+	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil || !errors.As(err, &e) {
+		return err
+	}
+	for req := resp.Request; req != nil; {
+		if carriesCredential(req) {
+			return err
+		}
+		if req.Response == nil {
+			break
+		}
+		req = req.Response.Request
+	}
+	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
+		e.Message += "."
+	}
+	e.Message += " " + noKeyHint
+	return err
+}
+
+// carriesCredential reports whether req has a credential in one of the places
+// the API reads: the Authorization or api-key header, a "bearer, <token>" pair
+// among the WebSocket subprotocols, or the token query parameter.
+func carriesCredential(req *http.Request) bool {
+	for name, values := range req.Header {
+		switch {
+		case len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key")):
+			return true
+		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
+			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {
+				if strings.EqualFold(strings.TrimSpace(protocol), "bearer") {
+					return true
+				}
+			}
+		}
+	}
+	return req.URL != nil && req.URL.Query().Has("token")
 }
 
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {
