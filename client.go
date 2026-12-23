@@ -350,10 +350,9 @@ func (c *Client) sendRequest(hc *http.Client, req *http.Request, note *writeNote
 // stalledBodyError marks the error of a read whose error response stopped
 // before its end, so that it is not sent again. doJSONRequest takes the mark
 // off: callers get the *APIError itself.
-type stalledBodyError struct{ err error }
+type stalledBodyError struct{ error }
 
-func (e *stalledBodyError) Error() string { return e.err.Error() }
-func (e *stalledBodyError) Unwrap() error { return e.err }
+func (e *stalledBodyError) Unwrap() error { return e.error }
 
 // responseError reads an error response's body and closes it. A 101 has no
 // body: resp.Body is then the open connection, and a read from it would wait
@@ -390,7 +389,7 @@ func (c *Client) doJSONRequest(ctx context.Context, method, path string, body in
 	})
 	var stalled *stalledBodyError
 	if errors.As(err, &stalled) {
-		return stalled.err
+		return stalled.error
 	}
 	return err
 }
