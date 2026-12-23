@@ -155,7 +155,10 @@ func TestAPIError_AShortKeyDoesNotRewriteTheCode(t *testing.T) {
 	defer server.Close()
 	_, err := NewClient(WithAPIKey("a"), WithBaseURL(server.URL)).Request(context.Background(), "GET", "/a", nil)
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.ErrorCode != "" || apiErr.TraceID != "tr-1" {
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("%T is not an APIError: %v", err, err)
+	}
+	if apiErr.ErrorCode != "" || apiErr.TraceID != "tr-1" {
 		t.Fatalf("%v: ErrorCode %q, TraceID %q, want \"\" and \"tr-1\"", err, apiErr.ErrorCode, apiErr.TraceID)
 	}
 }
