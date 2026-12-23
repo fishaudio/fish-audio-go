@@ -694,8 +694,7 @@ func withNoKeyHint(err error, resp *http.Response) error {
 func carriesCredential(req *http.Request) bool {
 	for name, values := range req.Header {
 		switch {
-		case len(values) == 0:
-		case strings.EqualFold(name, "Authorization"), strings.EqualFold(name, "Api-Key"):
+		case len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key")):
 			return true
 		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
 			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {
