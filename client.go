@@ -414,7 +414,7 @@ func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 type cancelBody struct {
 	io.ReadCloser
 	ctx context.Context
-	end error // what the first read that reached io.EOF returned
+	end error // what the read that ended the body returned
 }
 
 func (b *cancelBody) Read(p []byte) (int, error) {
@@ -422,7 +422,8 @@ func (b *cancelBody) Read(p []byte) (int, error) {
 		return 0, b.end
 	}
 	n, err := b.ReadCloser.Read(p)
-	if err == io.EOF { //nolint:errorlint // only io.EOF itself reads as the end
+	// Reading a gzip body, net/http turns the io.EOF into io.ErrUnexpectedEOF.
+	if err == io.EOF || err == io.ErrUnexpectedEOF { //nolint:errorlint // both come unwrapped
 		if b.ctx.Err() != nil && context.Cause(b.ctx) == io.EOF { //nolint:errorlint // as above
 			err = b.ctx.Err()
 		}

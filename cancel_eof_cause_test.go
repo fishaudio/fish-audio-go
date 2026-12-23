@@ -1,6 +1,7 @@
 package fishaudio
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -15,12 +16,19 @@ import (
 
 // partBody answers with part, reports that it was sent, and keeps the response
 // open until the client has gone.
-func partBody(t *testing.T, http2 bool, part string) (*httptest.Server, <-chan struct{}) {
+func partBody(t *testing.T, http2, gzipped bool, part string) (*httptest.Server, <-chan struct{}) {
 	t.Helper()
 	sent := make(chan struct{}, 100)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = io.WriteString(w, part)
+		if gzipped {
+			w.Header().Set("Content-Encoding", "gzip")
+			zw := gzip.NewWriter(w)
+			_, _ = io.WriteString(zw, part)
+			_ = zw.Flush()
+		} else {
+			_, _ = io.WriteString(w, part)
+		}
 		_ = http.NewResponseController(w).Flush()
 		sent <- struct{}{}
 		<-r.Context().Done()
@@ -51,11 +59,13 @@ func TestCancelWithEOFCause_IsNotTheEndOfTheAudio(t *testing.T) {
 		},
 	}
 	for _, proto := range []string{"HTTP/1.1", "HTTP/2.0"} {
-		srv, _ := partBody(t, proto == "HTTP/2.0", "part")
+		srv, _ := partBody(t, proto == "HTTP/2.0", false, "part")
 		for name, read := range readers {
 			for _, limit := range []string{"default timeout", "own client"} {
 				t.Run(proto+" "+name+" "+limit, func(t *testing.T) {
-					client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+					own := *srv.Client()
+					own.Timeout = 20 * time.Second
+					client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(&own))
 					if limit == "default timeout" {
 						client = NewClient(WithAPIKey("k"), WithBaseURL(srv.URL))
 						client.audioClient = srv.Client()
@@ -120,6 +130,10 @@ func TestCancelWithEOFCause_IsNotTheEndOfAnAnswer(t *testing.T) {
 			_, err := c.Account.GetCredits(ctx, nil)
 			return err
 		},
+		"TTS.Convert": func(ctx context.Context, c *Client) error {
+			_, err := c.TTS.Convert(ctx, &ConvertParams{Text: "hi"})
+			return err
+		},
 		"ASR.Transcribe": func(ctx context.Context, c *Client) error {
 			_, err := c.ASR.Transcribe(ctx, []byte("audio"), nil)
 			return err
@@ -129,20 +143,23 @@ func TestCancelWithEOFCause_IsNotTheEndOfAnAnswer(t *testing.T) {
 			return err
 		},
 	}
-	srv, sent := partBody(t, false, `{"credit": "1`)
-	client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithCancelCause(guardCtx(t))
-			defer cancel(nil)
-			go func() {
-				<-sent
-				time.Sleep(50 * time.Millisecond) // let the client start on the body
-				cancel(io.EOF)
-			}()
-			if err := call(ctx, client); !errors.Is(err, context.Canceled) {
-				t.Errorf("error = %v, want context.Canceled", err)
-			}
-		})
+	// net/http reads a gzip body itself, and ends a cut one with io.ErrUnexpectedEOF.
+	for _, encoding := range []string{"plain", "gzip"} {
+		srv, sent := partBody(t, false, encoding == "gzip", `{"credit": "1`)
+		client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+		for name, call := range calls {
+			t.Run(name+" "+encoding, func(t *testing.T) {
+				ctx, cancel := context.WithCancelCause(guardCtx(t))
+				defer cancel(nil)
+				go func() {
+					<-sent
+					time.Sleep(50 * time.Millisecond) // let the client start on the body
+					cancel(io.EOF)
+				}()
+				if err := call(ctx, client); !errors.Is(err, context.Canceled) {
+					t.Errorf("error = %v, want context.Canceled", err)
+				}
+			})
+		}
 	}
 }
