@@ -13,20 +13,22 @@ import (
 // From Go 1.23, net/http returns the cause of a canceled context from a body
 // read. The cause io.EOF then looks like the end of the body.
 
-// partBody answers with "part" and keeps the response open until the client
-// has gone.
-func partBody(t *testing.T, http2 bool) *httptest.Server {
+// partBody answers with part, reports that it was sent, and keeps the response
+// open until the client has gone.
+func partBody(t *testing.T, http2 bool, part string) (*httptest.Server, <-chan struct{}) {
 	t.Helper()
+	sent := make(chan struct{}, 100)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = io.WriteString(w, "part")
+		_, _ = io.WriteString(w, part)
 		_ = http.NewResponseController(w).Flush()
+		sent <- struct{}{}
 		<-r.Context().Done()
 	}))
 	srv.EnableHTTP2 = http2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, sent
 }
 
 func TestCancelWithEOFCause_IsNotTheEndOfTheAudio(t *testing.T) {
@@ -49,7 +51,7 @@ func TestCancelWithEOFCause_IsNotTheEndOfTheAudio(t *testing.T) {
 		},
 	}
 	for _, proto := range []string{"HTTP/1.1", "HTTP/2.0"} {
-		srv := partBody(t, proto == "HTTP/2.0")
+		srv, _ := partBody(t, proto == "HTTP/2.0", "part")
 		for name, read := range readers {
 			for _, limit := range []string{"default timeout", "own client"} {
 				t.Run(proto+" "+name+" "+limit, func(t *testing.T) {
@@ -106,15 +108,41 @@ func TestCancelWithEOFCause_AfterTheEndIsStillSuccess(t *testing.T) {
 	}
 }
 
-// A text answer, such as the CSV of a campaign, has no closing brace to miss.
-func TestCancelWithEOFCause_IsNotTheEndOfAnAgentsAnswer(t *testing.T) {
-	srv := partBody(t, false)
+// The answers read whole: a text one, such as the CSV of a campaign, has no
+// closing brace to miss, and a cut JSON object is not the API's mistake.
+func TestCancelWithEOFCause_IsNotTheEndOfAnAnswer(t *testing.T) {
+	calls := map[string]func(context.Context, *Client) error{
+		"Campaigns.Export": func(ctx context.Context, c *Client) error {
+			_, err := c.Agents.Campaigns.Export(ctx, "c1")
+			return err
+		},
+		"Account.GetCredits": func(ctx context.Context, c *Client) error {
+			_, err := c.Account.GetCredits(ctx, nil)
+			return err
+		},
+		"ASR.Transcribe": func(ctx context.Context, c *Client) error {
+			_, err := c.ASR.Transcribe(ctx, []byte("audio"), nil)
+			return err
+		},
+		"Voices.Create": func(ctx context.Context, c *Client) error {
+			_, err := c.Voices.Create(ctx, &CreateVoiceParams{Title: "v", Voices: [][]byte{[]byte("audio")}})
+			return err
+		},
+	}
+	srv, sent := partBody(t, false, `{"credit": "1`)
 	client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
-	ctx, cancel := context.WithCancelCause(guardCtx(t))
-	defer cancel(nil)
-	time.AfterFunc(100*time.Millisecond, func() { cancel(io.EOF) })
-	csv, err := client.Agents.Campaigns.Export(ctx, "c1")
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Export = %v, %v, want context.Canceled", csv, err)
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(guardCtx(t))
+			defer cancel(nil)
+			go func() {
+				<-sent
+				time.Sleep(50 * time.Millisecond) // let the client start on the body
+				cancel(io.EOF)
+			}()
+			if err := call(ctx, client); !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want context.Canceled", err)
+			}
+		})
 	}
 }

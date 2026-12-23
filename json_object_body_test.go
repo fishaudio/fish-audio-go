@@ -101,7 +101,7 @@ func TestDecodeObject_Edges(t *testing.T) {
 	}
 	var out struct{ N int }
 
-	err := decodeObject(respond(strings.NewReader(strings.Repeat(" ", maxNotObjectBody+10)+"{}")), &out)
+	err := decodeObject(context.Background(), respond(strings.NewReader(strings.Repeat(" ", maxNotObjectBody+10)+"{}")), &out)
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || len(apiErr.Body) != maxNotObjectBody {
 		t.Errorf("whitespace past the cap: %v, want an *APIError with a %d-byte Body", err, maxNotObjectBody)
@@ -109,13 +109,13 @@ func TestDecodeObject_Edges(t *testing.T) {
 
 	broken := errors.New("connection reset")
 	for _, data := range []string{"", `{"N": 1`} {
-		err = decodeObject(respond(&errAfter{data: data, err: broken}), &out)
+		err = decodeObject(context.Background(), respond(&errAfter{data: data, err: broken}), &out)
 		if !errors.Is(err, broken) || errors.As(err, &apiErr) {
 			t.Errorf("read failing after %q: %v, want the read error, not an *APIError", data, err)
 		}
 	}
 
-	err = decodeObject(respond(strings.NewReader(`{"N": "one"}`)), &out)
+	err = decodeObject(context.Background(), respond(strings.NewReader(`{"N": "one"}`)), &out)
 	if err == nil || errors.As(err, &apiErr) || !strings.Contains(err.Error(), "failed to decode response") {
 		t.Errorf("object of the wrong shape: %v, want a decode error", err)
 	}
