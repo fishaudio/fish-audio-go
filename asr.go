@@ -187,13 +187,17 @@ type ASRService struct {
 // A plain transcript on transcribe-2-pro, without speaker markers or sound
 // tags:
 //
-//	result, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
+//	plain, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
 //	    Model: fishaudio.ASRModelTranscribe2Pro,
 //	    Pro: &fishaudio.ASRProOptions{
 //	        Diarize:        fishaudio.Bool(false),
 //	        TagAudioEvents: fishaudio.Bool(false),
 //	    },
 //	})
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(plain.Text)
 func (s *ASRService) Transcribe(ctx context.Context, audio []byte, params *TranscribeParams) (*ASRResponse, error) {
 	if params == nil {
 		params = &TranscribeParams{}

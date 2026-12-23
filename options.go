@@ -116,11 +116,12 @@ type WebSocketOptions struct {
 
 	// PingInterval is how often ASR.StreamWebSocket sends a WebSocket ping,
 	// which the server counts as activity: the session stays open, and
-	// billed, while the audio channel is idle. Zero or less sends no pings,
-	// and the server closes a session after 30 idle seconds; that is also
-	// what WebSocketOptions you build yourself get when you leave it unset.
-	// DefaultWebSocketOptions sets it to 20 seconds. Text to speech and
-	// Duplex do not use it.
+	// billed, while the audio channel is idle. The first ping goes out after
+	// one interval, so keep it well below 30 seconds. Zero or less sends no
+	// pings, and the server closes a session after 30 idle seconds; that is
+	// also what WebSocketOptions you build yourself get when you leave it
+	// unset. DefaultWebSocketOptions sets it to 20 seconds. Text to speech
+	// and Duplex do not use it.
 	PingInterval time.Duration
 
 	// MaxMessageSize is the largest message in bytes the SDK reads from the

@@ -14,20 +14,18 @@ import (
 // TLS handshake, proxy), it was lost before the response arrived, or it timed
 // out. It is returned by every service: text to speech and speech to text
 // over HTTP and the opening of their WebSocket streams, voices, account,
-// client.Agents and Client.Request. client.Agents and Client.Request also
-// return it when the connection is lost while they read a 2xx response body,
-// as they read the whole body before they return.
+// client.Agents, client.Auth and Client.Request. The last three also return
+// it when the connection is lost while they read a 2xx response body, as they
+// read the whole body before they return.
 //
 // It is not returned when the call's context was canceled or its deadline
 // passed. errors.Is then finds ctx.Err() for client.Agents, client.Auth
 // and Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
-// of a WebSocket stream. The other HTTP calls return what net/http returns:
-// from Go 1.23, over HTTP/1.1 or while the connection is being opened,
-// context.Cause(ctx) only, so for a context canceled with a cause
-// (context.WithCancelCause) errors.Is finds the cause and not
-// context.Canceled; over HTTP/2, which the API uses, once the connection is
-// open, also in the first call, and before Go 1.23, ctx.Err() without the
-// cause. To tell why a call was canceled, read context.Cause(ctx) itself.
+// of a WebSocket stream. In the other HTTP calls it finds ctx.Err() or, from
+// Go 1.23 and for a context canceled with a cause (context.WithCancelCause),
+// sometimes only that cause: this depends on the HTTP version and on when the
+// call was canceled. So ask the context, not the error: ctx.Err() tells that
+// it was canceled, context.Cause(ctx) why.
 //
 // Nor is it returned for an HTTP error status (an *APIError), or for a
 // failure on a WebSocket stream that has opened.
