@@ -21,11 +21,12 @@ import (
 // It is not returned when the call's context was canceled or its deadline
 // passed. errors.Is then finds ctx.Err() for client.Agents, client.Auth
 // and Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
-// of a WebSocket stream. In the other HTTP calls it finds ctx.Err() or, from
-// Go 1.23 and for a context canceled with a cause (context.WithCancelCause),
-// sometimes only that cause: this depends on the HTTP version and on when the
-// call was canceled. So ask the context, not the error: ctx.Err() tells that
-// it was canceled, context.Cause(ctx) why.
+// of a WebSocket stream. In the other HTTP calls, canceled before the
+// response arrives, it finds ctx.Err() or, from Go 1.23 and for a context
+// canceled with a cause (context.WithCancelCause), sometimes only that cause,
+// depending on the HTTP version and on the moment; canceled while the response
+// is read, it may find neither. So ask the context, not the error: ctx.Err()
+// tells that it was canceled, context.Cause(ctx) why.
 //
 // Nor is it returned for an HTTP error status (an *APIError), or for a
 // failure on a WebSocket stream that has opened.

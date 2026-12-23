@@ -9,10 +9,10 @@ import (
 )
 
 // Opt is a field that may be absent, null or a value. The zero value is
-// absent: in a request the field is not sent, so on an update the API keeps
-// what it has. Value sends a value. Null sends null in a JSON body; the API
-// decides what null does for each field, on an update most often to reset the
-// setting to its default. A query parameter that is null is not sent.
+// absent: in a request the field is not sent, and an update normally keeps
+// what the API has. Value sends a value. Null sends null in a JSON body, and
+// the API decides for each field what that does; a null query parameter is
+// not sent.
 //
 // In a response, Get tells a value from an absent or null field, and IsNull
 // and IsSet tell those two apart; the SDK never fills in a value the API did
