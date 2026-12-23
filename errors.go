@@ -53,7 +53,9 @@ type APIError struct {
 	// TraceID is the x-fish-trace-id header, which speech and transcription
 	// requests have. Include it when you contact support. Empty when the
 	// response has none of at most 128 printable ASCII characters without a
-	// space; Header has what was sent.
+	// space; Header has what was sent. For an error status or a redirect of
+	// client.Agents, Auth.Tokens.Create and Client.Request it is also empty
+	// when it contains the API key.
 	TraceID string `json:"-"`
 	// ErrorCode is the API's machine-readable code, such as
 	// "invalid_api_key" or "invalid_audio": the x-fish-error-code header,
@@ -62,7 +64,9 @@ type APIError struct {
 	// "_.:-") counts; Reason and Header have what was sent. The body is
 	// searched up to 64 KiB, and in a refused WebSocket handshake only when it
 	// is under 1,024 bytes and its Content-Length shows that it was received
-	// whole. An error without a Body has the header's code only.
+	// whole. An error without a Body has the header's code only. For an error
+	// status or a redirect of client.Agents, Auth.Tokens.Create and
+	// Client.Request it is also empty when it contains the API key.
 	ErrorCode string `json:"-"`
 }
 
@@ -760,8 +764,9 @@ func errorCodeOf(header http.Header, body string) string {
 }
 
 // diagnosed is err with the TraceID and ErrorCode of the *APIError in it. The
-// body is searched only when it was received whole. apiKey is masked in the two
-// as in the message, and is empty where the message does not mask it.
+// body is searched only when it was received whole. Where the message masks
+// apiKey, a value with apiKey in it counts as missing; apiKey is empty where
+// the message does not mask it.
 func diagnosed(err error, whole bool, apiKey string) error {
 	var e *APIError
 	if errors.As(err, &e) {
@@ -769,7 +774,13 @@ func diagnosed(err error, whole bool, apiKey string) error {
 		if whole {
 			body = e.Body
 		}
-		e.TraceID, e.ErrorCode = maskKey(traceIDOf(e.Header), apiKey), maskKey(errorCodeOf(e.Header, body), apiKey)
+		keyless := func(v string) string {
+			if apiKey != "" && strings.Contains(v, apiKey) {
+				return ""
+			}
+			return v
+		}
+		e.TraceID, e.ErrorCode = keyless(traceIDOf(e.Header)), keyless(errorCodeOf(e.Header, body))
 	}
 	return err
 }
