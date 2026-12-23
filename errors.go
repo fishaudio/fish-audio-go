@@ -649,14 +649,49 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 func refusedUpgradeError(resp *http.Response, body string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return diagnosed(err, whole, "")
+	return withNoKeyHint(diagnosed(err, whole, ""), resp)
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
 // readErr is the error that ended the reading, if any.
 func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return diagnosed(err, readErr == nil, "")
+	return withNoKeyHint(diagnosed(err, readErr == nil, ""), resp)
+}
+
+// noKeyHint ends the message of a 401 whose request went out without a key.
+const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
+
+// withNoKeyHint is err with noKeyHint at the end of its message when resp is
+// a 401 and no request that led to it carried an Authorization or api-key
+// header or a token as a WebSocket subprotocol: the client has no key and the
+// caller sent none of their own. A
+// redirect that dropped the header is not such a case, as the first request
+// had it. Without resp.Request, what was sent is unknown and err is kept.
+func withNoKeyHint(err error, resp *http.Response) error {
+	var e *APIError
+	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil || !errors.As(err, &e) {
+		return err
+	}
+	for req := resp.Request; req != nil; {
+		for name, values := range req.Header {
+			if len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key") ||
+				// A one-time token, as a WebSocket subprotocol: "bearer, <token>".
+				strings.EqualFold(name, "Sec-WebSocket-Protocol") && strings.HasPrefix(strings.ToLower(strings.TrimSpace(values[0])), "bearer")) {
+				return err
+			}
+		}
+		if req.Response == nil {
+			break
+		}
+		req = req.Response.Request
+	}
+	if strings.HasSuffix(e.Message, ".") {
+		e.Message += " " + noKeyHint
+	} else {
+		e.Message += ". " + noKeyHint
+	}
+	return err
 }
 
 func buildAPIError(statusCode int, status, body string, header http.Header, mayBeCut bool, apiKey string) error {
