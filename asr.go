@@ -171,7 +171,10 @@ type ASRService struct {
 //
 // Example:
 //
-//	audio, _ := os.ReadFile("audio.mp3")
+//	audio, err := os.ReadFile("audio.mp3")
+//	if err != nil {
+//	    return err
+//	}
 //	result, err := client.ASR.Transcribe(ctx, audio, &fishaudio.TranscribeParams{
 //	    Model:    fishaudio.ASRModelTranscribe2Pro,
 //	    Language: "en",

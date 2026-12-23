@@ -19,18 +19,18 @@ import (
 // as they read the whole body before they return.
 //
 // It is not returned when the call's context was canceled or its deadline
-// passed. errors.Is then finds ctx.Err() for client.Agents and
-// Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
+// passed. errors.Is then finds ctx.Err() for client.Agents, client.Auth
+// and Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
 // of a WebSocket stream. The other HTTP calls return what net/http returns:
 // from Go 1.23, over HTTP/1.1 or while the connection is being opened,
 // context.Cause(ctx) only, so for a context canceled with a cause
 // (context.WithCancelCause) errors.Is finds the cause and not
-// context.Canceled; on an open HTTP/2 connection, which is how the API is
-// reached after the first call, and before Go 1.23, ctx.Err() without the
+// context.Canceled; over HTTP/2, which the API uses, once the connection is
+// open, also in the first call, and before Go 1.23, ctx.Err() without the
 // cause. To tell why a call was canceled, read context.Cause(ctx) itself.
-// Nor is it returned
-// for an HTTP error status (an *APIError), or for a failure on a WebSocket
-// stream that has opened.
+//
+// Nor is it returned for an HTTP error status (an *APIError), or for a
+// failure on a WebSocket stream that has opened.
 //
 // Find it with errors.As. It may be inside an error of another type, which
 // keeps the type it had before this error existed: the *url.Error that
