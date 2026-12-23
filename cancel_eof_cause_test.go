@@ -14,11 +14,10 @@ import (
 // From Go 1.23, net/http returns the cause of a canceled context from a body
 // read. The cause io.EOF then looks like the end of the body.
 
-// partBody answers with part, reports that it was sent, and keeps the response
-// open until the client has gone.
-func partBody(t *testing.T, http2, gzipped bool, part string) (*httptest.Server, <-chan struct{}) {
+// partBody answers with part and keeps the response open until the client has
+// gone.
+func partBody(t *testing.T, http2, gzipped bool, part string) *httptest.Server {
 	t.Helper()
-	sent := make(chan struct{}, 100)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		if gzipped {
@@ -30,13 +29,40 @@ func partBody(t *testing.T, http2, gzipped bool, part string) (*httptest.Server,
 			_, _ = io.WriteString(w, part)
 		}
 		_ = http.NewResponseController(w).Flush()
-		sent <- struct{}{}
 		<-r.Context().Done()
 	}))
 	srv.EnableHTTP2 = http2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	return srv, sent
+	return srv
+}
+
+// cancelAfterFirstBytes cancels a call once the client has read the first bytes
+// of the answer.
+type cancelAfterFirstBytes struct {
+	http.RoundTripper
+	cancel context.CancelCauseFunc
+}
+
+func (c cancelAfterFirstBytes) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := c.RoundTripper.RoundTrip(req)
+	if err == nil {
+		resp.Body = cancelingBody{resp.Body, c.cancel}
+	}
+	return resp, err
+}
+
+type cancelingBody struct {
+	io.ReadCloser
+	cancel context.CancelCauseFunc
+}
+
+func (b cancelingBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.cancel(io.EOF)
+	}
+	return n, err
 }
 
 func TestCancelWithEOFCause_IsNotTheEndOfTheAudio(t *testing.T) {
@@ -59,7 +85,7 @@ func TestCancelWithEOFCause_IsNotTheEndOfTheAudio(t *testing.T) {
 		},
 	}
 	for _, proto := range []string{"HTTP/1.1", "HTTP/2.0"} {
-		srv, _ := partBody(t, proto == "HTTP/2.0", false, "part")
+		srv := partBody(t, proto == "HTTP/2.0", false, "part")
 		for name, read := range readers {
 			for _, limit := range []string{"default timeout", "own client"} {
 				t.Run(proto+" "+name+" "+limit, func(t *testing.T) {
@@ -145,17 +171,14 @@ func TestCancelWithEOFCause_IsNotTheEndOfAnAnswer(t *testing.T) {
 	}
 	// net/http reads a gzip body itself, and ends a cut one with io.ErrUnexpectedEOF.
 	for _, encoding := range []string{"plain", "gzip"} {
-		srv, sent := partBody(t, false, encoding == "gzip", `{"credit": "1`)
-		client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+		srv := partBody(t, false, encoding == "gzip", `{"credit": "1`)
 		for name, call := range calls {
 			t.Run(name+" "+encoding, func(t *testing.T) {
 				ctx, cancel := context.WithCancelCause(guardCtx(t))
 				defer cancel(nil)
-				go func() {
-					<-sent
-					time.Sleep(50 * time.Millisecond) // let the client start on the body
-					cancel(io.EOF)
-				}()
+				client := NewClient(WithAPIKey("k"), WithBaseURL(srv.URL), WithHTTPClient(&http.Client{
+					Transport: cancelAfterFirstBytes{srv.Client().Transport, cancel},
+				}))
 				if err := call(ctx, client); !errors.Is(err, context.Canceled) {
 					t.Errorf("error = %v, want context.Canceled", err)
 				}
