@@ -280,12 +280,10 @@ func (s *VoicesService) Create(ctx context.Context, params *CreateVoiceParams) (
 	if err != nil {
 		return nil, connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode >= 400 {
-		bodyBytes, readErr := io.ReadAll(resp.Body)
-		return nil, responseAPIError(resp, bodyBytes, readErr)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, s.client.responseError(resp)
 	}
+	defer func() { _ = resp.Body.Close() }()
 
 	var result Voice
 	if err := decodeObject(ctx, resp, &result); err != nil {
@@ -329,13 +327,11 @@ func (s *VoicesService) Update(ctx context.Context, voiceID string, params *Upda
 	if err != nil {
 		return connectionFailedURL(req.Context(), resp, note.withNote(err))
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode >= 400 {
-		bodyBytes, readErr := io.ReadAll(resp.Body)
-		return responseAPIError(resp, bodyBytes, readErr)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return s.client.responseError(resp)
 	}
 
+	_ = resp.Body.Close()
 	return nil
 }
 

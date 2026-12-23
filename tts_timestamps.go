@@ -143,7 +143,8 @@ func (e *TTSStreamError) IsFishAudioError() {}
 // Like Stream, it is sent once: the SDK does not send it again on 408, 429,
 // 5xx or a lost connection, whatever WithMaxRetries says. net/http itself
 // follows a 307 or 308 redirect with the same body; to stop that, pass
-// WithHTTPClient a client whose CheckRedirect returns http.ErrUseLastResponse.
+// WithHTTPClient a client whose CheckRedirect returns http.ErrUseLastResponse,
+// and the redirect is returned as an *APIError.
 // Sending it again after the synthesis began can bill it twice.
 //
 // Close the stream when you stop reading it; cancelling ctx stops it too.
@@ -182,13 +183,9 @@ func (s *TTSService) StreamWithTimestamps(ctx context.Context, params *StreamPar
 
 // checkEventStream returns an *APIError, and closes the body unread, when a
 // success response is not an event stream: another content type, or no body
-// (204). An empty 200 text/event-stream is a stream without events. Other
-// statuses reach here as they reach Stream, and pass. cancel ends the request
-// before its body is closed.
+// (204). An empty 200 text/event-stream is a stream without events. cancel
+// ends the request before its body is closed.
 func checkEventStream(resp *http.Response, cancel context.CancelFunc) error {
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil
-	}
 	mediaType, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
 	if resp.StatusCode != http.StatusNoContent && strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
 		return nil

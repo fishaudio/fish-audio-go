@@ -14,19 +14,22 @@ import (
 // TLS handshake, proxy), it was lost before the response arrived, or it timed
 // out. It is returned by every service: text to speech and speech to text
 // over HTTP and the opening of their WebSocket streams, voices, account,
-// client.Agents and Client.Request. client.Agents and Client.Request also
-// return it when the connection is lost while they read a 2xx response body,
-// as they read the whole body before they return.
+// client.Agents, client.Auth and Client.Request. The last three also return
+// it when the connection is lost while they read a 2xx response body, as they
+// read the whole body before they return.
 //
 // It is not returned when the call's context was canceled or its deadline
-// passed. errors.Is then finds ctx.Err() for client.Agents and
-// Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
-// of a WebSocket stream. The other HTTP calls return what net/http returns:
-// from Go 1.23 context.Cause(ctx) only, so for a context canceled with a
-// cause (context.WithCancelCause) errors.Is finds the cause and not
-// context.Canceled; before Go 1.23, ctx.Err(). Nor is it returned
-// for an HTTP error status (an *APIError), or for a failure on a WebSocket
-// stream that has opened.
+// passed. errors.Is then finds ctx.Err() for client.Agents, client.Auth
+// and Client.Request, and both ctx.Err() and context.Cause(ctx) for the opening
+// of a WebSocket stream. In the other HTTP calls, canceled before the
+// response arrives, it finds ctx.Err() or, from Go 1.23 and for a context
+// canceled with a cause (context.WithCancelCause), sometimes only that cause,
+// depending on the HTTP version and on the moment; canceled while the response
+// is read, it may find neither. So ask the context, not the error: ctx.Err()
+// tells that it was canceled, context.Cause(ctx) why.
+//
+// Nor is it returned for an HTTP error status (an *APIError), or for a
+// failure on a WebSocket stream that has opened.
 //
 // Find it with errors.As. It may be inside an error of another type, which
 // keeps the type it had before this error existed: the *url.Error that

@@ -414,7 +414,11 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	}
 	resp.Body = &cancelBody{ReadCloser: resp.Body, ctx: attemptCtx}
 	a.mayHaveReached = true
-	data, readErr := io.ReadAll(resp.Body)
+	var data []byte
+	var readErr error
+	if resp.StatusCode >= 200 { // The body of a 101 is the open connection, as in responseError.
+		data, readErr = io.ReadAll(resp.Body)
+	}
 	_ = resp.Body.Close()
 
 	if location := resp.Header.Get(locationHeader); resp.StatusCode >= 300 && resp.StatusCode < 400 && location != "" {

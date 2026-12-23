@@ -112,22 +112,24 @@ func TestAPIError_ErrorCodeOfARefusedHandshake(t *testing.T) {
 	}
 }
 
-// The API key is masked in the two fields where it is masked in the message,
-// and only there; Header and Body have what was sent.
-func TestAPIError_TraceIDAndErrorCodeAreMaskedAsTheMessage(t *testing.T) {
+// Where the message masks the API key, a trace id or code with the key in it
+// counts as missing, so the two keep their shape; elsewhere they are as sent.
+// Header and Body have what was sent.
+func TestAPIError_TraceIDAndErrorCodeWithTheKeyAreMissing(t *testing.T) {
 	const key = "demo-secret"
 	ctx := context.Background()
 	body := `{"message":"denied demo-secret","reason":"x.demo-secret"}`
 	for name, tc := range map[string]struct {
-		status  int
-		headers []string
-		call    func(*Client) error
-		want    string
+		status           int
+		headers          []string
+		call             func(*Client) error
+		message          string
+		traceID, errCode string
 	}{
-		"Agents, an error status": {400, nil, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]"},
-		"Agents, a redirect":      {302, []string{"Location", "/demo-secret"}, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]"},
-		"Client.Request":          {400, nil, func(c *Client) error { _, err := c.Request(ctx, "GET", "/a", nil); return err }, "[redacted]"},
-		"credits":                 {400, nil, func(c *Client) error { _, err := c.Account.GetCredits(ctx, nil); return err }, key},
+		"Agents, an error status": {400, nil, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]", "", ""},
+		"Agents, a redirect":      {302, []string{"Location", "/demo-secret"}, func(c *Client) error { _, err := c.Agents.Get(ctx, "a"); return err }, "[redacted]", "", ""},
+		"Client.Request":          {400, nil, func(c *Client) error { _, err := c.Request(ctx, "GET", "/a", nil); return err }, "[redacted]", "", ""},
+		"credits":                 {400, nil, func(c *Client) error { _, err := c.Account.GetCredits(ctx, nil); return err }, key, "t-" + key, "x." + key},
 	} {
 		headers := append([]string{"X-Fish-Trace-Id", "t-" + key}, tc.headers...)
 		server := httptest.NewServer(http.HandlerFunc(reply(tc.status, body, headers...)))
@@ -137,12 +139,27 @@ func TestAPIError_TraceIDAndErrorCodeAreMaskedAsTheMessage(t *testing.T) {
 		if !errors.As(err, &apiErr) {
 			t.Fatalf("%s: %T is not an APIError: %v", name, err, err)
 		}
-		if !strings.Contains(apiErr.Message, tc.want) || apiErr.TraceID != "t-"+tc.want || apiErr.ErrorCode != "x."+tc.want {
+		if !strings.Contains(apiErr.Message, tc.message) || apiErr.TraceID != tc.traceID || apiErr.ErrorCode != tc.errCode {
 			t.Errorf("%s: Message %q, TraceID %q, ErrorCode %q", name, apiErr.Message, apiErr.TraceID, apiErr.ErrorCode)
 		}
 		if apiErr.Header.Get("X-Fish-Trace-Id") != "t-"+key || apiErr.Body != body {
 			t.Errorf("%s: Header or Body is not as sent: %+v", name, apiErr)
 		}
+	}
+}
+
+// A short key that is part of an ordinary code does not rewrite the code into
+// something that is not a token.
+func TestAPIError_AShortKeyDoesNotRewriteTheCode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(reply(401, `{}`, "X-Fish-Error-Code", "invalid_api_key", "X-Fish-Trace-Id", "tr-1")))
+	defer server.Close()
+	_, err := NewClient(WithAPIKey("a"), WithBaseURL(server.URL)).Request(context.Background(), "GET", "/a", nil)
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("%T is not an APIError: %v", err, err)
+	}
+	if apiErr.ErrorCode != "" || apiErr.TraceID != "tr-1" {
+		t.Fatalf("%v: ErrorCode %q, TraceID %q, want \"\" and \"tr-1\"", err, apiErr.ErrorCode, apiErr.TraceID)
 	}
 }
 
