@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -343,11 +344,32 @@ func (c *Client) responseError(resp *http.Response) error {
 		return responseAPIError(resp, nil, nil)
 	}
 	bodyBytes, readErr := io.ReadAll(resp.Body)
-	return responseAPIError(resp, bodyBytes, readErr)
+	err := responseAPIError(resp, bodyBytes, readErr)
+	var netErr net.Error
+	var api *APIError
+	if errors.As(readErr, &netErr) && netErr.Timeout() && errors.As(err, &api) {
+		api.bodyTimedOut = true
+	}
+	return err
 }
 
-// doJSONRequest performs an HTTP request and decodes the JSON response.
+// doJSONRequest performs an HTTP request and decodes the JSON response. A
+// GET, as the voice and account reads are, is sent again as the reads of
+// client.Agents are (see sendAgain and WithMaxRetries); any other method once.
 func (c *Client) doJSONRequest(ctx context.Context, method, path string, body interface{}, result interface{}, opts *RequestOptions) error {
+	op := &operation{method: method, path: path, retry: retryNever}
+	if method == http.MethodGet {
+		op.retry = retryRead
+		op.errorAtDeadline = true
+	}
+	return sendAgain(ctx, op, c.maxRetries, func() error {
+		return c.doJSONRequestOnce(ctx, method, path, body, result, opts)
+	})
+}
+
+// doJSONRequestOnce is one attempt of doJSONRequest. An error status closes
+// its response in responseError.
+func (c *Client) doJSONRequestOnce(ctx context.Context, method, path string, body interface{}, result interface{}, opts *RequestOptions) error {
 	resp, err := c.doRequest(ctx, method, path, body, opts)
 	if err != nil {
 		return err

@@ -68,6 +68,9 @@ type APIError struct {
 	// status or a redirect of client.Agents, Auth.Tokens.Create and
 	// Client.Request it is also empty when it contains the API key.
 	ErrorCode string `json:"-"`
+
+	// bodyTimedOut: the time ran out while the body was read (responseError).
+	bodyTimedOut bool
 }
 
 // FieldError is one field that failed validation, in the API's 422 body.

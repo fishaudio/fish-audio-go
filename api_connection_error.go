@@ -40,9 +40,10 @@ import (
 //
 // A failed connection does not tell whether the API received the request: a
 // connection lost after the request went out may have been processed, and
-// the message then says so for a write. client.Agents and Client.Request
-// already send a read again on a failed connection (see WithMaxRetries);
-// send a write again only if doing it twice is safe.
+// the message then says so for a write. The voice and account reads, the
+// reads of client.Agents and a GET with Client.Request are already sent again
+// on a failed connection that is not a timeout (see WithMaxRetries); send a
+// write again only if doing it twice is safe.
 type APIConnectionError struct {
 	err error
 	// msg is the text, when it is not err's.

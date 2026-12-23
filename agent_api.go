@@ -63,6 +63,9 @@ type operation struct {
 	// an operation without a body.
 	body  string
 	retry retryClass
+	// errorAtDeadline: see sendAgain. Set for the voice and account reads,
+	// which returned the API's error at once before they were sent again.
+	errorAtDeadline bool
 	// timeout is the operation's own minimum time limit, for a slow one.
 	timeout time.Duration
 	// noContent marks an operation that answers without data.
@@ -333,24 +336,49 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 	if o.maxRetries.IsSet() {
 		maxRetries = o.maxRetries.Or(0)
 	}
+	a := attempt{client: c, op: op, url: target, body: body, contentType: contentType, key: key, options: o}
+	var status int
+	var header http.Header
+	var data []byte
+	err = sendAgain(ctx, op, maxRetries, func() error {
+		var err error
+		status, header, data, err = a.do(ctx)
+		return err
+	})
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	return status, header, data, nil
+}
+
+// sendAgain calls send until it succeeds, and again after a wait while
+// retryDelay allows it for op's retry class, at most maxRetries more times
+// (none for retry class never, or below 0). It returns the error of the
+// last attempt, or ctx.Err() when ctx ends during a wait. When ctx's deadline
+// comes before the end of the wait, an op with errorAtDeadline returns the
+// last error at once instead. It is the one retry loop of the SDK:
+// client.Agents, Client.Request and the voice and account reads use it.
+func sendAgain(ctx context.Context, op *operation, maxRetries int, send func() error) error {
 	if op.retry == retryNever || maxRetries < 0 {
 		maxRetries = 0
 	}
-	a := attempt{client: c, op: op, url: target, body: body, contentType: contentType, key: key, options: o}
 	for retries := 0; ; retries++ {
-		status, header, data, err := a.do(ctx)
+		err := send()
 		if err == nil {
-			return status, header, data, nil
+			return nil
 		}
 		delay, again := retryDelay(err, op, retries)
 		if !again || retries >= maxRetries || ctx.Err() != nil {
-			return 0, nil, nil, err
+			return err
+		}
+		if deadline, ok := ctx.Deadline(); ok && op.errorAtDeadline && time.Until(deadline) <= delay {
+			return err
 		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return 0, nil, nil, ctx.Err()
+			return ctx.Err()
 		case <-timer.C:
 		}
 	}
@@ -552,6 +580,9 @@ func retryDelay(err error, op *operation, retries int) (time.Duration, bool) {
 	var api *APIError
 	if !errors.As(err, &api) {
 		return 0, false
+	}
+	if api.bodyTimedOut {
+		return 0, false // a timeout is not sent again
 	}
 	status := api.StatusCode
 	retryable := status == 408 || status == 429 || status >= 500 ||

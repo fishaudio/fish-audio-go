@@ -54,15 +54,22 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// WithMaxRetries sets how many times a call of client.Agents, or a GET sent
-// with Client.Request, that may be sent again is sent again, at most: a
-// read, on an *APIConnectionError that is not a timeout (no answer, or one lost
-// while it was read), 408, 429 or 5xx, and the two writes that carry an
-// Idempotency-Key (Agents.Calls.Create, Agents.Campaigns.Create) also on a
-// 409 whose reason is idempotency_key_conflict. The default is 2; 0 turns it off.
-// Other writes, and Client.Request with another method, are always sent
-// once. Text to speech, speech to text, voices and account calls are not
-// affected.
+// WithMaxRetries sets how many times a call that may be sent again is sent
+// again, at most. A read may: Voices.List, Voices.Get, Account.GetCredits,
+// Account.GetPackage, Account.GetBillingUsage, a read of client.Agents, or a
+// GET sent with Client.Request, on an *APIConnectionError that is not a
+// timeout, 408, 429 or 5xx. The two writes that carry an Idempotency-Key
+// (Agents.Calls.Create, Agents.Campaigns.Create) may on the same, and also
+// on a 409 whose reason is idempotency_key_conflict. Before a retry the
+// SDK waits as the API asks (Retry-After, up to 60 seconds; a longer wait is
+// returned as APIError.RetryAfter) or a short backoff, and a context that
+// ends during the wait ends the call with ctx.Err(); a voice or account read
+// whose deadline comes before the end of the wait returns the API's error at
+// once instead. Otherwise the error is that of the last attempt. The default
+// is 2; 0 turns it off. Other writes
+// (such as Voices.Create, Voices.Update and Voices.Delete), Client.Request
+// with another method, text to speech and speech to text are always sent
+// once.
 func WithMaxRetries(n int) ClientOption {
 	return func(c *Client) {
 		c.maxRetries = n

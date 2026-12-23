@@ -99,21 +99,24 @@ Or point it at [docs.fish.audio/llms.txt](https://docs.fish.audio/llms.txt), or 
 
 If the API returns an HTTP error status, use `errors.As` to match `*fishaudio.APIError` or a specific type such as `*fishaudio.RateLimitError`. If the connection fails or times out before a response, `errors.As` finds an `*fishaudio.APIConnectionError`. If your context ends the call, check the context error or its cause instead.
 
-This example retries a read once if the connection fails without a timeout.
+The SDK already sends a read (voices, account, `client.Agents`, a GET with `Client.Request`) again on 408, 429, 5xx or a failed connection that is not a timeout, twice by default; `fishaudio.WithMaxRetries(0)` turns that off. Text to speech, speech to text and most writes are sent once. So the error you get is the last attempt's:
 
 ```go
 voices, err := client.Voices.List(ctx, nil)
+var rateErr *fishaudio.RateLimitError
 var connErr *fishaudio.APIConnectionError
-if errors.As(err, &connErr) && !connErr.Timeout() {
-	voices, err = client.Voices.List(ctx, nil) // a read is safe to send again
-}
-if err != nil {
+switch {
+case errors.As(err, &rateErr):
+	return fmt.Errorf("rate limited, wait %v: %w", rateErr.RetryAfter.Or(0), err)
+case errors.As(err, &connErr):
+	return fmt.Errorf("no answer from the API (timeout: %v): %w", connErr.Timeout(), err)
+case err != nil:
 	return err
 }
 fmt.Println(len(voices.Items), "voices on this page")
 ```
 
-`client.Agents` and `Client.Request` already send a read again on a failed connection. More in the [guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling).
+More in the [guide](https://github.com/fishaudio/fish-audio-go/blob/main/docs/guide.md#error-handling).
 
 ## Coming from ElevenLabs?
 
