@@ -141,7 +141,13 @@ func callFixture(t *testing.T, client *Client, f fixture) []reflect.Value {
 	for _, p := range parts[1 : len(parts)-1] {
 		service = service.Elem().FieldByName(goFieldName(p))
 	}
-	m := service.MethodByName(goFieldName(parts[len(parts)-1]))
+	name := goFieldName(parts[len(parts)-1])
+	m := service.MethodByName(name)
+	// A method that gained parameters after its release keeps its signature,
+	// and one named WithParams takes them.
+	if withParams := service.MethodByName(name + "WithParams"); withParams.IsValid() {
+		m = withParams
+	}
 	if !m.IsValid() {
 		t.Fatalf("no method for %s", f.Name)
 	}

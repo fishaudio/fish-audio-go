@@ -122,7 +122,9 @@ var agentWriteNotes = map[string]lostNote{
 
 	// Campaigns and contacts. Contacts.Delete is other: a contact on a call is
 	// removed when the call ends and a removed contact stays listed, so a
-	// second send may not answer 404.
+	// second send may not answer 404. RejudgeOutcomes is other: it charges, and a
+	// second send that finds nothing left to sort answers 0 calls, not what the
+	// first one charged.
 	"POST /v1/agent/campaigns":                                       keyed,   // Agents.Campaigns.Create
 	"PATCH /v1/agent/campaigns/{campaign_id}":                        updated, // Agents.Campaigns.Update
 	"DELETE /v1/agent/campaigns/{campaign_id}":                       deleted, // Agents.Campaigns.Delete
@@ -130,6 +132,7 @@ var agentWriteNotes = map[string]lostNote{
 	"POST /v1/agent/campaigns/{campaign_id}/pause":                   other,   // Agents.Campaigns.Pause
 	"POST /v1/agent/campaigns/{campaign_id}/resume":                  other,   // Agents.Campaigns.Resume
 	"POST /v1/agent/campaigns/{campaign_id}/stop":                    other,   // Agents.Campaigns.Stop
+	"POST /v1/agent/campaigns/{campaign_id}/outcomes/rejudge":        other,   // Agents.Campaigns.RejudgeOutcomes
 	"POST /v1/agent/campaigns/{campaign_id}/contacts":                updated, // Agents.Campaigns.Contacts.Add
 	"DELETE /v1/agent/campaigns/{campaign_id}/contacts":              other,   // Agents.Campaigns.Contacts.Clear
 	"DELETE /v1/agent/campaigns/{campaign_id}/contacts/{contact_id}": other,   // Agents.Campaigns.Contacts.Delete

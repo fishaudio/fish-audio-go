@@ -908,7 +908,36 @@ Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoin
 
 ### Outbound campaigns and the do-not-call list
 
-`client.Agents.Campaigns.Create` makes a draft. Add contacts with `Campaigns.Contacts.Add`, then call `Campaigns.Start` to start or schedule the campaign. `Campaigns.Export(ctx, campaignID)` returns the CSV as a string, with one row per contact.
+`client.Agents.Campaigns.Create` makes a draft. Add contacts with `Campaigns.Contacts.Add`, then call `Campaigns.Start` to start or schedule the campaign. `Campaigns.Export(ctx, campaignID)` returns the CSV as a string, with one row per contact; `Campaigns.ExportWithParams` takes a `Status`, an `Outcome` or a `FunnelStep` to export only those contacts.
+
+Set `Outcomes` when you create or update a campaign to say what a call can end with. Each call a person answered is sorted into one of them, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
+
+Calls sorted before you changed the outcomes keep their old outcome. `Outcomes.Outdated` in the report says how many there are and what sorting them again costs. `Campaigns.RejudgeOutcomes` sorts them again and **charges for each call**:
+
+<!-- example: skip charges for the calls of a campaign of yours -->
+```go
+report, err := client.Agents.Campaigns.GetReport(ctx, campaignID)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Printf("%d called, %d answered\n", report.Called, report.Answered)
+for _, funnel := range report.Outcomes.Funnels {
+	for _, step := range funnel.Steps {
+		fmt.Printf("%s: %d\n", step.Name, step.Contacts)
+	}
+}
+
+if outdated := report.Outcomes.Outdated; outdated.Calls > 0 {
+	fmt.Printf("sorting %d calls again costs $%s\n", outdated.Calls, outdated.AmountUSD)
+	charged, err := client.Agents.Campaigns.RejudgeOutcomes(ctx, campaignID)
+	if err != nil {
+		log.Fatal(err) // Reason is insufficient_credit (402) or outcomes_changed (409) when nothing was charged
+	}
+	fmt.Printf("charged $%s for %d calls\n", charged.AmountUSD, charged.Calls)
+}
+```
+
+`RejudgeOutcomes` returns once the calls are charged; the sorting goes on after it. `Campaigns.Get` has `OutcomesJudging` true until it is done, and the report changes until then. The SDK sends `RejudgeOutcomes` once. If the connection is lost, the calls may have been charged and be on their way: call `GetReport`, where `Outcomes.Outdated.Calls` is 0 once the request was taken. Asking twice for the same outcomes charges once.
 
 `client.Agents.DoNotCall` manages the numbers your workspace's outbound calls never dial. Use `Add` and `Remove` with phone numbers, or `Delete` with one entry ID.
 
@@ -1010,7 +1039,27 @@ A frequency read from a source goes back into `Update` or `CreateFromURL` as a s
 
 ### Webhooks, inbound calls and tool requests
 
-`webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallLLMFallback`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON.
+`webhooks.Unwrap(body, header, secret)` checks the signature of a webhook or an inbound-call request and returns the event, as in the program above: `event.Kind` is its name, such as `call.ended`, and one field of `event.Payload` is set for the events this version knows (`OfCallEnded`, `OfCallAnalyzed`, `OfPhoneCallDialFinished`, `OfCallLLMFallback`, `OfCallInbound`). Answer an inbound call with a `fishaudio.InboundCallResponse` encoded as JSON. Every field is optional:
+
+<!-- example: skip answers call.inbound in handleWebhook of the program above -->
+```go
+if event.Payload.OfCallInbound != nil {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(fishaudio.InboundCallResponse{
+		DynamicVariables: fishaudio.Value(map[string]any{"name": "Renée"}),
+		// Changes to the agent's configuration for this call only.
+		Overrides: fishaudio.Value(fishaudio.AgentSessionOverridesPayload{
+			Prompt: fishaudio.Value(fishaudio.AgentPromptPatch{FirstMessage: fishaudio.Value("Hi Renée!")}),
+		}),
+		EndUserID:    fishaudio.Value("customer-42"),                    // your ID for the caller
+		Metadata:     fishaudio.Value(map[string]any{"plan": "pro"}),    // yours, stored with the session
+		LLMExtraBody: fishaudio.Value(map[string]any{"tenant": "acme"}), // sent to your custom LLM
+	})
+	return
+}
+```
+
+A field the API would refuse is left out and the call goes on: the session's `InitWebhookIgnored` lists it.
 
 A [webhook tool](https://docs.fish.audio/agents/build/webhook-tools) sends the body its template makes, so check it with `webhooks.Verify(body, header, secret)`, which returns the body to decode into your own type.
 
@@ -1078,7 +1127,7 @@ if err := resp.JSON(&models); err != nil {
 | `client.Account` | Account info     | `GetCredits()`, `GetPackage()`, `GetBillingUsage()` (daily usage and cost of the whole team, with a `billing:read` key) |
 | `client.Auth`    | Tokens for browsers and apps | `Tokens.Create()`            |
 | `client.Agents`  | Voice agents     | `Create()`, `Publish()`, `Sessions.Create()`, `Sessions.Delete()`, and every operation of the Agent API; see [Voice agents](#voice-agents) |
-| `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()` |
+| `client.Agents.Campaigns` | Outbound campaigns (Beta) | `List()`, `Create()`, `Get()`, `Update()`, `Delete()`, `Start()`, `Pause()`, `Resume()`, `Stop()`, `Export()`, `ExportWithParams()`, `GetReport()`, `RejudgeOutcomes()` |
 | `client.Agents.Campaigns.Contacts` | Campaign contacts (Beta) | `List()`, `Add()`, `Get()`, `Delete()`, `Clear()` |
 | `client.Agents.DoNotCall` | Workspace do-not-call list | `List()`, `Add()`, `Remove()`, `Delete()` |
 | `client.Agents.DataRetention` | How long an agent's conversations are kept | `Get()`, `Update()` (`Hours: fishaudio.Value(0)` deletes after each call, `fishaudio.Null[int]()` follows the team default) |

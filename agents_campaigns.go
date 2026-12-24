@@ -174,19 +174,68 @@ func (s *AgentsCampaignsService) Stop(ctx context.Context, campaignID string, op
 	return &out, nil
 }
 
-// Export sends GET /v1/agent/campaigns/{campaign_id}/export.
-//
-// Every contact as a CSV row: its number, status, calls and next call, its own
-// variables as var. columns, and the post-call analysis of its last answered
-// call.
+// Export is ExportWithParams without parameters.
 func (s *AgentsCampaignsService) Export(ctx context.Context, campaignID string, opts ...RequestOptions) (string, error) {
+	return s.ExportWithParams(ctx, campaignID, nil, opts...)
+}
+
+// ExportWithParams sends GET /v1/agent/campaigns/{campaign_id}/export.
+//
+// A CSV row per contact, every contact or the ones status, outcome and
+// funnel_step narrow it to: its number, status, calls, next call and outcome,
+// its own variables as var. columns, and the post-call analysis of its last
+// call a person answered (else of its last answered call).
+func (s *AgentsCampaignsService) ExportWithParams(ctx context.Context, campaignID string, params *CampaignsExportParams, opts ...RequestOptions) (string, error) {
 	var out string
 	err := s.client.sendOp(ctx, &operation{
 		method:     "GET",
 		path:       "/v1/agent/campaigns/{campaign_id}/export",
 		pathParams: []string{campaignID},
+		params:     params,
 		retry:      retryRead,
 		text:       true,
 	}, opts, &out)
 	return out, err
+}
+
+// GetReport sends GET /v1/agent/campaigns/{campaign_id}/report.
+//
+// What a campaign's calls reached (by result, by which call to the contact it
+// was, by the hour it started) and what came of its contacts: the ones a
+// person answered by the outcome their last such call was sorted into, the
+// others by whether they were called and by status.
+func (s *AgentsCampaignsService) GetReport(ctx context.Context, campaignID string, opts ...RequestOptions) (*CampaignReport, error) {
+	var out CampaignReport
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "GET",
+		path:       "/v1/agent/campaigns/{campaign_id}/report",
+		pathParams: []string{campaignID},
+		retry:      retryRead,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RejudgeOutcomes sends POST
+// /v1/agent/campaigns/{campaign_id}/outcomes/rejudge.
+//
+// After the campaign's outcomes change, the calls sorted before keep their
+// outcome, and the report's outcomes.outdated counts them. This sorts them
+// again under the outcomes as they are now and charges for each of them.
+// Returns what was charged. The campaign's outcomes_judging is true while they
+// are sorted. Asked twice for the same outcomes, it charges once. 402
+// insufficient_credit when the balance does not cover it, 409 outcomes_changed
+// when the outcomes changed while it ran, with nothing charged.
+func (s *AgentsCampaignsService) RejudgeOutcomes(ctx context.Context, campaignID string, opts ...RequestOptions) (*CampaignOutcomesOutdated, error) {
+	var out CampaignOutcomesOutdated
+	if err := s.client.sendOp(ctx, &operation{
+		method:     "POST",
+		path:       "/v1/agent/campaigns/{campaign_id}/outcomes/rejudge",
+		pathParams: []string{campaignID},
+		retry:      retryNever,
+	}, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
