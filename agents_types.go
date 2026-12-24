@@ -11181,8 +11181,9 @@ type Campaign struct {
 	VoicemailMessageOn      CampaignVoicemailMessageOn `json:"voicemail_message_on"`
 	DefaultDynamicVariables map[string]any             `json:"default_dynamic_variables"`
 	Outcomes                CampaignOutcomes           `json:"outcomes"`
-	// outcomes changed and the calls answered before the change are being sorted
-	// again. The report moves until it is false.
+	// Calls answered earlier are being sorted: the ones never sorted, after
+	// outcomes changed, or the ones Agents.Campaigns.RejudgeOutcomes sorts again.
+	// The report moves until it is false.
 	OutcomesJudging Opt[bool]      `json:"outcomes_judging"`
 	ContactFields   []string       `json:"contact_fields"`
 	Status          CampaignStatus `json:"status"`
@@ -12006,8 +12007,8 @@ type CampaignOutcomeCounts struct {
 	Other int `json:"other"`
 	// Answered contacts who asked not to be called again.
 	DoNotCall int `json:"do_not_call"`
-	// The calls sorted under other outcomes than the campaign holds now. They are
-	// sorted again by POST /campaigns/{campaign_id}/outcomes/rejudge.
+	// The calls sorted under other outcomes than the campaign holds now.
+	// Agents.Campaigns.RejudgeOutcomes sorts them again.
 	Outdated CampaignOutcomesOutdated `json:"outdated"`
 
 	raw json.RawMessage
@@ -12124,16 +12125,19 @@ func (t *CampaignOutcomesInput) UnmarshalJSON(data []byte) error {
 	return unmarshalObject(data, (*plain)(t), &t.raw)
 }
 
-// The calls sorted under other outcomes than the campaign holds now, and what
-// sorting them again costs.
+// Calls sorted under other outcomes than the campaign holds now. In a report:
+// the ones that can be sorted again, and what that would cost. From
+// Agents.Campaigns.RejudgeOutcomes: the ones it sorts again, and what it
+// charged.
 type CampaignOutcomesOutdated struct {
-	// Calls that keep the outcome they were sorted into under outcomes the
-	// campaign has changed since. 0 when there is none, and 0 again once the
-	// outcomes are put back as they were when the calls were sorted.
+	// The number of these calls, at most one for each contact. 0 when there is
+	// none, once you had them sorted again, and once the outcomes are put back as
+	// they were when the calls were sorted.
 	Calls int `json:"calls"`
 	// USD for one call sorted again.
 	RateUSD string `json:"rate_usd"`
-	// calls times rate_usd.
+	// In a report, calls times rate_usd. From Agents.Campaigns.RejudgeOutcomes,
+	// what was charged.
 	AmountUSD string `json:"amount_usd"`
 
 	raw json.RawMessage
@@ -12168,10 +12172,15 @@ type CampaignReport struct {
 	// Contacts a person answered at least once, whatever their status now: one
 	// waiting for a callback and one who asked not to be called again are among
 	// them.
-	Answered       int                       `json:"answered"`
-	CallResults    []CampaignCallResultCount `json:"call_results"`
-	CallsByAttempt []CampaignAttemptCount    `json:"calls_by_attempt"`
-	CallsByHour    []CampaignHourCount       `json:"calls_by_hour"`
+	Answered int `json:"answered"`
+	// The calls by what they reached. A result no call has is left out.
+	CallResults []CampaignCallResultCount `json:"call_results"`
+	// The calls by which call to their contact they were. Calls with no result yet
+	// are left out.
+	CallsByAttempt []CampaignAttemptCount `json:"calls_by_attempt"`
+	// The calls by the hour they started in. Calls with no result yet, and hours
+	// with no call, are left out.
+	CallsByHour []CampaignHourCount `json:"calls_by_hour"`
 	// The data fields of the agent's published post-call analysis: what the
 	// campaign's contact_fields can name.
 	AnalysisFields []AgentAnalysisDataField `json:"analysis_fields"`
@@ -12255,8 +12264,9 @@ type CampaignUpdatePayload struct {
 	MaxConcurrency          Opt[int]                                     `json:"max_concurrency"`
 	VoicemailMessageOn      Opt[CampaignUpdatePayloadVoicemailMessageOn] `json:"voicemail_message_on"`
 	DefaultDynamicVariables Opt[map[string]any]                          `json:"default_dynamic_variables"`
-	// Replaced whole. The calls answered before the change are sorted again, as
-	// far as their content is still kept.
+	// Replaced whole. The calls answered before the change that were never sorted
+	// are sorted now, as far as their content is still kept. A call that was
+	// sorted keeps its outcome until you call Agents.Campaigns.RejudgeOutcomes.
 	Outcomes      Opt[CampaignOutcomesInput] `json:"outcomes"`
 	ContactFields Opt[[]string]              `json:"contact_fields"`
 

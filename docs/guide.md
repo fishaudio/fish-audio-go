@@ -910,9 +910,9 @@ Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoin
 
 `client.Agents.Campaigns.Create` makes a draft. Add contacts with `Campaigns.Contacts.Add`, then call `Campaigns.Start` to start or schedule the campaign. `Campaigns.Export(ctx, campaignID)` returns the CSV as a string, with one row per contact; `Campaigns.ExportWithParams` takes a `Status`, an `Outcome` or a `FunnelStep` to export only those contacts.
 
-Set `Outcomes` when you create or update a campaign to say what a call can end with. Each call a person answered is sorted into one of them, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
+Set `Outcomes` when you create or update a campaign to say what a call can end with. Each call a person answered is sorted into one of them, or into none, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
 
-Calls sorted before you changed the outcomes keep their old outcome. `Outcomes.Outdated` in the report says how many there are and what sorting them again costs. `Campaigns.RejudgeOutcomes` sorts them again and **charges for each call**:
+When you change `Outcomes` with `Campaigns.Update`, only earlier calls that were never sorted are sorted. A call that was sorted keeps its old outcome: `Outcomes.Outdated` in the report says how many there are and what sorting them again costs. `Campaigns.RejudgeOutcomes` sorts them again and **charges for each call**:
 
 <!-- example: skip charges for the calls of a campaign of yours -->
 ```go
@@ -937,7 +937,7 @@ if outdated := report.Outcomes.Outdated; outdated.Calls > 0 {
 }
 ```
 
-`RejudgeOutcomes` returns once the calls are charged; the sorting goes on after it. `Campaigns.Get` has `OutcomesJudging` true until it is done, and the report changes until then. The SDK sends `RejudgeOutcomes` once. If the connection is lost, the calls may have been charged and be on their way: call `GetReport`, where `Outcomes.Outdated.Calls` is 0 once the request was taken. Asking twice for the same outcomes charges once.
+`RejudgeOutcomes` returns how many calls it sorts again and what was charged for them; the sorting goes on after it. `Campaigns.Get` has `OutcomesJudging` true until it is done, and the report changes until then. The SDK sends `RejudgeOutcomes` once. If the connection is lost, the calls may have been charged and be on their way: call `GetReport`, where `Outcomes.Outdated.Calls` is 0 once the request was taken. Asking again for the same outcomes charges nothing more, and answers 0 calls.
 
 `client.Agents.DoNotCall` manages the numbers your workspace's outbound calls never dial. Use `Add` and `Remove` with phone numbers, or `Delete` with one entry ID.
 
