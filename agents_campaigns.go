@@ -77,7 +77,8 @@ func (s *AgentsCampaignsService) Get(ctx context.Context, campaignID string, opt
 // Change the fields sent. A draft takes any of them. A scheduled, running or
 // completed campaign takes name, max_concurrency, voicemail_message_on and
 // calling_hours.excluded_dates. A paused one also takes agent_id,
-// phone_number_ids, calling_hours and default_dynamic_variables.
+// phone_number_ids, calling_hours and default_dynamic_variables. outcomes and
+// contact_fields can change in every status.
 func (s *AgentsCampaignsService) Update(ctx context.Context, campaignID string, params *CampaignUpdatePayload, opts ...RequestOptions) (*Campaign, error) {
 	var out Campaign
 	if err := s.client.sendOp(ctx, &operation{
@@ -230,8 +231,9 @@ func (s *AgentsCampaignsService) GetReport(ctx context.Context, campaignID strin
 // calls are sorted after the answer: the campaign's outcomes_judging is true
 // until that is done. Asked again for the same outcomes, it charges nothing
 // more. 402 insufficient_credit when the balance does not cover it, 409
-// outcomes_changed when the outcomes changed while it ran, with nothing
-// charged.
+// outcomes_changed when the outcomes changed while it ran, 503
+// billing_maintenance while billing is under maintenance: nothing is charged
+// then.
 func (s *AgentsCampaignsService) RejudgeOutcomes(ctx context.Context, campaignID string, opts ...RequestOptions) (*CampaignOutcomesOutdated, error) {
 	var out CampaignOutcomesOutdated
 	if err := s.client.sendOp(ctx, &operation{

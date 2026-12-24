@@ -11705,10 +11705,14 @@ type CampaignCreatePayload struct {
 	MaxConcurrency          Opt[int]                                     `json:"max_concurrency"`
 	VoicemailMessageOn      Opt[CampaignCreatePayloadVoicemailMessageOn] `json:"voicemail_message_on"`
 	DefaultDynamicVariables Opt[map[string]any]                          `json:"default_dynamic_variables"`
-	// Omitted: none, and no call is sorted.
+	// Omitted: none, and no call is sorted. The campaign returned has the id of
+	// each outcome. In a later Agents.Campaigns.Update, send each existing outcome
+	// back with its id: one without an id becomes a new outcome, the contacts
+	// already sorted under the old one fall to other, and sorting them again is a
+	// paid Agents.Campaigns.RejudgeOutcomes.
 	Outcomes Opt[CampaignOutcomesInput] `json:"outcomes"`
-	// Fields of the agent's post-call analysis that the contact list returns for
-	// each contact, from its last call a person answered.
+	// Up to two fields of the agent's post-call analysis that the contact list
+	// returns for each contact, from its last call a person answered.
 	ContactFields Opt[[]string] `json:"contact_fields"`
 
 	raw json.RawMessage
@@ -11797,8 +11801,8 @@ func (t *CampaignFunnelCounts) UnmarshalJSON(data []byte) error {
 
 // CampaignFunnelInput is an object of the Agent API.
 type CampaignFunnelInput struct {
-	// The steps a contact goes through, first step first. A contact at a later
-	// step counts for the earlier ones too.
+	// One to three steps a contact goes through, first step first. A contact at a
+	// later step counts for the earlier ones too.
 	Steps []CampaignOutcomeInput `json:"steps"`
 
 	raw json.RawMessage
@@ -12038,10 +12042,11 @@ type CampaignOutcomeInput struct {
 	// Given by the server. Sent back, it keeps the outcome and the contacts
 	// counted under it. An outcome sent without an id of this campaign is a new
 	// one.
-	ID   Opt[string] `json:"id"`
-	Name string      `json:"name"`
-	// When a call counts for this outcome, in your own words. Empty: the outcome
-	// is read from its name.
+	ID Opt[string] `json:"id"`
+	// Up to 40 characters, different for each outcome of the campaign.
+	Name string `json:"name"`
+	// When a call counts for this outcome, in your own words, in up to 500
+	// characters. Empty: the outcome is read from its name.
 	Prompt Opt[string] `json:"prompt"`
 
 	raw json.RawMessage
@@ -12097,10 +12102,10 @@ func (t *CampaignOutcomes) UnmarshalJSON(data []byte) error {
 // sorted into one of them, or into none. It changes nothing about the calls,
 // and may change in every status.
 type CampaignOutcomesInput struct {
-	// The most important first: a call that fits steps of two funnels counts for
-	// the one listed first.
+	// Up to three, the most important first: a call that fits steps of two funnels
+	// counts for the one listed first.
 	Funnels Opt[[]CampaignFunnelInput] `json:"funnels"`
-	// Outcomes that are no step of a funnel.
+	// Up to ten outcomes that are no step of a funnel.
 	Others Opt[[]CampaignOutcomeInput] `json:"others"`
 
 	raw json.RawMessage
@@ -12264,11 +12269,15 @@ type CampaignUpdatePayload struct {
 	MaxConcurrency          Opt[int]                                     `json:"max_concurrency"`
 	VoicemailMessageOn      Opt[CampaignUpdatePayloadVoicemailMessageOn] `json:"voicemail_message_on"`
 	DefaultDynamicVariables Opt[map[string]any]                          `json:"default_dynamic_variables"`
-	// Replaced whole. The calls answered before the change that were never sorted
-	// are sorted now, as far as their content is still kept. A call that was
-	// sorted keeps its outcome until you call Agents.Campaigns.RejudgeOutcomes.
-	Outcomes      Opt[CampaignOutcomesInput] `json:"outcomes"`
-	ContactFields Opt[[]string]              `json:"contact_fields"`
+	// Replaced whole. Send each existing outcome back with its id: one without an
+	// id becomes a new outcome, also under the same name, and the contacts already
+	// sorted under the old one fall to other. Sorting them again is a paid
+	// Agents.Campaigns.RejudgeOutcomes. Calls answered before the change that were
+	// never sorted are sorted now, as far as their content is still kept.
+	Outcomes Opt[CampaignOutcomesInput] `json:"outcomes"`
+	// Replaced whole. Up to two fields of the agent's post-call analysis that the
+	// contact list returns for each contact, from its last call a person answered.
+	ContactFields Opt[[]string] `json:"contact_fields"`
 
 	raw json.RawMessage
 }
@@ -12316,10 +12325,12 @@ type CampaignsContactsListParams struct {
 	Status Opt[CampaignsContactsListParamsStatus] `query:"status"`
 	// A whole number in E.164 or its first digits.
 	ToNumber Opt[string] `query:"to_number"`
-	// The id of one of the campaign's outcomes, other or do_not_call.
+	// The id of one of the campaign's outcomes, other or do_not_call. A name
+	// matches nothing: the result has no contacts, and there is no error.
 	Outcome Opt[string] `query:"outcome"`
 	// The id of a funnel step: the contacts at that step or at a later one of its
-	// funnel.
+	// funnel. A name matches nothing: the result has no contacts, and there is no
+	// error.
 	FunnelStep Opt[string] `query:"funnel_step"`
 	PageSize   Opt[int]    `query:"page_size"`
 	// next_cursor of the page before.
@@ -12348,10 +12359,12 @@ const (
 // CampaignsExportParams holds the parameters of agents.campaigns.export.
 type CampaignsExportParams struct {
 	Status Opt[CampaignsExportParamsStatus] `query:"status"`
-	// The id of one of the campaign's outcomes, other or do_not_call.
+	// The id of one of the campaign's outcomes, other or do_not_call. A name
+	// matches nothing: the result has no contacts, and there is no error.
 	Outcome Opt[string] `query:"outcome"`
 	// The id of a funnel step: the contacts at that step or at a later one of its
-	// funnel.
+	// funnel. A name matches nothing: the result has no contacts, and there is no
+	// error.
 	FunnelStep Opt[string] `query:"funnel_step"`
 }
 
