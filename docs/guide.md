@@ -914,7 +914,7 @@ Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoin
 
 Set `Outcomes` when you create a campaign to say what a call can end with. Each call a person answered is sorted into one of them, or into none, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
 
-> **To change `Outcomes`, send each existing outcome back with its `ID`.** `Campaigns.Update` replaces them whole: one without an `ID` becomes a new outcome, also under the same name, and the contacts already sorted under the old one fall to `Other`. Sorting them again is a paid `Campaigns.RejudgeOutcomes`.
+> **To change `Outcomes`, send each existing outcome back with its `ID`.** `Campaigns.Update` replaces them whole: one without an `ID` becomes a new outcome, also under the same name, and the contacts already sorted under the old one fall to `Other`. Sorting them again is a paid `Campaigns.RejudgeOutcomes`. Names must differ within a campaign, funnel steps included and ignoring case.
 
 Start from what `Campaigns.Get` returns. Its `Outcomes.RawJSON()` has every `ID`:
 
@@ -932,10 +932,12 @@ if err := json.Unmarshal(campaign.Outcomes.RawJSON(), &outcomes); err != nil {
 others, _ := outcomes.Others.Get()
 for i := range others {
 	if others[i].Name == "Wrong number" {
-		others[i].Name = "Wrong person" // the ID stays, and so do its contacts
+		others[i].Prompt = fishaudio.Value("Someone else answered.") // the ID stays, and so do its contacts
 	}
 }
-others = append(others, fishaudio.CampaignOutcomeInput{Name: "Moved away"}) // no ID: a new outcome
+if !slices.ContainsFunc(others, func(o fishaudio.CampaignOutcomeInput) bool { return o.Name == "Moved away" }) {
+	others = append(others, fishaudio.CampaignOutcomeInput{Name: "Moved away"}) // no ID: a new outcome
+}
 outcomes.Others = fishaudio.Value(others)
 
 campaign, err = client.Agents.Campaigns.Update(ctx, campaignID, &fishaudio.CampaignUpdatePayload{

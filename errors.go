@@ -116,7 +116,9 @@ func (e *PaymentRequiredError) Unwrap() error {
 // ConflictError is raised when the request conflicts with the state of a
 // resource (409), such as a session for an agent that is not published, or a
 // call whose idempotency key belongs to a request still in progress. Reason
-// tells them apart.
+// says which, when the API sends one: agent_not_published for a call. For a
+// session it sends none: Reason is empty, and Message is "Agent has no
+// published version".
 type ConflictError struct {
 	*APIError
 }
