@@ -304,6 +304,13 @@ func (s *AgentsService) TestCustomLLM(ctx context.Context, agentID string, opts 
 // publish are one atomic step. If either fails, the draft stays as it was. -
 // With both, expected_config_hash is checked against the draft before config
 // is applied. - version_title and version_description label a new version.
+//
+// An agent whose voice.engine is live3 with voice.live3_fallback none is not
+// published when live3 cannot run its draft: 422 with reason:
+// "live3_setup_unsupported" when the language is not one live3 speaks, one of
+// live3's own voices meets a language other than English, or the voice is no
+// Voice Library voice or clone of the workspace. mismatches lists each one as
+// {reason, detail, message}. Nothing is written.
 func (s *AgentsService) Publish(ctx context.Context, agentID string, params *AgentsPublishParams, opts ...RequestOptions) (*AgentPublishResult, error) {
 	var out AgentPublishResult
 	if err := s.client.sendOp(ctx, &operation{

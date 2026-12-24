@@ -47,39 +47,40 @@ func (s *AgentsConfigService) Get(ctx context.Context, agentID string, opts ...R
 //
 // Patch the draft configuration section by section; omitted sections keep
 // their value. Changes only affect live sessions after the next publish.
-// prompt.system_prompt is limited to 64000 tokens, 32000 when llm.model is
-// google/gemma-4-26b-a4b-it or the agent runs realtime-1-mini in realtime mode
-// (422 beyond); keeping it under 2000 tokens is recommended for latency and
-// cost. voice.voice_id accepts any public voice model id.
-// voice.speaking_language accepts any of the 52 supported ISO 639-1 codes (the
-// same set the console offers, see the Voice & language docs); anything else
-// is 422. voice.expressive (default true) enables richer expressive delivery
-// (emotion steering, laughter and sounds, pauses); off keeps the standard
-// delivery. The asr section configures speech recognition. asr.model picks the
-// model when voice.engine is fish_tts: fish_audio:transcribe-stream-2 or
-// fish_audio:transcribe-stream-1 (Fish realtime recognition, which also
-// decides end of turn and whether the caller is interrupting), or
-// deepgram:nova-3. Under live3, speech recognition is managed automatically by
-// the platform. Its former id fish_audio:transcribe-1-pro-realtime is still
-// accepted and reads back as fish_audio:transcribe-stream-1. asr.multilingual
-// (default false) lets recognition follow callers who switch language
-// mid-call, off tells the recognizer to expect voice.speaking_language (models
-// other than deepgram:nova-3 may still transcribe clear speech in another
-// language). asr.strict_language (default false) enforces
-// voice.speaking_language whatever asr.multilingual says: speech recognized as
-// another language reaches the agent as [unintelligible speech]. Language is
-// detected per utterance, so a short or heavily accented phrase in the
-// speaking language can occasionally be detected as another language and
-// replaced too. Only enable it when you explicitly need to stop the agent from
-// understanding other languages. asr.keyterms is a recognition vocabulary of
-// up to 50 plain terms (brand names, product terms, personal names), each at
-// most 100 characters with no commas or semicolons. [] clears it and 20-50
-// focused terms work best. voice.background_sound sets a looping ambience the
-// worker mixes under the agent's voice: preset is off (default) or one of
-// office, call_center, restaurant, cafe, city_street, phone_line,
-// phone_line_digital, custom. volume (0-1, default 0.15) is the ambience's
-// gain relative to the voice. custom_asset_id names a clip uploaded through
-// POST /v1/agent/background-sounds; required with preset: "custom", refused
+// prompt.system_prompt is limited to 64000 tokens, fewer on a model that lists
+// a smaller max_system_prompt_tokens (see List LLM Models), and 32000 when the
+// agent runs realtime-1-mini in realtime mode (422 beyond). Keeping it under
+// 2000 tokens is recommended for latency and cost. voice.voice_id accepts any
+// public voice model id. voice.speaking_language accepts any of the 52
+// supported ISO 639-1 codes (the same set the console offers, see the Voice &
+// language docs); anything else is 422. voice.expressive (default true)
+// enables richer expressive delivery (emotion steering, laughter and sounds,
+// pauses); off keeps the standard delivery. The asr section configures speech
+// recognition. asr.model picks the model when voice.engine is fish_tts:
+// fish_audio:transcribe-stream-2 or fish_audio:transcribe-stream-1 (Fish
+// realtime recognition, which also decides end of turn and whether the caller
+// is interrupting), or deepgram:nova-3. Under live3, speech recognition is
+// managed automatically by the platform. Its former id
+// fish_audio:transcribe-1-pro-realtime is still accepted and reads back as
+// fish_audio:transcribe-stream-1. asr.multilingual (default false) lets
+// recognition follow callers who switch language mid-call, off tells the
+// recognizer to expect voice.speaking_language (models other than
+// deepgram:nova-3 may still transcribe clear speech in another language).
+// asr.strict_language (default false) enforces voice.speaking_language
+// whatever asr.multilingual says: speech recognized as another language
+// reaches the agent as [unintelligible speech]. Language is detected per
+// utterance, so a short or heavily accented phrase in the speaking language
+// can occasionally be detected as another language and replaced too. Only
+// enable it when you explicitly need to stop the agent from understanding
+// other languages. asr.keyterms is a recognition vocabulary of up to 50 plain
+// terms (brand names, product terms, personal names), each at most 100
+// characters with no commas or semicolons. [] clears it and 20-50 focused
+// terms work best. voice.background_sound sets a looping ambience the worker
+// mixes under the agent's voice: preset is off (default) or one of office,
+// call_center, restaurant, cafe, city_street, phone_line, phone_line_digital,
+// custom. volume (0-1, default 0.15) is the ambience's gain relative to the
+// voice. custom_asset_id names a clip uploaded through POST
+// /v1/agent/background-sounds; required with preset: "custom", refused
 // otherwise (422). Replaces the whole object; an explicit null resets it to
 // off. tool_ids and knowledge_source_ids replace their attachment lists
 // wholesale and every id must resolve, else 422. The knowledge_sources list a
