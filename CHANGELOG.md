@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.0](https://github.com/fishaudio/fish-audio-go/compare/v1.16.0...v1.17.0) (2026-12-24)
+
+
+### Features
+
+* send voice and account reads again on 408, 429, 5xx and a failed connection ([#130](https://github.com/fishaudio/fish-audio-go/issues/130)) ([407bb61](https://github.com/fishaudio/fish-audio-go/commit/407bb61a1c63cce0395b81a0569d414696bf7f78))
+
+
+### Bug Fixes
+
+* a 401 to a request sent without a key says how to give one ([#131](https://github.com/fishaudio/fish-audio-go/issues/131)) ([fb1526d](https://github.com/fishaudio/fish-audio-go/commit/fb1526df95b99a8221f398d0dd1b7d86de0919f2))
+
 ## [1.16.0](https://github.com/fishaudio/fish-audio-go/compare/v1.15.0...v1.16.0) (2026-12-23)
 
 
