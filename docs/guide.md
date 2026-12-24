@@ -910,9 +910,45 @@ Every operation of the [Agent API](https://docs.fish.audio/api-reference/endpoin
 
 `client.Agents.Campaigns.Create` makes a draft. Add contacts with `Campaigns.Contacts.Add`, then call `Campaigns.Start` to start or schedule the campaign. `Campaigns.Export(ctx, campaignID)` returns the CSV as a string, with one row per contact; `Campaigns.ExportWithParams` takes a `Status`, an `Outcome` or a `FunnelStep` to export only those contacts.
 
-Set `Outcomes` when you create or update a campaign to say what a call can end with. Each call a person answered is sorted into one of them, or into none, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
+#### Outcomes
 
-When you change `Outcomes` with `Campaigns.Update`, only earlier calls that were never sorted are sorted. A call that was sorted keeps its old outcome: `Outcomes.Outdated` in the report says how many there are and what sorting them again costs. `Campaigns.RejudgeOutcomes` sorts them again and **charges for each call**:
+Set `Outcomes` when you create a campaign to say what a call can end with. Each call a person answered is sorted into one of them, or into none, and `Campaigns.GetReport` counts the contacts in each, next to the calls by result, by attempt and by hour.
+
+> **To change outcomes, send all of them back with their `ID`s.** `Campaigns.Update` replaces them whole. An outcome sent without its `ID` is a new one, even with the same name: the contacts already sorted into the old one count as `Other`, and sorting them again is a paid `RejudgeOutcomes`.
+
+Start from what `Campaigns.Get` returns. Its `Outcomes.RawJSON()` has every `ID`:
+
+<!-- example: skip changes a campaign of yours -->
+```go
+campaign, err := client.Agents.Campaigns.Get(ctx, campaignID)
+if err != nil {
+	log.Fatal(err)
+}
+var outcomes fishaudio.CampaignOutcomesInput
+if err := json.Unmarshal(campaign.Outcomes.RawJSON(), &outcomes); err != nil {
+	log.Fatal(err)
+}
+
+others, _ := outcomes.Others.Get()
+for i := range others {
+	if others[i].Name == "Wrong number" {
+		others[i].Name = "Wrong person" // the ID stays, and so do its contacts
+	}
+}
+others = append(others, fishaudio.CampaignOutcomeInput{Name: "Moved away"}) // no ID: a new outcome
+outcomes.Others = fishaudio.Value(others)
+
+campaign, err = client.Agents.Campaigns.Update(ctx, campaignID, &fishaudio.CampaignUpdatePayload{
+	Outcomes: fishaudio.Value(outcomes),
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+> **The filters take an `ID`, never a name.** `Outcome` and `FunnelStep`, in `Campaigns.ExportWithParams` and `Campaigns.Contacts.List`, are the `ID` of an outcome from `campaign.Outcomes` or the report; `Outcome` also takes `other` and `do_not_call`. A name matches nothing: you get an empty result and no error.
+
+After a change of `Outcomes`, only earlier calls that were never sorted are sorted. A call that was sorted keeps the outcome it had: `Outcomes.Outdated` in the report says how many there are and what sorting them again costs. `Campaigns.RejudgeOutcomes` sorts them again and **charges for each call**:
 
 <!-- example: skip charges for the calls of a campaign of yours -->
 ```go
@@ -931,13 +967,15 @@ if outdated := report.Outcomes.Outdated; outdated.Calls > 0 {
 	fmt.Printf("sorting %d calls again costs $%s\n", outdated.Calls, outdated.AmountUSD)
 	charged, err := client.Agents.Campaigns.RejudgeOutcomes(ctx, campaignID)
 	if err != nil {
-		log.Fatal(err) // Reason is insufficient_credit (402) or outcomes_changed (409) when nothing was charged
+		// Nothing was charged when Reason is insufficient_credit (402), account_closed (403),
+		// outcomes_changed (409) or billing_maintenance (503).
+		log.Fatal(err)
 	}
 	fmt.Printf("charged $%s for %d calls\n", charged.AmountUSD, charged.Calls)
 }
 ```
 
-`RejudgeOutcomes` returns how many calls it sorts again and what was charged for them; the sorting goes on after it. `Campaigns.Get` has `OutcomesJudging` true until it is done, and the report changes until then. The SDK sends `RejudgeOutcomes` once. If the connection is lost, the calls may have been charged and be on their way: call `GetReport`, where `Outcomes.Outdated.Calls` is 0 once the request was taken. Asking again for the same outcomes charges nothing more, and answers 0 calls.
+`RejudgeOutcomes` returns how many calls it sorts again and what was charged for them; the sorting goes on after it. `Campaigns.Get` has `OutcomesJudging` true until it is done, and the report changes until then. The SDK sends `RejudgeOutcomes` once. If the connection is lost or the call times out, the calls may have been charged and be on their way (when the deadline of your `ctx` passes, the error is only `context deadline exceeded` and does not say so): call `GetReport`, where `Outcomes.Outdated.Calls` is 0 once the request was taken. Asking again for the same outcomes charges nothing more, and answers 0 calls.
 
 `client.Agents.DoNotCall` manages the numbers your workspace's outbound calls never dial. Use `Add` and `Remove` with phone numbers, or `Delete` with one entry ID.
 

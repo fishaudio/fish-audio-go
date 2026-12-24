@@ -13914,10 +13914,8 @@ type PhoneCallDialFinishedEvent struct {
 	DialStatus    PhoneCallDialFinishedEventDialStatus `json:"dial_status"`
 	DialSIPStatus Opt[int]                             `json:"dial_sip_status"`
 	DialSIPReason Opt[string]                          `json:"dial_sip_reason"`
-	// Answering-machine detection has been removed. unknown once the call is
-	// answered, null before.
-	//
-	// Deprecated: the API no longer uses it.
+	// Nobody has spoken yet, so unknown on an answered call. Null when the call
+	// was not answered. call.analyzed carries the final value.
 	AnsweredBy Opt[PhoneCallDialFinishedEventAnsweredBy] `json:"answered_by"`
 
 	raw json.RawMessage
@@ -15329,16 +15327,15 @@ func (u *WebhookPayload) UnmarshalJSON(data []byte) error {
 
 // WebhookSession is an object of the Agent API.
 type WebhookSession struct {
-	SessionID     string                        `json:"session_id"`
-	AgentID       string                        `json:"agent_id"`
-	Source        WebhookSessionSource          `json:"source"`
-	Status        WebhookSessionStatus          `json:"status"`
-	EndReason     Opt[WebhookSessionEndReason]  `json:"end_reason"`
-	Direction     WebhookSessionDirection       `json:"direction"`
-	DialStatus    Opt[WebhookSessionDialStatus] `json:"dial_status"`
-	DialSIPStatus Opt[int]                      `json:"dial_sip_status"`
-	DialSIPReason Opt[string]                   `json:"dial_sip_reason"`
-	// Deprecated: the API no longer uses it.
+	SessionID          string                        `json:"session_id"`
+	AgentID            string                        `json:"agent_id"`
+	Source             WebhookSessionSource          `json:"source"`
+	Status             WebhookSessionStatus          `json:"status"`
+	EndReason          Opt[WebhookSessionEndReason]  `json:"end_reason"`
+	Direction          WebhookSessionDirection       `json:"direction"`
+	DialStatus         Opt[WebhookSessionDialStatus] `json:"dial_status"`
+	DialSIPStatus      Opt[int]                      `json:"dial_sip_status"`
+	DialSIPReason      Opt[string]                   `json:"dial_sip_reason"`
 	AnsweredBy         Opt[WebhookSessionAnsweredBy] `json:"answered_by"`
 	DoNotCallRequested Opt[bool]                     `json:"do_not_call_requested"`
 	CallbackRequested  Opt[bool]                     `json:"callback_requested"`
@@ -15365,21 +15362,13 @@ type WebhookSession struct {
 	AgentName       string                      `json:"agent_name"`
 	ConfigHash      string                      `json:"config_hash"`
 	KeypadMenu      Opt[AgentSessionKeypadMenu] `json:"keypad_menu"`
-	// Use session_id.
-	//
-	// Deprecated: the API no longer uses it.
+	// Deprecated: use SessionID.
 	ID string `json:"id"`
-	// Internal identifier.
-	//
-	// Deprecated: the API no longer uses it.
+	// Deprecated: an internal identifier, safe to ignore.
 	BranchID string `json:"branch_id"`
-	// Use started_at.
-	//
-	// Deprecated: the API no longer uses it.
+	// Deprecated: use StartedAt.
 	ConversationStartedAt Opt[string] `json:"conversation_started_at"`
-	// Use ended_at.
-	//
-	// Deprecated: the API no longer uses it.
+	// Deprecated: use EndedAt.
 	ConversationEndedAt Opt[string] `json:"conversation_ended_at"`
 
 	raw json.RawMessage

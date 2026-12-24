@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -159,6 +160,96 @@ func TestAgents_CampaignExportWithParams(t *testing.T) {
 	}
 	if reqs[2].header.Get("X-Test") != "1" {
 		t.Error("Export dropped its RequestOptions")
+	}
+}
+
+// What the guide shows: the outcomes of Get, sent back with their ids, and one
+// added without. An id left out would make a new outcome of an old one.
+func TestAgents_CampaignOutcomesAreSentBackWithTheirIDs(t *testing.T) {
+	rec, client := newRecorder(t, reply(200, `{"id":"c1","outcomes":{
+		"funnels":[{"steps":[{"id":"o1","name":"Interested","prompt":"wants to know more"},{"id":"o2","name":"Booked","prompt":""}]}],
+		"others":[{"id":"o3","name":"Wrong number","prompt":""}]
+	}}`), reply(200, `{"id":"c1"}`))
+	ctx := context.Background()
+	campaign, err := client.Agents.Campaigns.Get(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcomes CampaignOutcomesInput
+	if err := json.Unmarshal(campaign.Outcomes.RawJSON(), &outcomes); err != nil {
+		t.Fatal(err)
+	}
+	funnels, _ := outcomes.Funnels.Get()
+	if id, _ := funnels[0].Steps[0].ID.Get(); id != "o1" {
+		t.Errorf("ID of the first step is %q, want o1", id)
+	}
+	others, _ := outcomes.Others.Get()
+	others[0].Name = "Wrong person"
+	outcomes.Others = Value(append(others, CampaignOutcomeInput{Name: "Moved away"}))
+	if _, err := client.Agents.Campaigns.Update(ctx, "c1", &CampaignUpdatePayload{Outcomes: Value(outcomes)}); err != nil {
+		t.Fatal(err)
+	}
+	assertSameJSON(t, "body", []byte(rec.get()[1].body), []byte(`{"outcomes":{
+		"funnels":[{"steps":[{"id":"o1","name":"Interested","prompt":"wants to know more"},{"id":"o2","name":"Booked","prompt":""}]}],
+		"others":[{"id":"o3","name":"Wrong person","prompt":""},{"name":"Moved away"}]
+	}}`))
+
+	// Written by hand, an ID goes out under the API's name for it.
+	body, err := json.Marshal(CampaignOutcomeInput{ID: Value("o3"), Name: "Wrong person", Prompt: Value("not them")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSameJSON(t, "outcome", body, []byte(`{"id":"o3","name":"Wrong person","prompt":"not them"}`))
+}
+
+// Not "sending it again is safe": outcomes sent without ids are new each time.
+func TestLostNote_CampaignUpdate(t *testing.T) {
+	client := NewClient(WithAPIKey("test-key"), WithBaseURL(dropServer(t)))
+	_, err := client.Agents.Campaigns.Update(context.Background(), "c1", &CampaignUpdatePayload{Name: Value("x")})
+	wantNote(t, err, "The API may have processed PATCH /v1/agent/campaigns/{campaign_id}: check before you send it again.")
+}
+
+// The former names of the override types are the same types as the names that
+// replace them, so a value of either goes where the other is asked for.
+func TestFormerOverrideNamesAreAliases(t *testing.T) {
+	for _, pair := range [][2]any{
+		{AgentLLMCustomPayload{}, AgentLLMCustomConfig{}},
+		{AgentLLMFallbackPayload{}, AgentLLMFallback{}},
+		{AgentLLMFallbackPayloadMode(""), AgentLLMFallbackMode("")},
+		{AgentLLMFallbackModelPayload{}, AgentLLMFallbackModel{}},
+		{AgentLLMFallbackModelPayloadModel(""), AgentLLMFallbackModelModel("")},
+		{AgentSessionASROverridesPayload{}, AgentASRPatch{}},
+		{AgentSessionASROverridesPayloadModel(""), AgentASRPatchModel("")},
+		{AgentSessionLLMOverridesPayload{}, AgentLLMPatch{}},
+	} {
+		if former, now := reflect.TypeOf(pair[0]), reflect.TypeOf(pair[1]); former != now {
+			t.Errorf("%v is not %v", former, now)
+		}
+	}
+	const gemma = "google/gemma-4-26b-a4b-it"
+	if AgentLLMFallbackModelPayloadModelGoogleGemma426bA4bIt != gemma || AgentLLMFallbackModelModelGoogleGemma426bA4bIt != gemma ||
+		AgentLLMPatchModelGoogleGemma426bA4bIt != gemma || LLMModelIDGoogleGemma426bA4bIt != gemma {
+		t.Errorf("a released model constant is not %q", gemma)
+	}
+}
+
+// The overrides can hold the key of a custom LLM: a log line of a request or
+// of an inbound answer does not show it, and the wire form still has it.
+func TestSlogHidesTheKeyInOverrides(t *testing.T) {
+	overrides := Value(AgentSessionOverridesPayload{LLM: Value(AgentLLMPatch{
+		Custom: Value(AgentLLMCustomConfig{APIKey: Value(formatSecret)}),
+	})})
+	for name, v := range map[string]any{
+		"AgentSessionCreatePayload":  AgentSessionCreatePayload{AgentID: "a1", Overrides: overrides},
+		"*AgentSessionCreatePayload": &AgentSessionCreatePayload{AgentID: "a1", Overrides: overrides},
+		"PhoneCallCreatePayload":     PhoneCallCreatePayload{AgentID: "a1", Overrides: overrides},
+		"InboundCallResponse":        InboundCallResponse{Overrides: overrides},
+		"*InboundCallResponse":       &InboundCallResponse{Overrides: overrides},
+	} {
+		sloggedWithout(t, name, v, "APIKey:[redacted]")
+		if body, err := json.Marshal(v); err != nil || !strings.Contains(string(body), formatSecret) {
+			t.Errorf("%s: MarshalJSON lost the key: %s, %v", name, body, err)
+		}
 	}
 }
 
