@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/fishaudio/fish-audio-go/compare/v1.17.0...v1.18.0) (2026-12-24)
+
+
+### Features
+
+* read a campaign's report, and sort its calls again after its outcomes change ([#134](https://github.com/fishaudio/fish-audio-go/issues/134)) ([3441e34](https://github.com/fishaudio/fish-audio-go/commit/3441e34599912406af24cbd30b88aae68e805cc3))
+
 ## [1.17.0](https://github.com/fishaudio/fish-audio-go/compare/v1.16.0...v1.17.0) (2026-12-24)
 
 
