@@ -88,6 +88,33 @@ func TestWrongKeyHint_ByCode(t *testing.T) {
 	}
 }
 
+// A refused handshake whose body has no Content-Length has no ErrorCode, but its
+// reason still tells a wrong key from another cause.
+func TestWrongKeyHint_ChunkedHandshakeRefusal(t *testing.T) {
+	for reason, want := range map[string]string{
+		"invalid_api_key":         "HTTP 401: no. " + wrongKeyHint,
+		"account_pending_closure": "HTTP 401: no",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(401)
+			w.(http.Flusher).Flush()
+			_, _ = w.Write([]byte(`{"message":"no","reason":"` + reason + `"}`))
+		}))
+		for _, p := range keyCalls() {
+			if !strings.Contains(p.name, "WebSocket") && p.name != "Duplex.Converse" {
+				continue
+			}
+			err := p.call(NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL)), nil)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.ErrorCode != "" || err.Error() != p.prefix+want {
+				t.Errorf("%s, %s: err = %v, want %q", p.name, reason, err, p.prefix+want)
+			}
+		}
+		server.Close()
+	}
+}
+
 // A one-time token given as the key is not an API key, also when the 401 has
 // no code; and without the request, what was sent is unknown.
 func TestWrongKeyHint_NotForAOneTimeToken(t *testing.T) {

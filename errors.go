@@ -691,7 +691,7 @@ func hintFor(e *APIError, resp *http.Response, apiKey string) string {
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized && sentNoCredential(resp):
 		return noKeyHint
-	case resp.StatusCode == http.StatusUnauthorized && refusedKey(resp, e.ErrorCode, apiKey):
+	case resp.StatusCode == http.StatusUnauthorized && refusedKey(resp, e, apiKey):
 		return wrongKeyHint
 	case resp.StatusCode == http.StatusForbidden:
 		if scope := requiredScopeOf(resp.Header, apiKey); scope != "" && !strings.Contains(e.Message, scope) {
@@ -721,14 +721,18 @@ func sentNoCredential(resp *http.Response) bool {
 	return true
 }
 
-// refusedKey reports whether resp, a 401, refused apiKey: the request it
-// answers carried that key, not a credential of the caller's own, and code is
-// none or one the API gives a wrong key. Another code has another remedy, and
+// refusedKey reports whether resp, the 401 of e, refused apiKey: the request it
+// answers carried that key, not a credential of the caller's own, and the code
+// is none or one the API gives a wrong key. Another code has another remedy, and
 // so has an ek-fish- token given as the key.
-func refusedKey(resp *http.Response, code, apiKey string) bool {
+func refusedKey(resp *http.Response, e *APIError, apiKey string) bool {
 	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil ||
 		resp.Request.Header.Get("Authorization") != "Bearer "+apiKey || otherCredential(resp.Request) {
 		return false
+	}
+	code := e.ErrorCode
+	if code == "" {
+		code = e.Reason // ErrorCode leaves out the body's of a chunked handshake refusal
 	}
 	return code == "" || code == "invalid_api_key" || code == "unauthorized"
 }
