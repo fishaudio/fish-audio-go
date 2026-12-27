@@ -721,20 +721,32 @@ func sentNoCredential(resp *http.Response) bool {
 	return true
 }
 
+// aboutKey matches a reason that speaks of the credential, such as "Invalid
+// token" or "API key is disabled".
+var aboutKey = regexp.MustCompile(`(?i)\b(key|token)\b`)
+
 // refusedKey reports whether resp, the 401 of e, refused apiKey: the request it
-// answers carried that key, not a credential of the caller's own, and the code
-// is none or one the API gives a wrong key. Another code has another remedy, and
-// so has an ek-fish- token given as the key.
+// answers carried that key alone, not a credential of the caller's own, and the
+// code is one the API gives a wrong key. Another code has another remedy, and
+// so has an ek-fish- token given as the key. Without a code the API's text must
+// be about the key: "User is banned: ..." and a proxy's own 401 are not. Only
+// the text before a colon counts, as what follows may be anything.
 func refusedKey(resp *http.Response, e *APIError, apiKey string) bool {
-	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil ||
-		resp.Request.Header.Get("Authorization") != "Bearer "+apiKey || otherCredential(resp.Request) {
+	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil || otherCredential(resp.Request) {
+		return false
+	}
+	if sent := resp.Request.Header.Values("Authorization"); len(sent) != 1 || sent[0] != "Bearer "+apiKey {
 		return false
 	}
 	code := e.ErrorCode
 	if code == "" {
 		code = e.Reason // ErrorCode leaves out the body's of a chunked handshake refusal
 	}
-	return code == "" || code == "invalid_api_key" || code == "unauthorized"
+	if code == "" {
+		reason, _, _ := strings.Cut(e.Message, ":")
+		return aboutKey.MatchString(reason)
+	}
+	return code == "invalid_api_key" || code == "unauthorized"
 }
 
 // requiredScopeOf is the scope that header says the credential lacks, or ""

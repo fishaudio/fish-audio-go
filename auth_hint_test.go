@@ -57,21 +57,21 @@ func TestWrongKeyHint_EveryPath(t *testing.T) {
 	}
 }
 
-// The platform endpoints answer a wrong key without a code or with
-// "unauthorized". A code with another remedy, such as those of a one-time
+// The platform endpoints answer a wrong key with "unauthorized" or without a
+// code (TestWrongKeyHint_WithoutACode). A code with another remedy, such as those of a one-time
 // token given as the key, gets no hint.
 func TestWrongKeyHint_ByCode(t *testing.T) {
 	for code, hint := range map[string]bool{
-		"": true, "invalid_api_key": true, "unauthorized": true,
+		"invalid_api_key": true, "unauthorized": true,
 		"missing_api_key": false, "invalid_ephemeral_token": false, "ephemeral_token_already_used": false,
 		"ephemeral_token_expired": false, "ephemeral_token_not_allowed": false, "account_pending_closure": false,
 	} {
 		for _, in := range []string{"header", "body"} {
 			t.Run(code+" in the "+in, func(t *testing.T) {
 				body, header := `{"message":"no"}`, map[string]string{}
-				if in == "header" && code != "" {
+				if in == "header" {
 					header["x-fish-error-code"] = code
-				} else if code != "" {
+				} else {
 					body = `{"message":"no","code":"` + code + `"}`
 				}
 				server := refusingWith(t, 401, body, header)
@@ -85,6 +85,45 @@ func TestWrongKeyHint_ByCode(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Without a code, the API's text says whether the 401 is about the key.
+func TestWrongKeyHint_WithoutACode(t *testing.T) {
+	for reason, hint := range map[string]bool{
+		"Invalid token": true, "Invalid CLI access token": true, "API key is disabled": true, "Token expired": true,
+		"This endpoint requires a Fish Audio API key.": true,
+		"User is banned: resold an API key":            false, "Basic authentication required": false,
+	} {
+		server := refusingWith(t, 401, `{"message":"`+reason+`"}`, nil)
+		for _, p := range keyCalls() {
+			err := p.call(NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL)), nil)
+			want := p.prefix + "HTTP 401: " + reason
+			if hint {
+				want = p.prefix + "HTTP 401: " + strings.TrimSuffix(reason, ".") + ". " + wrongKeyHint
+			}
+			if err == nil || err.Error() != want {
+				t.Errorf("%s: err = %v, want %q", p.name, err, want)
+			}
+		}
+	}
+}
+
+// secondAuthorization is a caller's transport that adds a credential next to
+// the client's.
+type secondAuthorization struct{}
+
+func (secondAuthorization) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Add("Authorization", "Bearer from-transport")
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestWrongKeyHint_NotWithASecondAuthorization(t *testing.T) {
+	server := refusingWith(t, 401, `{"message":"Invalid token"}`, nil)
+	c := NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL), WithHTTPClient(&http.Client{Transport: secondAuthorization{}}))
+	if _, err := c.Account.GetCredits(context.Background(), nil); err == nil || err.Error() != "HTTP 401: Invalid token" {
+		t.Errorf("err = %v", err)
 	}
 }
 
@@ -118,15 +157,15 @@ func TestWrongKeyHint_ChunkedHandshakeRefusal(t *testing.T) {
 // A one-time token given as the key is not an API key, also when the 401 has
 // no code; and without the request, what was sent is unknown.
 func TestWrongKeyHint_NotForAOneTimeToken(t *testing.T) {
-	server := refusingWith(t, 401, `{"message":"no"}`, nil)
+	server := refusingWith(t, 401, `{"message":"Invalid token"}`, nil)
 	for _, p := range keyCalls() {
 		err := p.call(NewClient(WithAPIKey("ek-fish-token"), WithBaseURL(server.URL)), nil)
-		if want := p.prefix + "HTTP 401: no"; err == nil || err.Error() != want {
+		if want := p.prefix + "HTTP 401: Invalid token"; err == nil || err.Error() != want {
 			t.Errorf("%s: err = %v, want %q", p.name, err, want)
 		}
 	}
 	resp := &http.Response{StatusCode: 401, Header: http.Header{}}
-	if err := responseAPIError(resp, []byte(`{"message":"no"}`), nil, "bad-key"); err.Error() != "HTTP 401: no" {
+	if err := responseAPIError(resp, []byte(`{"message":"Invalid token"}`), nil, "bad-key"); err.Error() != "HTTP 401: Invalid token" {
 		t.Errorf("without the request: err = %v", err)
 	}
 }
