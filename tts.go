@@ -175,7 +175,7 @@ func (s *TTSService) Stream(ctx context.Context, params *StreamParams) (*AudioSt
 	if err != nil {
 		return nil, err
 	}
-	resp.Body = &cancelBody{ReadCloser: resp.Body, ctx: ctx}
+	resp.Body = newCancelBody(ctx, resp)
 	return newAudioStream(resp), nil
 }
 
