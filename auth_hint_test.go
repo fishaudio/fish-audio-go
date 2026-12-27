@@ -95,7 +95,7 @@ func TestWrongKeyHint_ByText(t *testing.T) {
 		"This endpoint requires a Fish Audio API key.": true, "CLI device key revoked": true,
 		"This endpoint requires an API key with the audit_log:read scope.": true,
 		"User is banned: resold an API key":                                false, "Basic authentication required": false,
-		"Missing proxy access token": false, missingKeyReason: false,
+		"Missing proxy access token": false, "Invalid proxy access token": false, missingKeyReason: false,
 	} {
 		plain := refusingWith(t, 401, `{"message":"`+reason+`"}`, nil)
 		general := refusingWith(t, 401, `{"message":"`+reason+`","code":"unauthorized","reason":"unauthorized"}`, nil)
