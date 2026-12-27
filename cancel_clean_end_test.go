@@ -79,6 +79,34 @@ func TestCancel_ErrorStatusIsKept(t *testing.T) {
 	}
 }
 
+// A transport may cancel a context of its own when the body ends, to free it.
+// That is no cancellation of the call.
+func TestCancel_TransportFreesItsContextAtTheEnd(t *testing.T) {
+	hc := &http.Client{Transport: freesAtTheEnd{}}
+	audio, err := NewClient(WithAPIKey("k"), WithBaseURL("http://127.0.0.1"), WithHTTPClient(hc)).TTS.Convert(context.Background(), &ConvertParams{Text: "hi"})
+	if err != nil || string(audio) != "whole" {
+		t.Errorf("audio = %q, error = %v", audio, err)
+	}
+}
+
+type freesAtTheEnd struct{}
+
+func (freesAtTheEnd) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(req.Context(), time.Minute)
+	return endsAfterCancel{200, "whole", -1, io.EOF, cancel}.RoundTrip(req.WithContext(ctx))
+}
+
+// A cause other than io.EOF that net/http returns from the read is kept.
+func TestCancel_CauseIsKept(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	hc := &http.Client{Transport: endsAfterCancel{200, "part", -1, io.ErrUnexpectedEOF, func() { cancel(io.ErrUnexpectedEOF) }}}
+	_, err := NewClient(WithAPIKey("k"), WithBaseURL("http://127.0.0.1"), WithHTTPClient(hc)).TTS.Convert(ctx, &ConvertParams{Text: "hi"})
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("error = %v, want the cause", err)
+	}
+}
+
 // The time limit of WithTimeout ends the request, not the caller's context. A
 // server may end its response in good order then too.
 func TestTimeout_CleanEndAfterwardsIsNotSuccess(t *testing.T) {

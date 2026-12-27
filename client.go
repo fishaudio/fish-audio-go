@@ -496,12 +496,17 @@ func newCancelBody(ctx context.Context, resp *http.Response) *cancelBody {
 	return b
 }
 
-// over is the error of the call's context, or of its time limit, once done.
+// over is the error of the call's context, or of its time limit, once done. A
+// transport may cancel a context of its own at the end of a body to free it, so
+// of the request's context only a passed deadline counts.
 func (b *cancelBody) over() error {
 	if err := b.ctx.Err(); err != nil {
 		return err
 	}
-	return b.request.Err()
+	if err := b.request.Err(); errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return nil
 }
 
 func (b *cancelBody) Read(p []byte) (int, error) {
@@ -512,13 +517,20 @@ func (b *cancelBody) Read(p []byte) (int, error) {
 	// A body cut short ends with io.ErrUnexpectedEOF, as does a gzip body whose
 	// io.EOF came too early.
 	if err == io.EOF || err == io.ErrUnexpectedEOF { //nolint:errorlint // both come unwrapped
-		mayBeCut := b.result && (err != io.EOF || !b.sized)                                //nolint:errorlint // as above
-		if over := b.over(); over != nil && (mayBeCut || context.Cause(b.ctx) == io.EOF) { //nolint:errorlint // as above
+		if over := b.over(); over != nil && b.hides(err) {
 			err = over
 		}
 		b.end = err
 	}
 	return n, err
+}
+
+// hides reports whether end, read once the call was over, may hide that.
+func (b *cancelBody) hides(end error) bool {
+	if context.Cause(b.ctx) == end { //nolint:errorlint // the cause itself
+		return end == io.EOF //nolint:errorlint // as above; any other cause is returned as it is
+	}
+	return b.result && (end != io.EOF || !b.sized) //nolint:errorlint // as above
 }
 
 // cappedBuffer keeps the first limit bytes written to it and drops the rest.
