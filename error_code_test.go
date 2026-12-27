@@ -106,7 +106,7 @@ func TestAPIError_ErrorCodeOfARefusedHandshake(t *testing.T) {
 			resp.Header.Set("X-Fish-Error-Code", tc.header)
 		}
 		var apiErr *APIError
-		if err := refusedUpgradeError(resp, tc.body, ""); !errors.As(err, &apiErr) || apiErr.ErrorCode != tc.code || apiErr.Reason != "a_reason" {
+		if err := refusedUpgradeError(resp, tc.body); !errors.As(err, &apiErr) || apiErr.ErrorCode != tc.code || apiErr.Reason != "a_reason" {
 			t.Errorf("%s: %v, ErrorCode %q, want %q", name, err, apiErr.ErrorCode, tc.code)
 		}
 	}

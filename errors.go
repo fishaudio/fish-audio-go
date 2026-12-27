@@ -648,33 +648,31 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 // its body. The body gives a code only when its Content-Length shows that it was
 // received whole: gorilla/websocket drops the error of reading a chunked body
 // that was cut.
-// apiKey is the client's, for withHint.
-func refusedUpgradeError(resp *http.Response, body, apiKey string) error {
+func refusedUpgradeError(resp *http.Response, body string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return withHint(diagnosed(err, whole, ""), resp, apiKey)
+	return withHint(diagnosed(err, whole, ""), resp)
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
-// readErr is the error that ended the reading, if any. apiKey is the client's,
-// for withHint.
-func responseAPIError(resp *http.Response, body []byte, readErr error, apiKey string) error {
+// readErr is the error that ended the reading, if any.
+func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return withHint(diagnosed(err, readErr == nil, ""), resp, apiKey)
+	return withHint(diagnosed(err, readErr == nil, ""), resp)
 }
 
 // noKeyHint ends the message of a 401 whose request went out without a key.
 const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
 
-// wrongKeyHint ends the message of a 401 that refused the client's API key.
+// wrongKeyHint ends the message of a 401 with which the API refused a key.
 const wrongKeyHint = "Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey."
 
 // withHint is err, the error of resp, with one sentence at the end of its
 // message that says what to do, if hintFor has one.
-func withHint(err error, resp *http.Response, apiKey string) error {
+func withHint(err error, resp *http.Response) error {
 	var e *APIError
 	if errors.As(err, &e) {
-		if hint := hintFor(e, resp, apiKey); hint != "" {
+		if hint := hintFor(e, resp); hint != "" {
 			if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
 				e.Message += "."
 			}
@@ -684,21 +682,37 @@ func withHint(err error, resp *http.Response, apiKey string) error {
 	return err
 }
 
-// hintFor is the remedy for a 401 to a request without a key, for a 401 that
-// refused apiKey, the client's key, and for a 403 that names the scope the
-// credential lacks, unless the message of e names it already; else "".
-func hintFor(e *APIError, resp *http.Response, apiKey string) string {
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized && sentNoCredential(resp):
-		return noKeyHint
-	case resp.StatusCode == http.StatusUnauthorized && refusedKey(resp, e, apiKey):
-		return wrongKeyHint
-	case resp.StatusCode == http.StatusForbidden:
-		if scope := requiredScopeOf(resp.Header, apiKey); scope != "" && !strings.Contains(e.Message, scope) {
+// hintFor is the remedy for a 401 to a request without a key, a 401 that says
+// the key is invalid, and a 403 whose header names the scope that is missing,
+// unless the message of e names it already; else "".
+func hintFor(e *APIError, resp *http.Response) string {
+	switch e.StatusCode {
+	case http.StatusUnauthorized:
+		if sentNoCredential(resp) {
+			return noKeyHint
+		}
+		if saysInvalidKey(e) {
+			return wrongKeyHint
+		}
+	case http.StatusForbidden:
+		scope := plainToken(strings.Join(e.Header.Values("X-Fish-Required-Scope"), ", "), scopeToken)
+		if scope != "" && !strings.Contains(e.Message, scope) {
 			return "Missing scope: " + scope + "."
 		}
 	}
 	return ""
+}
+
+// saysInvalidKey reports whether the answer, a 401, says that the key is
+// invalid: by its code, or by the text the API has for that ("Invalid CLI
+// access token" is that of client.Agents). Only the answer counts, not what was
+// sent. The text is read from Body, as the key may be masked in Message.
+func saysInvalidKey(e *APIError) bool {
+	if e.ErrorCode == "invalid_api_key" {
+		return true
+	}
+	text := apiErrorMessage(e.StatusCode, "", e.Body, e.Header, false)
+	return strings.EqualFold(text, "Invalid token") || strings.EqualFold(text, "Invalid CLI access token")
 }
 
 // sentNoCredential reports whether no request that led to resp carried a
@@ -721,65 +735,13 @@ func sentNoCredential(resp *http.Response) bool {
 	return true
 }
 
-// keyRefusal matches the whole texts with which the API refuses a key where it
-// sends no code of its own for that.
-var keyRefusal = regexp.MustCompile(`(?i)^(invalid (cli access )?token|token expired|api key is disabled|` +
-	`cli device key revoked|this endpoint requires (a fish audio api key|an api key with the [a-z_:]+ scope))\.?$`)
-
-// refusedKey reports whether resp, the 401 of e, refused apiKey: the request it
-// answers carried that key alone, not a credential of the caller's own, and the
-// API said so, by code or, without one or with the general "unauthorized", by
-// text. Any other 401, such as that of a banned account or of a proxy, has
-// another remedy, and so has an ek-fish- token given as the key.
-func refusedKey(resp *http.Response, e *APIError, apiKey string) bool {
-	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil || otherCredential(resp.Request) {
-		return false
-	}
-	if sent := authorizations(resp.Request); len(sent) != 1 || sent[0] != "Bearer "+apiKey {
-		return false
-	}
-	code := e.ErrorCode
-	if code == "" {
-		code = e.Reason // ErrorCode leaves out the body's of a chunked handshake refusal
-	}
-	return code == "invalid_api_key" || (code == "" || code == "unauthorized") && keyRefusal.MatchString(e.Message)
-}
-
-// requiredScopeOf is the scope that header says the credential lacks, or ""
-// when it names none, its value does not look like one, or it contains apiKey.
-func requiredScopeOf(header http.Header, apiKey string) string {
-	scope := plainToken(strings.Join(header.Values("X-Fish-Required-Scope"), ", "), scopeToken)
-	if apiKey != "" && strings.Contains(scope, apiKey) {
-		return ""
-	}
-	return scope
-}
-
 // carriesCredential reports whether req has a credential in one of the places
-// the API reads: the Authorization header, or one of otherCredential's.
+// the API reads: the Authorization or api-key header, a "bearer, <token>" pair
+// among the WebSocket subprotocols, or the token query parameter.
 func carriesCredential(req *http.Request) bool {
-	return len(authorizations(req)) > 0 || otherCredential(req)
-}
-
-// authorizations is every Authorization value of req, whatever the spelling of
-// the name.
-func authorizations(req *http.Request) []string {
-	var all []string
-	for name, values := range req.Header {
-		if strings.EqualFold(name, "Authorization") {
-			all = append(all, values...)
-		}
-	}
-	return all
-}
-
-// otherCredential reports whether req has a credential in a place that only
-// the caller fills: the api-key or xi-api-key header, a "bearer, <token>" pair among the
-// WebSocket subprotocols, or the token query parameter.
-func otherCredential(req *http.Request) bool {
 	for name, values := range req.Header {
 		switch {
-		case len(values) > 0 && (strings.EqualFold(name, "Api-Key") || strings.EqualFold(name, "Xi-Api-Key")):
+		case len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key")):
 			return true
 		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
 			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {
