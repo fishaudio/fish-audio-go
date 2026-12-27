@@ -95,7 +95,8 @@ type ConvertParams struct {
 	// not sent and the API detects the language of each chunk; "auto" asks
 	// for detection even when Config.Language is set.
 	Language string `json:"language,omitempty"`
-	// Speed is a shorthand for setting prosody speed (0.5-2.0).
+	// Speed is a shorthand for setting prosody speed (0.5-2.0). When set, it
+	// overrides the speed of Config.Prosody and keeps its volume.
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
 	Config *TTSConfig `json:"-"`
@@ -123,7 +124,8 @@ type StreamParams struct {
 	// not sent and the API detects the language of each chunk; "auto" asks
 	// for detection even when Config.Language is set.
 	Language string `json:"language,omitempty"`
-	// Speed is a shorthand for setting prosody speed (0.5-2.0).
+	// Speed is a shorthand for setting prosody speed (0.5-2.0). When set, it
+	// overrides the speed of Config.Prosody and keeps its volume.
 	Speed float64 `json:"-"`
 	// Config provides additional TTS configuration.
 	Config *TTSConfig `json:"-"`
@@ -237,11 +239,6 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		Language:    params.Language,
 	}
 
-	// Apply speed as prosody
-	if params.Speed != 0 {
-		req.Prosody = &Prosody{Speed: params.Speed}
-	}
-
 	// Apply config overrides
 	if params.Config != nil {
 		cfg := params.Config
@@ -275,15 +272,23 @@ func (s *TTSService) buildRequest(params *StreamParams) *ttsRequest {
 		if len(cfg.References) > 0 && len(req.References) == 0 {
 			req.References = cfg.References
 		}
-		if cfg.Prosody != nil && req.Prosody == nil {
-			req.Prosody = cfg.Prosody
-		}
+		req.Prosody = cfg.Prosody
 		if cfg.TopP != 0 {
 			req.TopP = cfg.TopP
 		}
 		if cfg.Temperature != 0 {
 			req.Temperature = cfg.Temperature
 		}
+	}
+
+	// Speed replaces only the speed of Config.Prosody, on a copy.
+	if params.Speed != 0 {
+		var prosody Prosody
+		if req.Prosody != nil {
+			prosody = *req.Prosody
+		}
+		prosody.Speed = params.Speed
+		req.Prosody = &prosody
 	}
 
 	return req
