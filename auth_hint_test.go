@@ -57,12 +57,11 @@ func TestWrongKeyHint_EveryPath(t *testing.T) {
 	}
 }
 
-// The platform endpoints answer a wrong key with "unauthorized" or without a
-// code (TestWrongKeyHint_WithoutACode). A code with another remedy, such as those of a one-time
+// The code invalid_api_key is enough. Any other code with another remedy, such as those of a one-time
 // token given as the key, gets no hint.
 func TestWrongKeyHint_ByCode(t *testing.T) {
 	for code, hint := range map[string]bool{
-		"invalid_api_key": true, "unauthorized": true,
+		"invalid_api_key": true, "unauthorized": false,
 		"missing_api_key": false, "invalid_ephemeral_token": false, "ephemeral_token_already_used": false,
 		"ephemeral_token_expired": false, "ephemeral_token_not_allowed": false, "account_pending_closure": false,
 	} {
@@ -88,15 +87,23 @@ func TestWrongKeyHint_ByCode(t *testing.T) {
 	}
 }
 
-// Without a code, the API's text says whether the 401 is about the key.
-func TestWrongKeyHint_WithoutACode(t *testing.T) {
+// The platform endpoints answer a wrong key without a code or with
+// "unauthorized", as they answer a banned account; their text tells which.
+func TestWrongKeyHint_ByText(t *testing.T) {
 	for reason, hint := range map[string]bool{
 		"Invalid token": true, "Invalid CLI access token": true, "API key is disabled": true, "Token expired": true,
-		"This endpoint requires a Fish Audio API key.": true,
-		"User is banned: resold an API key":            false, "Basic authentication required": false,
+		"This endpoint requires a Fish Audio API key.": true, "CLI device key revoked": true,
+		"This endpoint requires an API key with the audit_log:read scope.": true,
+		"User is banned: resold an API key":                                false, "Basic authentication required": false,
+		"Missing proxy access token": false, missingKeyReason: false,
 	} {
-		server := refusingWith(t, 401, `{"message":"`+reason+`"}`, nil)
-		for _, p := range keyCalls() {
+		plain := refusingWith(t, 401, `{"message":"`+reason+`"}`, nil)
+		general := refusingWith(t, 401, `{"message":"`+reason+`","code":"unauthorized","reason":"unauthorized"}`, nil)
+		for i, p := range append(keyCalls(), keyCalls()...) {
+			server := plain
+			if i >= len(keyCalls()) {
+				server = general
+			}
 			err := p.call(NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL)), nil)
 			want := p.prefix + "HTTP 401: " + reason
 			if hint {
@@ -111,19 +118,21 @@ func TestWrongKeyHint_WithoutACode(t *testing.T) {
 
 // secondAuthorization is a caller's transport that adds a credential next to
 // the client's.
-type secondAuthorization struct{}
+type secondAuthorization struct{ name string }
 
-func (secondAuthorization) RoundTrip(req *http.Request) (*http.Response, error) {
+func (s secondAuthorization) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
-	req.Header.Add("Authorization", "Bearer from-transport")
+	req.Header[s.name] = append(req.Header[s.name], "Bearer from-transport")
 	return http.DefaultTransport.RoundTrip(req)
 }
 
 func TestWrongKeyHint_NotWithASecondAuthorization(t *testing.T) {
 	server := refusingWith(t, 401, `{"message":"Invalid token"}`, nil)
-	c := NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL), WithHTTPClient(&http.Client{Transport: secondAuthorization{}}))
-	if _, err := c.Account.GetCredits(context.Background(), nil); err == nil || err.Error() != "HTTP 401: Invalid token" {
-		t.Errorf("err = %v", err)
+	for _, name := range []string{"Authorization", "authorization"} {
+		c := NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL), WithHTTPClient(&http.Client{Transport: secondAuthorization{name}}))
+		if _, err := c.Account.GetCredits(context.Background(), nil); err == nil || err.Error() != "HTTP 401: Invalid token" {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }
 
@@ -178,7 +187,7 @@ func TestWrongKeyHint_NotForTheCallersCredential(t *testing.T) {
 		if !p.takes {
 			continue
 		}
-		headers := []http.Header{{"Authorization": {"Bearer callers"}}, {"api-key": {"callers"}}}
+		headers := []http.Header{{"Authorization": {"Bearer callers"}}, {"api-key": {"callers"}}, {"xi-api-key": {"callers"}}}
 		if strings.Contains(p.name, "WebSocket") || p.name == "Duplex.Converse" {
 			headers = append(headers, http.Header{"Sec-WebSocket-Protocol": {"bearer, ek-fish-token"}})
 		}

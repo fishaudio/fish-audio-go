@@ -721,32 +721,30 @@ func sentNoCredential(resp *http.Response) bool {
 	return true
 }
 
-// aboutKey matches a reason that speaks of the credential, such as "Invalid
-// token" or "API key is disabled".
-var aboutKey = regexp.MustCompile(`(?i)\b(key|token)\b`)
+// keyRefusal matches the texts with which the API refuses a key where it sends
+// no code of its own for that: "Invalid token", "Invalid CLI access token",
+// "Token expired", "API key is disabled", "CLI device key revoked" and "This
+// endpoint requires a Fish Audio API key.".
+var keyRefusal = regexp.MustCompile(`(?i)^(invalid ([a-z]+ )*(token|key)|token expired|api key is disabled|` +
+	`cli device key revoked|this endpoint requires an? (fish audio )?api key)\b`)
 
 // refusedKey reports whether resp, the 401 of e, refused apiKey: the request it
 // answers carried that key alone, not a credential of the caller's own, and the
-// code is one the API gives a wrong key. Another code has another remedy, and
-// so has an ek-fish- token given as the key. Without a code the API's text must
-// be about the key: "User is banned: ..." and a proxy's own 401 are not. Only
-// the text before a colon counts, as what follows may be anything.
+// API said so, by code or, without one or with the general "unauthorized", by
+// text. Any other 401, such as that of a banned account or of a proxy, has
+// another remedy, and so has an ek-fish- token given as the key.
 func refusedKey(resp *http.Response, e *APIError, apiKey string) bool {
 	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil || otherCredential(resp.Request) {
 		return false
 	}
-	if sent := resp.Request.Header.Values("Authorization"); len(sent) != 1 || sent[0] != "Bearer "+apiKey {
+	if sent := authorizations(resp.Request); len(sent) != 1 || sent[0] != "Bearer "+apiKey {
 		return false
 	}
 	code := e.ErrorCode
 	if code == "" {
 		code = e.Reason // ErrorCode leaves out the body's of a chunked handshake refusal
 	}
-	if code == "" {
-		reason, _, _ := strings.Cut(e.Message, ":")
-		return aboutKey.MatchString(reason)
-	}
-	return code == "invalid_api_key" || code == "unauthorized"
+	return code == "invalid_api_key" || (code == "" || code == "unauthorized") && keyRefusal.MatchString(e.Message)
 }
 
 // requiredScopeOf is the scope that header says the credential lacks, or ""
@@ -762,21 +760,28 @@ func requiredScopeOf(header http.Header, apiKey string) string {
 // carriesCredential reports whether req has a credential in one of the places
 // the API reads: the Authorization header, or one of otherCredential's.
 func carriesCredential(req *http.Request) bool {
+	return len(authorizations(req)) > 0 || otherCredential(req)
+}
+
+// authorizations is every Authorization value of req, whatever the spelling of
+// the name.
+func authorizations(req *http.Request) []string {
+	var all []string
 	for name, values := range req.Header {
-		if len(values) > 0 && strings.EqualFold(name, "Authorization") {
-			return true
+		if strings.EqualFold(name, "Authorization") {
+			all = append(all, values...)
 		}
 	}
-	return otherCredential(req)
+	return all
 }
 
 // otherCredential reports whether req has a credential in a place that only
-// the caller fills: the api-key header, a "bearer, <token>" pair among the
+// the caller fills: the api-key or xi-api-key header, a "bearer, <token>" pair among the
 // WebSocket subprotocols, or the token query parameter.
 func otherCredential(req *http.Request) bool {
 	for name, values := range req.Header {
 		switch {
-		case len(values) > 0 && strings.EqualFold(name, "Api-Key"):
+		case len(values) > 0 && (strings.EqualFold(name, "Api-Key") || strings.EqualFold(name, "Xi-Api-Key")):
 			return true
 		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
 			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {
