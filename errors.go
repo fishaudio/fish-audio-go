@@ -669,39 +669,36 @@ const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.Wi
 // wrongKeyHint ends the message of a 401 that refused the client's API key.
 const wrongKeyHint = "Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey."
 
-// withHint is err with one sentence at the end of its message that says what
-// to do, when resp has a known remedy: a 401 to a request without a key, a 401
-// that refused apiKey, the client's key, or a 403 that names the scope the
-// credential lacks.
+// withHint is err, the error of resp, with one sentence at the end of its
+// message that says what to do, if hintFor has one.
 func withHint(err error, resp *http.Response, apiKey string) error {
 	var e *APIError
-	if resp == nil || !errors.As(err, &e) {
-		return err
-	}
-	hint := ""
-	switch resp.StatusCode {
-	case http.StatusUnauthorized:
-		switch {
-		case sentNoCredential(resp):
-			hint = noKeyHint
-		case refusedKey(resp, e.ErrorCode, apiKey):
-			hint = wrongKeyHint
-		}
-	case http.StatusForbidden:
-		// Not when the API's reason names the scope already.
-		scope := requiredScopeOf(resp.Header, apiKey)
-		if scope != "" && !strings.Contains(e.Message, scope) {
-			hint = "Missing scope: " + scope + "."
+	if errors.As(err, &e) {
+		if hint := hintFor(e, resp, apiKey); hint != "" {
+			if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
+				e.Message += "."
+			}
+			e.Message += " " + hint
 		}
 	}
-	if hint == "" {
-		return err
-	}
-	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
-		e.Message += "."
-	}
-	e.Message += " " + hint
 	return err
+}
+
+// hintFor is the remedy for a 401 to a request without a key, for a 401 that
+// refused apiKey, the client's key, and for a 403 that names the scope the
+// credential lacks, unless the message of e names it already; else "".
+func hintFor(e *APIError, resp *http.Response, apiKey string) string {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized && sentNoCredential(resp):
+		return noKeyHint
+	case resp.StatusCode == http.StatusUnauthorized && refusedKey(resp, e.ErrorCode, apiKey):
+		return wrongKeyHint
+	case resp.StatusCode == http.StatusForbidden:
+		if scope := requiredScopeOf(resp.Header, apiKey); scope != "" && !strings.Contains(e.Message, scope) {
+			return "Missing scope: " + scope + "."
+		}
+	}
+	return ""
 }
 
 // sentNoCredential reports whether no request that led to resp carried a
@@ -726,20 +723,20 @@ func sentNoCredential(resp *http.Response) bool {
 
 // refusedKey reports whether resp, a 401, refused apiKey: the request it
 // answers carried that key, not a credential of the caller's own, and code is
-// none or one the API gives a wrong key. Another code has another remedy, such
-// as those of an ek-fish- token given as the key.
+// none or one the API gives a wrong key. Another code has another remedy, and
+// so has an ek-fish- token given as the key.
 func refusedKey(resp *http.Response, code, apiKey string) bool {
-	if apiKey == "" || resp.Request == nil || resp.Request.Header.Get("Authorization") != "Bearer "+apiKey ||
-		otherCredential(resp.Request) {
+	if apiKey == "" || strings.HasPrefix(apiKey, "ek-fish-") || resp.Request == nil ||
+		resp.Request.Header.Get("Authorization") != "Bearer "+apiKey || otherCredential(resp.Request) {
 		return false
 	}
 	return code == "" || code == "invalid_api_key" || code == "unauthorized"
 }
 
 // requiredScopeOf is the scope that header says the credential lacks, or ""
-// when it names none, or its value is not a plain token or contains apiKey.
+// when it names none, its value does not look like one, or it contains apiKey.
 func requiredScopeOf(header http.Header, apiKey string) string {
-	scope := plainToken(strings.Join(header.Values("X-Fish-Required-Scope"), ", "), codeToken)
+	scope := plainToken(strings.Join(header.Values("X-Fish-Required-Scope"), ", "), scopeToken)
 	if apiKey != "" && strings.Contains(scope, apiKey) {
 		return ""
 	}
@@ -836,11 +833,14 @@ func (e *refusedHandshakeError) Is(target error) bool {
 	return errors.Is(e.api, target)
 }
 
-// A response is untrusted text. Only a short plain token is a code or a trace id;
+// A response is untrusted text. Only a short plain token is a code, a trace id or a scope;
 // anything else counts as not sent.
 var (
 	codeToken    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	traceIDToken = regexp.MustCompile(`^[!-~]{1,128}$`)
+	// A scope is "resource:action", such as "tts:write". An API key or token
+	// has no colon, so one that a server echoes is not taken for a scope.
+	scopeToken = regexp.MustCompile(`^[a-z0-9_.-]{1,32}:[a-z0-9_.-]{1,32}$`)
 )
 
 // plainToken is value when token matches it, else "".

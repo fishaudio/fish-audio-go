@@ -88,6 +88,22 @@ func TestWrongKeyHint_ByCode(t *testing.T) {
 	}
 }
 
+// A one-time token given as the key is not an API key, also when the 401 has
+// no code; and without the request, what was sent is unknown.
+func TestWrongKeyHint_NotForAOneTimeToken(t *testing.T) {
+	server := refusingWith(t, 401, `{"message":"no"}`, nil)
+	for _, p := range keyCalls() {
+		err := p.call(NewClient(WithAPIKey("ek-fish-token"), WithBaseURL(server.URL)), nil)
+		if want := p.prefix + "HTTP 401: no"; err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", p.name, err, want)
+		}
+	}
+	resp := &http.Response{StatusCode: 401, Header: http.Header{}}
+	if err := responseAPIError(resp, []byte(`{"message":"no"}`), nil, "bad-key"); err.Error() != "HTTP 401: no" {
+		t.Errorf("without the request: err = %v", err)
+	}
+}
+
 // When the caller sent a credential of their own, the client's key may not be
 // the one that was refused, so the message does not point to it.
 func TestWrongKeyHint_NotForTheCallersCredential(t *testing.T) {
@@ -148,8 +164,9 @@ func TestMissingScope_NotAdded(t *testing.T) {
 	}{
 		{"no header", "nope", "", 403},
 		{"not a plain token", "nope", "<b>tts write</b>", 403},
-		{"too long", "nope", strings.Repeat("a", 65), 403},
-		{"holds the key", "nope", "x-secret-key", 403},
+		{"too long", "nope", strings.Repeat("a", 33) + ":write", 403},
+		{"another credential", "nope", "0123456789abcdef", 403},
+		{"holds the key", "nope", "secret-key:write", 403},
 		{"named by the reason", "This API key is missing required scope: billing:read.", "billing:read", 403},
 		{"another status", "nope", "tts:write", 400},
 	} {

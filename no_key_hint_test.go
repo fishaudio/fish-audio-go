@@ -25,8 +25,8 @@ func requestOptions(extra http.Header) []RequestOptions {
 		return nil
 	}
 	headers := map[string]string{}
-	for k := range extra {
-		headers[k] = extra.Get(k)
+	for k, v := range extra {
+		headers[k] = v[0]
 	}
 	return []RequestOptions{{AdditionalHeaders: headers}}
 }
