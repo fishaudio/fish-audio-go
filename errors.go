@@ -706,9 +706,10 @@ func hintFor(e *APIError, resp *http.Response) string {
 // saysInvalidKey reports whether the answer, a 401, says that the key is
 // invalid: by its code, or by the text the API has for that ("Invalid CLI
 // access token" is that of client.Agents). Only the answer counts, not what was
-// sent. The text is read from Body, as the key may be masked in Message.
+// sent. Both are read from the answer, as ErrorCode and Message may be without
+// what looks like the key, and ErrorCode without the code of a chunked body.
 func saysInvalidKey(e *APIError) bool {
-	if e.ErrorCode == "invalid_api_key" {
+	if errorCodeOf(e.Header, e.Body) == "invalid_api_key" {
 		return true
 	}
 	text := apiErrorMessage(e.StatusCode, "", e.Body, e.Header, false)
@@ -819,9 +820,9 @@ func (e *refusedHandshakeError) Is(target error) bool {
 var (
 	codeToken    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	traceIDToken = regexp.MustCompile(`^[!-~]{1,128}$`)
-	// A scope is "resource:action", such as "tts:write". An API key or token
-	// has no colon, so one that a server echoes is not taken for a scope.
-	scopeToken = regexp.MustCompile(`^[a-z0-9_.-]{1,32}:[a-z0-9_.-]{1,32}$`)
+	// A scope is two names, such as "tts:write" or "audit_log:read". An API
+	// key or token is longer and has digits, so an echoed one is not a scope.
+	scopeToken = regexp.MustCompile(`^[a-z_]{1,24}:[a-z_]{1,24}$`)
 )
 
 // plainToken is value when token matches it, else "".

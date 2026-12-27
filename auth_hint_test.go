@@ -104,6 +104,40 @@ func TestWrongKeyHint_KeyMaskedInTheText(t *testing.T) {
 	if want := "HTTP 401: Invalid " + redacted + ". " + wrongKeyHint; err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}
+	server = refusingWith(t, 401, `{}`, map[string]string{"x-fish-error-code": "invalid_api_key"})
+	_, err = NewClient(WithAPIKey("api_key"), WithBaseURL(server.URL)).Request(context.Background(), http.MethodGet, "/model", nil)
+	if want := "HTTP 401: Unauthorized. " + wrongKeyHint; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+// A refused handshake whose body has no Content-Length has no ErrorCode; the
+// code in the body still tells an invalid key.
+func TestWrongKeyHint_ChunkedHandshakeRefusal(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(401)
+		w.(http.Flusher).Flush()
+		_, _ = w.Write([]byte(`{"message":"no","reason":"invalid_api_key"}`))
+	}))
+	defer server.Close()
+	for _, p := range keyCalls() {
+		if !strings.Contains(p.name, "WebSocket") && p.name != "Duplex.Converse" {
+			continue
+		}
+		err := p.call(NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL)), nil)
+		if want := p.prefix + "HTTP 401: no. " + wrongKeyHint; err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", p.name, err, want)
+		}
+	}
+}
+
+// Without the request, what was sent is unknown: no sentence says that no key was.
+func TestHint_WithoutTheRequest(t *testing.T) {
+	resp := &http.Response{StatusCode: 401, Header: http.Header{}}
+	if err := responseAPIError(resp, []byte(`{"message":"no"}`), nil); err.Error() != "HTTP 401: no" {
+		t.Errorf("err = %v", err)
+	}
 }
 
 // A 403 that names the required scope in its header has it in the message, on
@@ -141,7 +175,8 @@ func TestMissingScope_NotAdded(t *testing.T) {
 		{"no header", "nope", "", 403},
 		{"not a plain token", "nope", "<b>tts write</b>", 403},
 		{"too long", "nope", strings.Repeat("a", 33) + ":write", 403},
-		{"another credential", "nope", "0123456789abcdef", 403},
+		{"a credential", "nope", "0123456789abcdef0123456789abcdef", 403},
+		{"a credential and an action", "nope", "0123456789abcdef0123456789abcdef:read", 403},
 		{"named by the reason", "This API key is missing required scope: billing:read.", "billing:read", 403},
 		{"another status", "nope", "tts:write", 400},
 	} {
