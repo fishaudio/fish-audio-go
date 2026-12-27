@@ -1233,7 +1233,7 @@ if err != nil {
 
 	switch {
 	case errors.As(err, &authErr):
-		fmt.Println("The API key was refused or is missing:", authErr)
+		fmt.Println("Authentication failed:", authErr)
 	case errors.As(err, &paymentErr):
 		fmt.Println("No API credit for this model, or the key reached its spend limit:", paymentErr)
 	case errors.As(err, &badRequestErr):
