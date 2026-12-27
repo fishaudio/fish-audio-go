@@ -106,7 +106,7 @@ func TestAPIError_ErrorCodeOfARefusedHandshake(t *testing.T) {
 			resp.Header.Set("X-Fish-Error-Code", tc.header)
 		}
 		var apiErr *APIError
-		if err := refusedUpgradeError(resp, tc.body); !errors.As(err, &apiErr) || apiErr.ErrorCode != tc.code || apiErr.Reason != "a_reason" {
+		if err := refusedUpgradeError(resp, tc.body, ""); !errors.As(err, &apiErr) || apiErr.ErrorCode != tc.code || apiErr.Reason != "a_reason" {
 			t.Errorf("%s: %v, ErrorCode %q, want %q", name, err, apiErr.ErrorCode, tc.code)
 		}
 	}
@@ -226,11 +226,11 @@ func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {
 		apiErr.Header.Get("x-fish-trace-id") != "trace-123" {
 		t.Fatalf("errors.As(*APIError) = %v", apiErr)
 	}
-	if got, want := err.Error(), "HTTP 401: Invalid Token"; got != want {
+	if got, want := err.Error(), "HTTP 401: Invalid Token. "+wrongKeyHint; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
 	encoded, jsonErr := json.Marshal(apiErr)
-	if want := `{"StatusCode":401,"Message":"Invalid Token","Body":"{\"status\":401,\"message\":\"Invalid Token\"}"}`; jsonErr != nil || string(encoded) != want {
+	if want := `{"StatusCode":401,"Message":"Invalid Token. ` + wrongKeyHint + `","Body":"{\"status\":401,\"message\":\"Invalid Token\"}"}`; jsonErr != nil || string(encoded) != want {
 		t.Errorf("JSON = %s, %v, want %s", encoded, jsonErr, want)
 	}
 }

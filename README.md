@@ -19,11 +19,13 @@ The official Go library for the [Fish Audio](https://fish.audio/?utm_source=sdk_
 
 ## Install
 
+In a new directory, run `go mod init example.com/hello` first. Then add the SDK:
+
 ```bash
 go get github.com/fishaudio/fish-audio-go
 ```
 
-Requires Go 1.22 or later. In a new directory, run `go mod init example.com/hello` first.
+Requires Go 1.22 or later.
 
 ## Quick start
 
@@ -38,6 +40,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 
@@ -60,6 +63,7 @@ func main() {
 	if err := os.WriteFile("output.mp3", audio, 0644); err != nil {
 		log.Fatal(err)
 	}
+	fmt.Println("Saved output.mp3")
 }
 ```
 

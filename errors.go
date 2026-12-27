@@ -648,55 +648,122 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 // its body. The body gives a code only when its Content-Length shows that it was
 // received whole: gorilla/websocket drops the error of reading a chunked body
 // that was cut.
-func refusedUpgradeError(resp *http.Response, body string) error {
+// apiKey is the client's, for withHint.
+func refusedUpgradeError(resp *http.Response, body, apiKey string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return withNoKeyHint(diagnosed(err, whole, ""), resp)
+	return withHint(diagnosed(err, whole, ""), resp, apiKey)
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
-// readErr is the error that ended the reading, if any.
-func responseAPIError(resp *http.Response, body []byte, readErr error) error {
+// readErr is the error that ended the reading, if any. apiKey is the client's,
+// for withHint.
+func responseAPIError(resp *http.Response, body []byte, readErr error, apiKey string) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return withNoKeyHint(diagnosed(err, readErr == nil, ""), resp)
+	return withHint(diagnosed(err, readErr == nil, ""), resp, apiKey)
 }
 
 // noKeyHint ends the message of a 401 whose request went out without a key.
 const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
 
-// withNoKeyHint is err with noKeyHint at the end of its message when resp is
-// a 401 and no request that led to it carried a credential: the client has no
-// key and the caller sent none of their own. A redirect that dropped the header
-// is not such a case, as the first request had it. Without resp.Request, what
-// was sent is unknown and err is kept.
-func withNoKeyHint(err error, resp *http.Response) error {
+// wrongKeyHint ends the message of a 401 that refused the client's API key.
+const wrongKeyHint = "Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey."
+
+// withHint is err with one sentence at the end of its message that says what
+// to do, when resp has a known remedy: a 401 to a request without a key, a 401
+// that refused apiKey, the client's key, or a 403 that names the scope the
+// credential lacks.
+func withHint(err error, resp *http.Response, apiKey string) error {
 	var e *APIError
-	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil || !errors.As(err, &e) {
+	if resp == nil || !errors.As(err, &e) {
 		return err
+	}
+	hint := ""
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		switch {
+		case sentNoCredential(resp):
+			hint = noKeyHint
+		case refusedKey(resp, e.ErrorCode, apiKey):
+			hint = wrongKeyHint
+		}
+	case http.StatusForbidden:
+		// Not when the API's reason names the scope already.
+		scope := requiredScopeOf(resp.Header, apiKey)
+		if scope != "" && !strings.Contains(e.Message, scope) {
+			hint = "Missing scope: " + scope + "."
+		}
+	}
+	if hint == "" {
+		return err
+	}
+	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
+		e.Message += "."
+	}
+	e.Message += " " + hint
+	return err
+}
+
+// sentNoCredential reports whether no request that led to resp carried a
+// credential: the client has no key and the caller sent none of their own. A
+// redirect that dropped the header is not such a case, as the first request had
+// it. Without resp.Request, what was sent is unknown.
+func sentNoCredential(resp *http.Response) bool {
+	if resp.Request == nil {
+		return false
 	}
 	for req := resp.Request; req != nil; {
 		if carriesCredential(req) {
-			return err
+			return false
 		}
 		if req.Response == nil {
 			break
 		}
 		req = req.Response.Request
 	}
-	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
-		e.Message += "."
+	return true
+}
+
+// refusedKey reports whether resp, a 401, refused apiKey: the request it
+// answers carried that key, not a credential of the caller's own, and code is
+// none or one the API gives a wrong key. Another code has another remedy, such
+// as those of an ek-fish- token given as the key.
+func refusedKey(resp *http.Response, code, apiKey string) bool {
+	if apiKey == "" || resp.Request == nil || resp.Request.Header.Get("Authorization") != "Bearer "+apiKey ||
+		otherCredential(resp.Request) {
+		return false
 	}
-	e.Message += " " + noKeyHint
-	return err
+	return code == "" || code == "invalid_api_key" || code == "unauthorized"
+}
+
+// requiredScopeOf is the scope that header says the credential lacks, or ""
+// when it names none, or its value is not a plain token or contains apiKey.
+func requiredScopeOf(header http.Header, apiKey string) string {
+	scope := plainToken(strings.Join(header.Values("X-Fish-Required-Scope"), ", "), codeToken)
+	if apiKey != "" && strings.Contains(scope, apiKey) {
+		return ""
+	}
+	return scope
 }
 
 // carriesCredential reports whether req has a credential in one of the places
-// the API reads: the Authorization or api-key header, a "bearer, <token>" pair
-// among the WebSocket subprotocols, or the token query parameter.
+// the API reads: the Authorization header, or one of otherCredential's.
 func carriesCredential(req *http.Request) bool {
 	for name, values := range req.Header {
+		if len(values) > 0 && strings.EqualFold(name, "Authorization") {
+			return true
+		}
+	}
+	return otherCredential(req)
+}
+
+// otherCredential reports whether req has a credential in a place that only
+// the caller fills: the api-key header, a "bearer, <token>" pair among the
+// WebSocket subprotocols, or the token query parameter.
+func otherCredential(req *http.Request) bool {
+	for name, values := range req.Header {
 		switch {
-		case len(values) > 0 && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Api-Key")):
+		case len(values) > 0 && strings.EqualFold(name, "Api-Key"):
 			return true
 		case strings.EqualFold(name, "Sec-WebSocket-Protocol"):
 			for _, protocol := range strings.Split(strings.Join(values, ","), ",") {

@@ -1,0 +1,169 @@
+package fishaudio
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// refusingWith answers every request with status, body and header, as the API
+// refuses a key or a scope.
+func refusingWith(t *testing.T, status int, body string, header map[string]string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		for k, v := range header {
+			w.Header().Set(k, v)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// A 401 that refuses the client's key says so in the user's words, on every
+// path, the realtime handshakes included, whichever way the key was given.
+func TestWrongKeyHint_EveryPath(t *testing.T) {
+	body := `{"status":401,"message":"Invalid Token"}`
+	const want = "HTTP 401: Invalid Token. Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey."
+	for _, p := range keyCalls() {
+		for _, from := range []string{"WithAPIKey", "FISH_API_KEY"} {
+			t.Run(p.name+"/"+from, func(t *testing.T) {
+				server := refusingWith(t, 401, body, map[string]string{"x-fish-error-code": "invalid_api_key"})
+				opts := []ClientOption{WithBaseURL(server.URL)}
+				if from == "WithAPIKey" {
+					t.Setenv("FISH_API_KEY", "")
+					opts = append(opts, WithAPIKey("bad-key"))
+				} else {
+					t.Setenv("FISH_API_KEY", "bad-key")
+				}
+				err := p.call(NewClient(opts...), nil)
+				var auth *AuthenticationError
+				if !errors.As(err, &auth) {
+					t.Fatalf("err = %v, want an *AuthenticationError", err)
+				}
+				if err.Error() != p.prefix+want {
+					t.Errorf("Error() = %q\nwant      %q", err.Error(), p.prefix+want)
+				}
+				if auth.StatusCode != 401 || auth.Body != body || auth.ErrorCode != "invalid_api_key" {
+					t.Errorf("fields: status %d, body %q, code %q", auth.StatusCode, auth.Body, auth.ErrorCode)
+				}
+			})
+		}
+	}
+}
+
+// The platform endpoints answer a wrong key without a code or with
+// "unauthorized". A code with another remedy, such as those of a one-time
+// token given as the key, gets no hint.
+func TestWrongKeyHint_ByCode(t *testing.T) {
+	for code, hint := range map[string]bool{
+		"": true, "invalid_api_key": true, "unauthorized": true,
+		"missing_api_key": false, "invalid_ephemeral_token": false, "ephemeral_token_already_used": false,
+		"ephemeral_token_expired": false, "ephemeral_token_not_allowed": false, "account_pending_closure": false,
+	} {
+		for _, in := range []string{"header", "body"} {
+			t.Run(code+" in the "+in, func(t *testing.T) {
+				body, header := `{"message":"no"}`, map[string]string{}
+				if in == "header" && code != "" {
+					header["x-fish-error-code"] = code
+				} else if code != "" {
+					body = `{"message":"no","code":"` + code + `"}`
+				}
+				server := refusingWith(t, 401, body, header)
+				_, err := NewClient(WithAPIKey("bad-key"), WithBaseURL(server.URL)).Account.GetCredits(context.Background(), nil)
+				want := "HTTP 401: no"
+				if hint {
+					want += ". " + wrongKeyHint
+				}
+				if err == nil || err.Error() != want {
+					t.Errorf("err = %v, want %q", err, want)
+				}
+			})
+		}
+	}
+}
+
+// When the caller sent a credential of their own, the client's key may not be
+// the one that was refused, so the message does not point to it.
+func TestWrongKeyHint_NotForTheCallersCredential(t *testing.T) {
+	server := refusingWith(t, 401, `{"message":"Invalid Token"}`, map[string]string{"x-fish-error-code": "invalid_api_key"})
+	for _, p := range keyCalls() {
+		if !p.takes {
+			continue
+		}
+		headers := []http.Header{{"Authorization": {"Bearer callers"}}, {"api-key": {"callers"}}}
+		if strings.Contains(p.name, "WebSocket") || p.name == "Duplex.Converse" {
+			headers = append(headers, http.Header{"Sec-WebSocket-Protocol": {"bearer, ek-fish-token"}})
+		}
+		for _, h := range headers {
+			err := p.call(NewClient(WithAPIKey("the-key"), WithBaseURL(server.URL)), h)
+			if want := p.prefix + "HTTP 401: Invalid Token"; err == nil || err.Error() != want {
+				t.Errorf("%s with %v: err = %v, want %q", p.name, h, err, want)
+			}
+		}
+	}
+	_, err := NewClient(WithAPIKey("the-key"), WithBaseURL(server.URL)).Request(context.Background(), http.MethodPost, "/v1/tts",
+		&RequestParams{Query: map[string]any{"token": "ek-fish-token"}})
+	if err == nil || err.Error() != "HTTP 401: Invalid Token" {
+		t.Errorf("with a token in the query: err = %v", err)
+	}
+}
+
+// A 403 that names the required scope in its header has it in the message, on
+// every path, the realtime handshakes included.
+func TestMissingScope_EveryPath(t *testing.T) {
+	const reason = "this API key or ephemeral token does not have the required scope for this endpoint"
+	body := `{"status":403,"message":"` + reason + `"}`
+	server := refusingWith(t, 403, body, map[string]string{
+		"x-fish-error-code": "insufficient_scope", "x-fish-required-scope": "tts:write"})
+	for _, p := range keyCalls() {
+		t.Run(p.name, func(t *testing.T) {
+			err := p.call(NewClient(WithAPIKey("scoped-key"), WithBaseURL(server.URL)), nil)
+			var denied *PermissionError
+			if !errors.As(err, &denied) {
+				t.Fatalf("err = %v, want a *PermissionError", err)
+			}
+			if want := p.prefix + "HTTP 403: " + reason + ". Missing scope: tts:write."; err.Error() != want {
+				t.Errorf("Error() = %q\nwant      %q", err.Error(), want)
+			}
+			if denied.StatusCode != 403 || denied.Body != body || denied.ErrorCode != "insufficient_scope" ||
+				denied.Header.Get("x-fish-required-scope") != "tts:write" {
+				t.Errorf("fields: status %d, body %q, code %q", denied.StatusCode, denied.Body, denied.ErrorCode)
+			}
+		})
+	}
+}
+
+// The message stays as the API sent it when there is no usable scope in the
+// header, or the reason names it already.
+func TestMissingScope_NotAdded(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, scope string
+		status              int
+	}{
+		{"no header", "nope", "", 403},
+		{"not a plain token", "nope", "<b>tts write</b>", 403},
+		{"too long", "nope", strings.Repeat("a", 65), 403},
+		{"holds the key", "nope", "x-secret-key", 403},
+		{"named by the reason", "This API key is missing required scope: billing:read.", "billing:read", 403},
+		{"another status", "nope", "tts:write", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := map[string]string{}
+			if tc.scope != "" {
+				header["x-fish-required-scope"] = tc.scope
+			}
+			server := refusingWith(t, tc.status, `{"message":"`+tc.reason+`"}`, header)
+			_, err := NewClient(WithAPIKey("secret-key"), WithBaseURL(server.URL)).Account.GetCredits(context.Background(), nil)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != tc.status || apiErr.Message != tc.reason {
+				t.Errorf("err = %v, want the reason %q", err, tc.reason)
+			}
+		})
+	}
+}

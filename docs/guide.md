@@ -6,6 +6,8 @@ Every feature of the SDK with working examples. The [README](https://github.com/
 
 ## Installation
 
+In a new directory, run `go mod init example.com/hello` first. Then add the SDK:
+
 ```bash
 go get github.com/fishaudio/fish-audio-go
 ```
@@ -90,6 +92,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 
@@ -110,6 +113,7 @@ func main() {
 	if err := os.WriteFile("output.mp3", audio, 0644); err != nil {
 		log.Fatal(err)
 	}
+	fmt.Println("Saved output.mp3")
 }
 ```
 
@@ -1279,7 +1283,7 @@ If you reuse a context canceled with `context.WithCancelCause`, check `ctx.Err()
 
 If the SDK's time limit expires while `client.Agents` or `Client.Request` reads a 4xx or 5xx response body, the call reports a timeout. You get an `APIConnectionError` with `Timeout() == true` instead of the HTTP status. HTTP calls to TTS, ASR, Voices and Account still report the status.
 
-`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`. From a JSON body of at most 64 KiB it is the first text among, in order: `message`; `detail`; validation entries, as their location and `msg` (`page_size: Must be at least 1`, the first that fit, then `(and N more)`; numbers in a location as sent; a location longer than 100 characters keeps its end); `detail.message`; `detail.code`; `error`; `code`. Other fields of a validation entry, which may hold your input, are never shown, nor is JSON the SDK does not recognize. A body that is not JSON gives its text, such as a proxy's error page, when the response has exactly one `Content-Type` value, which Go's `mime.ParseMediaType` accepts, of type `text/plain` or `text/html`. Everything else gives the HTTP status text, such as `Bad Request`: JSON with none of those fields, a JSON body over 64 KiB (not read, so the work for a message stays small), text that may be JSON, whole or cut: it starts with `{`, `[` or a quote, or is a number, `true`, `false` or `null` once trimmed (so `[warn] upstream refused` gives the status text, and `429 try again` is shown), another, a missing or a malformed `Content-Type`, and a body that is not clean UTF-8 text. The reason is one line of at most 300 characters. A 401 to a request the SDK sent without a key or token, as from `NewClient()` without `FISH_API_KEY` or `WithAPIKey`, adds `No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey.` after it. (A key that a `WithHTTPClient` transport adds reaches HTTP calls only: a WebSocket goes out without it and gets this sentence.) `Body` holds the response body as received.
+`APIError.Message`, and so the error's text, is the API's own reason, such as `speed must be in [0.5, 2.0]`. From a JSON body of at most 64 KiB it is the first text among, in order: `message`; `detail`; validation entries, as their location and `msg` (`page_size: Must be at least 1`, the first that fit, then `(and N more)`; numbers in a location as sent; a location longer than 100 characters keeps its end); `detail.message`; `detail.code`; `error`; `code`. Other fields of a validation entry, which may hold your input, are never shown, nor is JSON the SDK does not recognize. A body that is not JSON gives its text, such as a proxy's error page, when the response has exactly one `Content-Type` value, which Go's `mime.ParseMediaType` accepts, of type `text/plain` or `text/html`. Everything else gives the HTTP status text, such as `Bad Request`: JSON with none of those fields, a JSON body over 64 KiB (not read, so the work for a message stays small), text that may be JSON, whole or cut: it starts with `{`, `[` or a quote, or is a number, `true`, `false` or `null` once trimmed (so `[warn] upstream refused` gives the status text, and `429 try again` is shown), another, a missing or a malformed `Content-Type`, and a body that is not clean UTF-8 text. The reason is one line of at most 300 characters. A 401 to a request the SDK sent without a key or token, as from `NewClient()` without `FISH_API_KEY` or `WithAPIKey`, adds `No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey.` after it. (A key that a `WithHTTPClient` transport adds reaches HTTP calls only: a WebSocket goes out without it and gets this sentence.) A 401 that refuses the client's API key adds `Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey.`, and a 403 whose `x-fish-required-scope` header names the scope the key or token lacks adds it, such as `Missing scope: tts:write.` `Body` holds the response body as received.
 
 When the server answers a WebSocket upgrade with an HTTP error status (400 or above), `TTS.StreamWebSocket` and `ASR.StreamWebSocket` return an error in which `errors.As` finds the type for that status, as in the table above, built the same way, from the part of the body that was received: at most its first 1,024 bytes. JSON gives a message only if that part is complete, and text gives an excerpt without a character the cut split. Another response that does not upgrade, such as a proxy's `200` or `302`, gives an `APIError` from `ASR.StreamWebSocket` but only a dial error from `TTS.StreamWebSocket`, so `errors.As` finds no `APIError` there.
 

@@ -118,7 +118,7 @@ func (s *DuplexService) Converse(ctx context.Context, audio <-chan []byte, param
 		return nil, err
 	}
 
-	conn, resp, err := dialRealtime(ctx, s.client.baseURL, duplexConversePath, header, opts)
+	conn, resp, err := s.client.dialRealtime(ctx, duplexConversePath, header, opts)
 	if err != nil {
 		return nil, err
 	}
