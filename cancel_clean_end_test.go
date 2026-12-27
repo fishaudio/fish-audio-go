@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -39,6 +40,19 @@ func (b *endsAfterCancelBody) Read(p []byte) (int, error) {
 
 func (b *endsAfterCancelBody) Close() error { return nil }
 
+// A body that is not JSON, such as a proxy's page, is no API error either when
+// the call was canceled while it was read.
+func TestCancel_WhileABodyThatIsNotJSONIsRead(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hc := &http.Client{Transport: endsAfterCancel{"<html>", -1, io.EOF, cancel}}
+	_, err := NewClient(WithAPIKey("k"), WithBaseURL("http://127.0.0.1"), WithHTTPClient(hc)).Account.GetCredits(ctx, nil)
+	var apiErr *APIError
+	if !errors.Is(err, context.Canceled) || errors.As(err, &apiErr) {
+		t.Errorf("error = %v, want the cancellation", err)
+	}
+}
+
 // A response without a Content-Length that ends after the cancellation may be
 // cut, so it is the cancellation, not a success or an API error. One whose
 // Content-Length was reached is whole and stays a success.
@@ -70,6 +84,7 @@ func TestCancel_CleanEndAfterwardsIsNotSuccess(t *testing.T) {
 	}{
 		{"no length", cut, -1, io.EOF, true},
 		{"a gzip body cut short", cut, -1, io.ErrUnexpectedEOF, true},
+		{"a cause that wraps io.ErrUnexpectedEOF", cut, -1, fmt.Errorf("the listener: %w", io.ErrUnexpectedEOF), true},
 		{"length not reached", cut, int64(len(whole)), io.ErrUnexpectedEOF, true},
 		{"length reached", whole, int64(len(whole)), io.EOF, false},
 	} {

@@ -448,7 +448,9 @@ func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 			break
 		}
 		// Read up to the cap, so Body shows the start of the body.
-		_, _ = io.Copy(io.Discard, io.LimitReader(r, maxNotObjectBody))
+		if _, err := io.Copy(io.Discard, io.LimitReader(r, maxNotObjectBody)); err != nil && ctx.Err() != nil {
+			return fmt.Errorf("failed to decode response: %w", err)
+		}
 		return notObject()
 	}
 	if err := json.NewDecoder(r).Decode(result); err != nil {
@@ -488,8 +490,8 @@ func (b *cancelBody) Read(p []byte) (int, error) {
 	}
 	n, err := b.ReadCloser.Read(p)
 	// A body cut short ends with io.ErrUnexpectedEOF, as does a gzip body whose
-	// io.EOF came too early.
-	if err == io.EOF || err == io.ErrUnexpectedEOF { //nolint:errorlint // both come unwrapped
+	// io.EOF came too early; a cause may wrap it.
+	if err == io.EOF || errors.Is(err, io.ErrUnexpectedEOF) { //nolint:errorlint // io.EOF comes unwrapped
 		whole := b.sized && err == io.EOF && context.Cause(b.ctx) != io.EOF //nolint:errorlint // as above
 		if b.ctx.Err() != nil && !whole {
 			err = b.ctx.Err()
