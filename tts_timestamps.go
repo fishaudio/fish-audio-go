@@ -178,7 +178,7 @@ func (s *TTSService) StreamWithTimestamps(ctx context.Context, params *StreamPar
 	if err := checkEventStream(resp, cancel); err != nil {
 		return nil, err
 	}
-	return &TTSTimestampStream{Header: resp.Header, body: resp.Body, ctx: ctx, cancel: cancel}, nil
+	return &TTSTimestampStream{Header: resp.Header, body: newCancelBody(ctx, resp), ctx: ctx, cancel: cancel}, nil
 }
 
 // checkEventStream returns an *APIError, and closes the body unread, when a

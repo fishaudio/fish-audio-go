@@ -421,8 +421,13 @@ const maxNotObjectBody = 64 << 10
 // body holds no result. The body is read only until that is known.
 func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 	seen := &cappedBuffer{limit: maxNotObjectBody}
-	r := bufio.NewReader(io.TeeReader(newCancelBody(ctx, resp), seen))
+	body := newCancelBody(ctx, resp)
+	r := bufio.NewReader(io.TeeReader(body, seen))
 	notObject := func() error {
+		// Once the call is over, the body may be cut: that is not the API's mistake.
+		if err := body.over(); err != nil {
+			return fmt.Errorf("failed to decode response: %w", err)
+		}
 		err := &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    "the response body is not a JSON object",
@@ -448,9 +453,7 @@ func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 			break
 		}
 		// Read up to the cap, so Body shows the start of the body.
-		if _, err := io.Copy(io.Discard, io.LimitReader(r, maxNotObjectBody)); err != nil && ctx.Err() != nil {
-			return fmt.Errorf("failed to decode response: %w", err)
-		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(r, maxNotObjectBody))
 		return notObject()
 	}
 	if err := json.NewDecoder(r).Decode(result); err != nil {
@@ -463,25 +466,42 @@ func decodeObject(ctx context.Context, resp *http.Response, result any) error {
 	return nil
 }
 
-// cancelBody is a response body whose end is never a cancellation. A body that
-// ends once its context is done may be cut, although the end looks regular:
+// cancelBody is a response body whose end is never that of its context. A body
+// that ends once the call was canceled or timed out may be cut, although the end
+// looks regular:
 //   - A server that sees the client leave may still end its response in good
 //     order before the connection is gone. Only a Content-Length tells such a
 //     body from a whole one.
 //   - From Go 1.23, net/http returns the cause of a canceled context from a
 //     body read, and the cause may be io.EOF.
 //
-// Such a read returns ctx.Err() instead, which does not match io.EOF. An end
-// that was read before the cancellation stays the end.
+// Such a read returns the context's error instead, which does not match io.EOF.
+// An end that was read before the cancellation stays the end. The body of an
+// error status keeps its regular end, as the status is reported in any case.
 type cancelBody struct {
 	io.ReadCloser
-	ctx   context.Context
-	sized bool  // the response has a Content-Length: io.EOF comes only once it is reached
-	end   error // what the read that ended the body returned
+	ctx     context.Context
+	request context.Context // ends also with the Timeout of the http.Client
+	result  bool            // a success status, whose body must be whole
+	sized   bool            // has a Content-Length: io.EOF comes only once it is reached
+	end     error           // what the read that ended the body returned
 }
 
 func newCancelBody(ctx context.Context, resp *http.Response) *cancelBody {
-	return &cancelBody{ReadCloser: resp.Body, ctx: ctx, sized: resp.ContentLength >= 0}
+	b := &cancelBody{ReadCloser: resp.Body, ctx: ctx, request: ctx,
+		result: resp.StatusCode >= 200 && resp.StatusCode < 300, sized: resp.ContentLength >= 0}
+	if resp.Request != nil {
+		b.request = resp.Request.Context()
+	}
+	return b
+}
+
+// over is the error of the call's context, or of its time limit, once done.
+func (b *cancelBody) over() error {
+	if err := b.ctx.Err(); err != nil {
+		return err
+	}
+	return b.request.Err()
 }
 
 func (b *cancelBody) Read(p []byte) (int, error) {
@@ -490,11 +510,11 @@ func (b *cancelBody) Read(p []byte) (int, error) {
 	}
 	n, err := b.ReadCloser.Read(p)
 	// A body cut short ends with io.ErrUnexpectedEOF, as does a gzip body whose
-	// io.EOF came too early; a cause may wrap it.
-	if err == io.EOF || errors.Is(err, io.ErrUnexpectedEOF) { //nolint:errorlint // io.EOF comes unwrapped
-		whole := b.sized && err == io.EOF && context.Cause(b.ctx) != io.EOF //nolint:errorlint // as above
-		if b.ctx.Err() != nil && !whole {
-			err = b.ctx.Err()
+	// io.EOF came too early.
+	if err == io.EOF || err == io.ErrUnexpectedEOF { //nolint:errorlint // both come unwrapped
+		mayBeCut := b.result && (err != io.EOF || !b.sized)                                //nolint:errorlint // as above
+		if over := b.over(); over != nil && (mayBeCut || context.Cause(b.ctx) == io.EOF) { //nolint:errorlint // as above
+			err = over
 		}
 		b.end = err
 	}
