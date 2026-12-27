@@ -721,12 +721,10 @@ func sentNoCredential(resp *http.Response) bool {
 	return true
 }
 
-// keyRefusal matches the texts with which the API refuses a key where it sends
-// no code of its own for that: "Invalid token", "Invalid CLI access token",
-// "Token expired", "API key is disabled", "CLI device key revoked" and "This
-// endpoint requires a Fish Audio API key.".
+// keyRefusal matches the whole texts with which the API refuses a key where it
+// sends no code of its own for that.
 var keyRefusal = regexp.MustCompile(`(?i)^(invalid (cli access )?token|token expired|api key is disabled|` +
-	`cli device key revoked|this endpoint requires an? (fish audio )?api key)\b`)
+	`cli device key revoked|this endpoint requires (a fish audio api key|an api key with the [a-z_:]+ scope))\.?$`)
 
 // refusedKey reports whether resp, the 401 of e, refused apiKey: the request it
 // answers carried that key alone, not a credential of the caller's own, and the
