@@ -59,14 +59,16 @@ func get(t *testing.T, client *Client) error {
 
 const (
 	shortTimeout = 50 * time.Millisecond
-	slowAnswer   = 2 * time.Second        // never reached by a request that should time out
+	slowAnswer   = time.Minute            // never reached by a request that should time out
 	quickAnswer  = 150 * time.Millisecond // longer than shortTimeout
 )
 
 // The caller's own client is used as given: its timeout applies, the request
-// goes through its transport, and the client is not modified.
+// goes through its transport, and the client is not modified. The timeout also
+// covers connecting, so on a slow machine it can end the request before the
+// handler runs: only the transport must have seen it.
 func TestWithHTTPClient_KeepsItsTimeout(t *testing.T) {
-	server, reached := timeoutServer(t, slowAnswer)
+	server, _ := timeoutServer(t, slowAnswer)
 	transport := &countingTransport{}
 	own := &http.Client{Timeout: shortTimeout, Transport: transport}
 	client := NewClient(WithAPIKey("k"), WithBaseURL(server.URL), WithHTTPClient(own))
@@ -80,8 +82,8 @@ func TestWithHTTPClient_KeepsItsTimeout(t *testing.T) {
 	if err := get(t, client); !isTimeout(err) {
 		t.Fatalf("doRequest() error = %v, want a client timeout", err)
 	}
-	if reached.Load() != 1 || transport.n.Load() != 1 {
-		t.Errorf("handler saw %d requests, transport %d; want 1 and 1", reached.Load(), transport.n.Load())
+	if transport.n.Load() != 1 {
+		t.Errorf("transport saw %d requests, want 1", transport.n.Load())
 	}
 }
 
@@ -167,8 +169,12 @@ func TestWithHTTPClient_WithTimeout(t *testing.T) {
 				if !tc.wantError && err != nil {
 					t.Fatalf("doRequest() error = %v, want nil", err)
 				}
-				if reached.Load() != 1 || transport.n.Load() != 1 {
-					t.Errorf("handler saw %d requests, transport %d; want 1 and 1", reached.Load(), transport.n.Load())
+				if transport.n.Load() != 1 {
+					t.Errorf("transport saw %d requests, want 1", transport.n.Load())
+				}
+				// A request that times out may end before the handler runs.
+				if !tc.wantError && reached.Load() != 1 {
+					t.Errorf("handler saw %d requests, want 1", reached.Load())
 				}
 			})
 		}
