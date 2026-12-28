@@ -105,8 +105,8 @@ func TestStreamWebSocket_RefusedHandshake(t *testing.T) {
 	if got := errors.Unwrap(err); got != websocket.ErrBadHandshake {
 		t.Errorf("errors.Unwrap = %v, want websocket.ErrBadHandshake", got)
 	}
-	// The text starts as before and ends with the API's reason.
-	if got, want := err.Error(), "websocket dial failed: websocket: bad handshake: HTTP 401: Invalid Token"; got != want {
+	// The text starts as before, then has the API's reason and what to do.
+	if got, want := err.Error(), "websocket dial failed: websocket: bad handshake: HTTP 401: Invalid Token. "+wrongKeyHint; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }

@@ -651,43 +651,114 @@ func newHandshakeAPIError(statusCode int, status, body string, header http.Heade
 func refusedUpgradeError(resp *http.Response, body string) error {
 	err := newHandshakeAPIError(resp.StatusCode, resp.Status, body, resp.Header)
 	whole := resp.ContentLength == int64(len(body)) && len(body) < handshakeBodyLimit
-	return withNoKeyHint(diagnosed(err, whole, ""), resp)
+	return withHint(diagnosed(err, whole, ""), resp)
 }
 
 // responseAPIError is newAPIError for resp and what was read of its body;
 // readErr is the error that ended the reading, if any.
 func responseAPIError(resp *http.Response, body []byte, readErr error) error {
 	err := newAPIError(resp.StatusCode, resp.Status, string(body), resp.Header)
-	return withNoKeyHint(diagnosed(err, readErr == nil, ""), resp)
+	return withHint(diagnosed(err, readErr == nil, ""), resp)
 }
 
 // noKeyHint ends the message of a 401 whose request went out without a key.
 const noKeyHint = "No API key was sent: export FISH_API_KEY or pass fishaudio.WithAPIKey."
 
-// withNoKeyHint is err with noKeyHint at the end of its message when resp is
-// a 401 and no request that led to it carried a credential: the client has no
-// key and the caller sent none of their own. A redirect that dropped the header
-// is not such a case, as the first request had it. Without resp.Request, what
-// was sent is unknown and err is kept.
-func withNoKeyHint(err error, resp *http.Response) error {
+// wrongKeyHint ends the message of a 401 with which the API refused a key.
+const wrongKeyHint = "Check your API key, set with FISH_API_KEY or fishaudio.WithAPIKey."
+
+// withHint is err, the error of resp, with one sentence at the end of its
+// message that says what to do, if hintFor has one.
+func withHint(err error, resp *http.Response) error {
 	var e *APIError
-	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil || !errors.As(err, &e) {
+	if errors.As(err, &e) {
+		err = addHint(err, hintFor(e, resp))
+	}
+	return err
+}
+
+// addHint puts hint, if any, at the end of the message of the *APIError in err,
+// and of the text that redact shows in its place.
+func addHint(err error, hint string) error {
+	if hint == "" {
 		return err
+	}
+	var e *APIError
+	if errors.As(err, &e) {
+		e.Message = withSentence(e.Message, hint)
+	}
+	var r *redactedError
+	if errors.As(err, &r) {
+		r.msg = withSentence(r.msg, hint)
+	}
+	return err
+}
+
+func withSentence(message, sentence string) string {
+	if last, _ := utf8.DecodeLastRuneInString(message); !strings.ContainsRune(".!?…。！？", last) {
+		message += "."
+	}
+	return message + " " + sentence
+}
+
+// hintFor is the remedy for a 401 that says the key is invalid, any other 401 to
+// a request without a key, and a 403 whose header names the scope that is
+// missing, unless the answer's text names it already; else "".
+func hintFor(e *APIError, resp *http.Response) string {
+	switch e.StatusCode {
+	case http.StatusUnauthorized:
+		if saysInvalidKey(e) {
+			return wrongKeyHint
+		}
+		if sentNoCredential(resp) {
+			return noKeyHint
+		}
+	case http.StatusForbidden:
+		scope := plainToken(strings.Join(e.Header.Values("X-Fish-Required-Scope"), ", "), scopeToken)
+		if scope != "" && !strings.Contains(answerText(e), scope) {
+			return "Missing scope: " + scope + "."
+		}
+	}
+	return ""
+}
+
+// saysInvalidKey reports whether the answer, a 401, says that the key is
+// invalid: by its code, or by the text the API has for that ("Invalid CLI
+// access token" is that of client.Agents). Only the answer counts, not what was
+// sent. Both are read from the answer, as ErrorCode and Message may be without
+// what looks like the key, and ErrorCode without the code of a chunked body.
+func saysInvalidKey(e *APIError) bool {
+	if errorCodeOf(e.Header, e.Body) == "invalid_api_key" {
+		return true
+	}
+	text := answerText(e)
+	return strings.EqualFold(text, "Invalid token") || strings.EqualFold(text, "Invalid CLI access token")
+}
+
+// answerText is the text of the answer, also where Message is without what looks
+// like the key.
+func answerText(e *APIError) string {
+	return apiErrorMessage(e.StatusCode, "", e.Body, e.Header, false)
+}
+
+// sentNoCredential reports whether no request that led to resp carried a
+// credential: the client has no key and the caller sent none of their own. A
+// redirect that dropped the header is not such a case, as the first request had
+// it. Without resp.Request, what was sent is unknown.
+func sentNoCredential(resp *http.Response) bool {
+	if resp == nil || resp.Request == nil {
+		return false
 	}
 	for req := resp.Request; req != nil; {
 		if carriesCredential(req) {
-			return err
+			return false
 		}
 		if req.Response == nil {
 			break
 		}
 		req = req.Response.Request
 	}
-	if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
-		e.Message += "."
-	}
-	e.Message += " " + noKeyHint
-	return err
+	return true
 }
 
 // carriesCredential reports whether req has a credential in one of the places
@@ -769,11 +840,14 @@ func (e *refusedHandshakeError) Is(target error) bool {
 	return errors.Is(e.api, target)
 }
 
-// A response is untrusted text. Only a short plain token is a code or a trace id;
+// A response is untrusted text. Only a short plain token is a code, a trace id or a scope;
 // anything else counts as not sent.
 var (
 	codeToken    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	traceIDToken = regexp.MustCompile(`^[!-~]{1,128}$`)
+	// A scope is two names, such as "tts:write" or "audit_log:read". An API
+	// key or token is longer and has digits, so an echoed one is not a scope.
+	scopeToken = regexp.MustCompile(`^[a-z_]{1,24}:[a-z_]{1,24}$`)
 )
 
 // plainToken is value when token matches it, else "".

@@ -212,7 +212,7 @@ func TestAPIError_NotAnErrorStatusFillsOnlyTheNewFields(t *testing.T) {
 }
 
 // Code written before TraceID and ErrorCode: the types it matches, the fields
-// it reads and the JSON it logs are unchanged.
+// it reads and the shape of the JSON it logs are unchanged.
 func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(refusingServer(t).URL))
 	_, err := client.TTS.Convert(context.Background(), &ConvertParams{Text: "hi"})
@@ -226,11 +226,11 @@ func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {
 		apiErr.Header.Get("x-fish-trace-id") != "trace-123" {
 		t.Fatalf("errors.As(*APIError) = %v", apiErr)
 	}
-	if got, want := err.Error(), "HTTP 401: Invalid Token"; got != want {
+	if got, want := err.Error(), "HTTP 401: Invalid Token. "+wrongKeyHint; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
 	encoded, jsonErr := json.Marshal(apiErr)
-	if want := `{"StatusCode":401,"Message":"Invalid Token","Body":"{\"status\":401,\"message\":\"Invalid Token\"}"}`; jsonErr != nil || string(encoded) != want {
+	if want := `{"StatusCode":401,"Message":"Invalid Token. ` + wrongKeyHint + `","Body":"{\"status\":401,\"message\":\"Invalid Token\"}"}`; jsonErr != nil || string(encoded) != want {
 		t.Errorf("JSON = %s, %v, want %s", encoded, jsonErr, want)
 	}
 }
