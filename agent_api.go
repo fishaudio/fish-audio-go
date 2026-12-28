@@ -480,7 +480,10 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
 		err := buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
-		a.hint = hintFor(err, resp)
+		var e *APIError
+		if errors.As(err, &e) {
+			a.hint = hintFor(e, resp)
+		}
 		return 0, nil, nil, diagnosed(err, readErr == nil, c.apiKey)
 	}
 	if readErr != nil {
