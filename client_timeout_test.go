@@ -12,19 +12,18 @@ import (
 	"time"
 )
 
-// countingTransport counts the requests that pass through it and keeps the time
-// the last one had left, zero for a request without a deadline.
+// countingTransport counts the requests that pass through it. Of the last one it
+// keeps the arrival time and the deadline, zero without one; read them after the
+// call returned.
 type countingTransport struct {
-	n    atomic.Int32
-	left atomic.Int64
+	n                 atomic.Int32
+	arrived, deadline time.Time
 }
 
 func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.n.Add(1)
-	c.left.Store(0)
-	if deadline, ok := r.Context().Deadline(); ok {
-		c.left.Store(int64(time.Until(deadline)))
-	}
+	c.arrived = time.Now()
+	c.deadline, _ = r.Context().Deadline()
 	return http.DefaultTransport.RoundTrip(r)
 }
 
@@ -56,19 +55,22 @@ func isTimeout(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-// checkTimedOut checks a request that must have ended by shortTimeout. The
-// timeout also covers connecting, so on a slow machine it can end the request
-// before the server's handler runs: the request is checked at the transport.
-func checkTimedOut(t *testing.T, err error, transport *countingTransport) {
+// checkTimesOut sends a request that must end by shortTimeout. The timeout also
+// covers connecting, so on a slow machine it can end the request before the
+// server's handler runs: the request and its deadline are checked at the
+// transport.
+func checkTimesOut(t *testing.T, client *Client, transport *countingTransport) {
 	t.Helper()
-	if !isTimeout(err) {
+	start := time.Now()
+	if err := get(t, client); !isTimeout(err) {
 		t.Fatalf("doRequest() error = %v, want a client timeout", err)
 	}
 	if n := transport.n.Load(); n != 1 {
 		t.Errorf("transport saw %d requests, want 1", n)
 	}
-	if left := time.Duration(transport.left.Load()); left == 0 || left > shortTimeout {
-		t.Errorf("request had %v left at the transport, want a deadline within %v", left, shortTimeout)
+	// The timeout started after start and before the transport was called.
+	if d := transport.deadline; d.Before(start.Add(shortTimeout)) || d.After(transport.arrived.Add(shortTimeout)) {
+		t.Errorf("request deadline is %v after the start, want %v", d.Sub(start), shortTimeout)
 	}
 }
 
@@ -101,7 +103,7 @@ func TestWithHTTPClient_KeepsItsTimeout(t *testing.T) {
 	if client.httpClient != own {
 		t.Error("a client with its own Timeout is not used as given")
 	}
-	checkTimedOut(t, get(t, client), transport)
+	checkTimesOut(t, client, transport)
 }
 
 // A client without a Timeout keeps the SDK's 240s protection: the SDK uses a
@@ -179,12 +181,11 @@ func TestWithHTTPClient_WithTimeout(t *testing.T) {
 				if client.httpClient.Timeout != tc.timeout {
 					t.Errorf("SDK client Timeout = %v, want %v", client.httpClient.Timeout, tc.timeout)
 				}
-				err := get(t, client)
 				if tc.wantError {
-					checkTimedOut(t, err, transport)
+					checkTimesOut(t, client, transport)
 					return
 				}
-				if err != nil {
+				if err := get(t, client); err != nil {
 					t.Fatalf("doRequest() error = %v, want nil", err)
 				}
 				if reached.Load() != 1 || transport.n.Load() != 1 {
