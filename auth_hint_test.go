@@ -92,6 +92,13 @@ func TestWrongKeyHint_ByAnswer(t *testing.T) {
 			if err == nil || err.Error() != want {
 				t.Errorf("%s, code %q: err = %v, want %q", p.name, tc.code, err, want)
 			}
+			// What was sent does not matter: the answer is the same without a key.
+			if tc.hint {
+				err = p.call(NewClient(WithBaseURL(server.URL)), nil)
+				if err == nil || err.Error() != want {
+					t.Errorf("%s without a key, code %q: err = %v, want %q", p.name, tc.code, err, want)
+				}
+			}
 		}
 	}
 }

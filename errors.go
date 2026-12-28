@@ -682,21 +682,21 @@ func withHint(err error, resp *http.Response) error {
 	return err
 }
 
-// hintFor is the remedy for a 401 to a request without a key, a 401 that says
-// the key is invalid, and a 403 whose header names the scope that is missing,
-// unless the message of e names it already; else "".
+// hintFor is the remedy for a 401 that says the key is invalid, any other 401 to
+// a request without a key, and a 403 whose header names the scope that is
+// missing, unless the answer's text names it already; else "".
 func hintFor(e *APIError, resp *http.Response) string {
 	switch e.StatusCode {
 	case http.StatusUnauthorized:
-		if sentNoCredential(resp) {
-			return noKeyHint
-		}
 		if saysInvalidKey(e) {
 			return wrongKeyHint
 		}
+		if sentNoCredential(resp) {
+			return noKeyHint
+		}
 	case http.StatusForbidden:
 		scope := plainToken(strings.Join(e.Header.Values("X-Fish-Required-Scope"), ", "), scopeToken)
-		if scope != "" && !strings.Contains(e.Message, scope) {
+		if scope != "" && !strings.Contains(answerText(e), scope) {
 			return "Missing scope: " + scope + "."
 		}
 	}
@@ -712,8 +712,14 @@ func saysInvalidKey(e *APIError) bool {
 	if errorCodeOf(e.Header, e.Body) == "invalid_api_key" {
 		return true
 	}
-	text := apiErrorMessage(e.StatusCode, "", e.Body, e.Header, false)
+	text := answerText(e)
 	return strings.EqualFold(text, "Invalid token") || strings.EqualFold(text, "Invalid CLI access token")
+}
+
+// answerText is the text of the answer, also where Message is without what looks
+// like the key.
+func answerText(e *APIError) string {
+	return apiErrorMessage(e.StatusCode, "", e.Body, e.Header, false)
 }
 
 // sentNoCredential reports whether no request that led to resp carried a
@@ -721,7 +727,7 @@ func saysInvalidKey(e *APIError) bool {
 // redirect that dropped the header is not such a case, as the first request had
 // it. Without resp.Request, what was sent is unknown.
 func sentNoCredential(resp *http.Response) bool {
-	if resp.Request == nil {
+	if resp == nil || resp.Request == nil {
 		return false
 	}
 	for req := resp.Request; req != nil; {
