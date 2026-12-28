@@ -670,22 +670,42 @@ const wrongKeyHint = "Check your API key, set with FISH_API_KEY or fishaudio.Wit
 // withHint is err, the error of resp, with one sentence at the end of its
 // message that says what to do, if hintFor has one.
 func withHint(err error, resp *http.Response) error {
+	return addHint(err, hintFor(err, resp))
+}
+
+// addHint puts hint, if any, at the end of the message of the *APIError in err,
+// and of the text that redact shows in its place.
+func addHint(err error, hint string) error {
+	if hint == "" {
+		return err
+	}
 	var e *APIError
 	if errors.As(err, &e) {
-		if hint := hintFor(e, resp); hint != "" {
-			if last, _ := utf8.DecodeLastRuneInString(e.Message); !strings.ContainsRune(".!?…。！？", last) {
-				e.Message += "."
-			}
-			e.Message += " " + hint
-		}
+		e.Message = withSentence(e.Message, hint)
+	}
+	var r *redactedError
+	if errors.As(err, &r) {
+		r.msg = withSentence(r.msg, hint)
 	}
 	return err
 }
 
+func withSentence(message, sentence string) string {
+	if last, _ := utf8.DecodeLastRuneInString(message); !strings.ContainsRune(".!?…。！？", last) {
+		message += "."
+	}
+	return message + " " + sentence
+}
+
 // hintFor is the remedy for a 401 that says the key is invalid, any other 401 to
 // a request without a key, and a 403 whose header names the scope that is
-// missing, unless the answer's text names it already; else "".
-func hintFor(e *APIError, resp *http.Response) string {
+// missing, unless the answer's text names it already; else "". err is the error
+// of resp.
+func hintFor(err error, resp *http.Response) string {
+	var e *APIError
+	if !errors.As(err, &e) {
+		return ""
+	}
 	switch e.StatusCode {
 	case http.StatusUnauthorized:
 		if saysInvalidKey(e) {

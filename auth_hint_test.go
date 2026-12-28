@@ -3,6 +3,7 @@ package fishaudio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,6 +116,42 @@ func TestWrongKeyHint_KeyMaskedInTheText(t *testing.T) {
 	server = refusingWith(t, 401, `{}`, map[string]string{"x-fish-error-code": "invalid_api_key"})
 	_, err = NewClient(WithAPIKey("api_key"), WithBaseURL(server.URL)).Request(context.Background(), http.MethodGet, "/model", nil)
 	if want := "HTTP 401: Unauthorized. " + wrongKeyHint; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+// The key is masked in the API's text only, never in the SDK's own sentence:
+// also not for WithAPIKey("FISH_API_KEY"), the variable's name instead of its
+// value. err and the *APIError in it say the same.
+func TestHint_NeverMasked(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, key, reason, text, hint string
+		status                        int
+	}{
+		{"the variable's name", "FISH_API_KEY", "Invalid token", "Invalid token", wrongKeyHint, 401},
+		{"the option's name", "fishaudio.WithAPIKey", "Invalid token", "Invalid token", wrongKeyHint, 401},
+		{"a word of it", "key", "Invalid token", "Invalid token", wrongKeyHint, 401},
+		{"echoed by the API", "FISH_API_KEY", "bad key FISH_API_KEY", "bad key " + redacted, wrongKeyHint, 401},
+		{"a word of the scope", "tts", "nope", "nope", "Missing scope: tts:write.", 403},
+	} {
+		server := refusingWith(t, tc.status, `{"message":"`+tc.reason+`"}`, map[string]string{
+			"x-fish-error-code": "invalid_api_key", "x-fish-required-scope": "tts:write"})
+		client := NewClient(WithAPIKey(tc.key), WithBaseURL(server.URL))
+		_, request := client.Request(ctx, http.MethodGet, "/model", nil)
+		_, agents := client.Agents.Get(ctx, "a1")
+		for call, err := range map[string]error{"Request": request, "Agents.Get": agents} {
+			want := fmt.Sprintf("HTTP %d: %s. %s", tc.status, tc.text, tc.hint)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || err.Error() != want || apiErr.Error() != want {
+				t.Errorf("%s, %s: err = %v, APIError = %v, want %q", tc.name, call, err, apiErr, want)
+			}
+		}
+	}
+	// A key that is in the text before the reason is still masked there, and the hint is kept.
+	server := refusingWith(t, 401, `{"message":"Invalid token"}`, nil)
+	_, err := NewClient(WithAPIKey("HTTP"), WithBaseURL(server.URL)).Request(ctx, http.MethodGet, "/model", nil)
+	if want := redacted + " 401: Invalid token. " + wrongKeyHint; err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}
 }

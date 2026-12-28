@@ -295,14 +295,16 @@ func isObject(body []byte) bool {
 // exchange sends op, again when its retry class and the answer allow it,
 // and returns the status, headers and body of a success.
 func (c *Client) exchange(ctx context.Context, op *operation, o callOptions) (int, http.Header, []byte, error) {
-	status, header, body, err := c.exchangeOnce(ctx, op, o)
+	var hint string
+	status, header, body, err := c.exchangeOnce(ctx, op, o, &hint)
 	if err != nil {
-		return 0, nil, nil, c.redact(err)
+		// The hint is the SDK's own text: it comes after the key is masked.
+		return 0, nil, nil, addHint(c.redact(err), hint)
 	}
 	return status, header, body, nil
 }
 
-func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions) (int, http.Header, []byte, error) {
+func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions, hint *string) (int, http.Header, []byte, error) {
 	path, err := fillPath(op)
 	if err != nil {
 		return 0, nil, nil, err
@@ -345,6 +347,7 @@ func (c *Client) exchangeOnce(ctx context.Context, op *operation, o callOptions)
 		status, header, data, err = a.do(ctx)
 		return err
 	})
+	*hint = a.hint
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -396,11 +399,14 @@ type attempt struct {
 	// mayHaveReached is whether an attempt so far may have reached the
 	// API: it got an answer, or failed after its request was written.
 	mayHaveReached bool
+	// hint is what to do about the error of the last attempt, if anything.
+	hint string
 }
 
 // do sends one attempt and reads its whole response within one deadline.
 func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 	c, op := a.client, a.op
+	a.hint = ""
 	limit := a.options.timeout
 	if limit == 0 && c.timeout > 0 {
 		limit = max(c.timeout, op.timeout)
@@ -474,7 +480,8 @@ func (a *attempt) do(ctx context.Context) (int, http.Header, []byte, error) {
 		// The status is known, so it is reported, also when its body
 		// could not be read to the end.
 		err := buildAPIError(resp.StatusCode, resp.Status, string(data), resp.Header, false, c.apiKey)
-		return 0, nil, nil, withHint(diagnosed(err, readErr == nil, c.apiKey), resp)
+		a.hint = hintFor(err, resp)
+		return 0, nil, nil, diagnosed(err, readErr == nil, c.apiKey)
 	}
 	if readErr != nil {
 		return 0, nil, nil, a.failure(ctx, attemptCtx, limit, readErr)
