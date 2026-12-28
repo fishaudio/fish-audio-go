@@ -58,8 +58,9 @@ func TestWrongKeyHint_EveryPath(t *testing.T) {
 }
 
 // Only what the API answers decides: its code, or its text for an invalid key.
-// Every other 401 keeps the API's text alone, on every path.
+// Every other 401 to a request with a key keeps the API's text alone, on every path.
 func TestWrongKeyHint_ByAnswer(t *testing.T) {
+	t.Setenv("FISH_API_KEY", "")
 	for _, tc := range []struct {
 		reason, code string
 		hint         bool
@@ -118,8 +119,8 @@ func TestWrongKeyHint_KeyMaskedInTheText(t *testing.T) {
 	}
 }
 
-// A refused handshake whose body has no Content-Length has no ErrorCode; the
-// code in the body still tells an invalid key.
+// A refused handshake whose body has no Content-Length has no ErrorCode from the
+// body; the code there still tells an invalid key.
 func TestWrongKeyHint_ChunkedHandshakeRefusal(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

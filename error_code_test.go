@@ -212,7 +212,7 @@ func TestAPIError_NotAnErrorStatusFillsOnlyTheNewFields(t *testing.T) {
 }
 
 // Code written before TraceID and ErrorCode: the types it matches, the fields
-// it reads and the JSON it logs are unchanged.
+// it reads and the shape of the JSON it logs are unchanged.
 func TestAPIError_CallingCodeFromBeforeStillWorks(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"), WithBaseURL(refusingServer(t).URL))
 	_, err := client.TTS.Convert(context.Background(), &ConvertParams{Text: "hi"})
