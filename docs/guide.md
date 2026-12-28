@@ -245,7 +245,7 @@ if d, ok := result.Duration.Get(); ok {
 ```
 
 - `Start` and `End` are seconds from the start of `result.Audio`, also for long text that is generated in several chunks.
-- A segment is usually one word without punctuation; text without spaces, such as Chinese, comes one character per segment. When the API cannot time the text (only punctuation, or a sound tag such as `[sigh]`), the audio is complete but `Segments` is empty and `Duration` is absent.
+- A segment is usually one word without punctuation; text without spaces, such as Chinese, comes one character per segment. When the API cannot time the text (only a sound tag such as `[sigh]`), the audio is complete but `Segments` is empty and `Duration` is absent.
 
 To use audio and timings while they arrive, call `StreamWithTimestamps`. Each event carries the next piece of audio in `Event().Audio`, which can be empty, and `Segments()` returns the timings received so far:
 
