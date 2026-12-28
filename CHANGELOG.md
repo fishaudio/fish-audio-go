@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.18.1](https://github.com/fishaudio/fish-audio-go/compare/v1.18.0...v1.18.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* a call canceled while its answer is read never returns a cut answer as success ([#139](https://github.com/fishaudio/fish-audio-go/issues/139)) ([592218a](https://github.com/fishaudio/fish-audio-go/commit/592218aa8e6d691281ceca914166b415dae9de9e))
+* a refused API key and a missing scope say so in the error ([#138](https://github.com/fishaudio/fish-audio-go/issues/138)) ([b2bf941](https://github.com/fishaudio/fish-audio-go/commit/b2bf941e771f02c480aab071c555dee72eb9bbec))
+* Speed no longer drops the volume of Config.Prosody ([#140](https://github.com/fishaudio/fish-audio-go/issues/140)) ([b57a2b8](https://github.com/fishaudio/fish-audio-go/commit/b57a2b886dccb8fa999647fd14ebec5ba666733a))
+
 ## [1.18.0](https://github.com/fishaudio/fish-audio-go/compare/v1.17.0...v1.18.0) (2026-12-24)
 
 
