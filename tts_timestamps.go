@@ -63,9 +63,9 @@ type TTSTimestampEvent struct {
 
 // TTSTimestampResult is the complete audio and the timing of its text.
 //
-// The API cannot always time the text, for example text that is only
-// punctuation or a sound tag such as "[sigh]": the audio is complete then
-// too, but Segments is empty and Duration is absent.
+// The API cannot always time the text, for example text that is only a sound
+// tag such as "[sigh]": the audio is complete then too, but Segments is empty
+// and Duration is absent.
 type TTSTimestampResult struct {
 	// Audio is the complete audio.
 	Audio []byte
