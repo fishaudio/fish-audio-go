@@ -234,6 +234,22 @@ func TestTTSService_BuildRequest_WithReferences(t *testing.T) {
 	}
 }
 
+// Speed replaces the speed of Config.Prosody and keeps its volume, and does not
+// change the caller's config.
+func TestTTSService_BuildRequest_SpeedKeepsConfigVolume(t *testing.T) {
+	for _, base := range []Prosody{{Volume: 5}, {Speed: 0.8, Volume: 5}} {
+		config := &TTSConfig{Prosody: &base}
+		want := base
+		req := (&TTSService{}).buildRequest(&StreamParams{Text: "Hello", Speed: 1.2, Config: config})
+		if req.Prosody == nil || *req.Prosody != (Prosody{Speed: 1.2, Volume: 5}) {
+			t.Errorf("config %+v: Prosody = %+v, want speed 1.2 and volume 5", want, req.Prosody)
+		}
+		if *config.Prosody != want {
+			t.Errorf("the caller's config changed from %+v to %+v", want, *config.Prosody)
+		}
+	}
+}
+
 func TestTTSService_BuildRequest_ConfigProsodyFallback(t *testing.T) {
 	client := NewClient(WithAPIKey("test-key"))
 	service := client.TTS
