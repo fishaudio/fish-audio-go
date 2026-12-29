@@ -551,6 +551,15 @@ func (w *wsSession) sendText(textChan <-chan string) {
 	}
 
 	for {
+		// Once the stream has ended, take nothing more from the caller: the
+		// select below picks at random among ready cases, and could take a
+		// waiting text although done is closed.
+		select {
+		case <-w.result.done:
+			return
+		default:
+		}
+
 		select {
 		case text, ok := <-textChan:
 			if handle(text, ok) {

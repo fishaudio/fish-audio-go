@@ -1892,3 +1892,29 @@ func TestWebSocketStream_FailedAutoFlushEndsStream(t *testing.T) {
 	requireNoStreamGoroutines(t, wsEndTimeout)
 	requireClientGone(t, clientGone)
 }
+
+// A stream that has ended takes no waiting text, whatever select would pick:
+// the text stays in the caller's channel.
+func TestWebSocketStream_TakesNoWaitingTextOnceEnded(t *testing.T) {
+	client, _ := wsEndServer(t, func(conn *websocket.Conn) {})
+	conn, _, err := websocket.DefaultDialer.Dial(strings.Replace(client.baseURL, "http://", "ws://", 1)+"/v1/tts/live", nil)
+	if err != nil {
+		t.Fatalf("dial error = %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	taken := 0
+	const runs = 100 // without the check, about half of them take the text
+	for i := 0; i < runs; i++ {
+		sess := &wsSession{conn: conn, result: newWSResult(), autoFlush: true}
+		sess.result.commit(nil, false)
+		textChan := oneText("for the next stream")
+		sess.sendText(textChan)
+		if len(textChan) == 0 {
+			taken++
+		}
+	}
+	if taken > 0 {
+		t.Errorf("%d of %d ended streams took a waiting text", taken, runs)
+	}
+}
