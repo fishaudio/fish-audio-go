@@ -110,13 +110,13 @@ func TestNewAPIError_OtherStatusesUnchanged(t *testing.T) {
 		case status == 401:
 			want = "*fishaudio.AuthenticationError"
 		case status == 403:
-			want = "*fishaudio.PermissionError"
+			want = "*fishaudio.PermissionDeniedError"
 		case status == 404:
 			want = "*fishaudio.NotFoundError"
 		case status == 409:
 			want = "*fishaudio.ConflictError"
 		case status == 422:
-			want = "*fishaudio.ValidationError"
+			want = "*fishaudio.UnprocessableEntityError"
 		case status == 429:
 			want = "*fishaudio.RateLimitError"
 		case status >= 500:

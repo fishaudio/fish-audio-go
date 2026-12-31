@@ -32,7 +32,7 @@ Other options: `WithBaseURL` (another host that serves the Fish Audio API, such 
 
 ### Tokens for browsers and apps
 
-A browser, mobile or desktop app must not hold your API key. Your server mints a one-time `ek-fish-` token for it instead: the token works for one request or one WebSocket connection, and expires unused after `TTLSeconds`. Minting needs a Scoped API key with `tokens:mint` and the scopes the token gets; a Classic key gets a `*fishaudio.PermissionError` (403).
+A browser, mobile or desktop app must not hold your API key. Your server mints a one-time `ek-fish-` token for it instead: the token works for one request or one WebSocket connection, and expires unused after `TTLSeconds`. Minting needs a Scoped API key with `tokens:mint` and the scopes the token gets; a Classic key gets a `*fishaudio.PermissionDeniedError` (403).
 
 Your endpoint, after it has checked the user's session:
 
@@ -797,7 +797,7 @@ func answerCall(ctx context.Context, client *fishaudio.Client, callAudio <-chan 
 
 **Ending a call.** Close the audio channel: the SDK closes the session, the events that are still on their way arrive, and `stream.Err()` is nil, unless the server's close code says otherwise. For a goodbye, read until the `DuplexReplyDoneEvent` with the goodbye's `ReplyID` and let your own playback drain (with the silence fill on, a source that just waits keeps the session open), then close the channel. `stream.Close()` ends the session now: it drops events not yet read, the goodbye's last audio among them, and waits at most a second for the server. Leaving the loop with `break` does not close the session, so always `defer stream.Close()`. Canceling `ctx` ends the session too, and `stream.Err()` then matches the context's error.
 
-**Errors.** A refused connection is returned by `Converse` as `*fishaudio.AuthenticationError` (401), `*fishaudio.PaymentRequiredError` (402), `*fishaudio.PermissionError` (403) or `*fishaudio.RateLimitError` (429, with `RetryAfter`). An error the session survives, such as `invalid_message`, is a `DuplexErrorEvent`. When the server ends the session with an error or a close code other than 1000, `stream.Err()` is a `*fishaudio.DuplexError` with the server's `Code` (from an error the session could not survive) and the `CloseCode` (4408 idle, 4413 session limit, 4429 busy, ...); a close before the session started is one too, returned by `Converse`. A lost connection is a `*fishaudio.WebSocketError`. The SDK does not reconnect: a new connection is a new session.
+**Errors.** A refused connection is returned by `Converse` as `*fishaudio.AuthenticationError` (401), `*fishaudio.PaymentRequiredError` (402), `*fishaudio.PermissionDeniedError` (403) or `*fishaudio.RateLimitError` (429, with `RetryAfter`). An error the session survives, such as `invalid_message`, is a `DuplexErrorEvent`. When the server ends the session with an error or a close code other than 1000, `stream.Err()` is a `*fishaudio.DuplexError` with the server's `Code` (from an error the session could not survive) and the `CloseCode` (4408 idle, 4413 session limit, 4429 busy, ...); a close before the session started is one too, returned by `Converse`. A lost connection is a `*fishaudio.WebSocketError`. The SDK does not reconnect: a new connection is a new session.
 
 [Learn more](https://docs.fish.audio/features/duplex-api)
 
@@ -1227,7 +1227,7 @@ if err != nil {
 	var paymentErr *fishaudio.PaymentRequiredError
 	var badRequestErr *fishaudio.BadRequestError
 	var rateLimitErr *fishaudio.RateLimitError
-	var validationErr *fishaudio.ValidationError
+	var unprocessableErr *fishaudio.UnprocessableEntityError
 	var apiErr *fishaudio.APIError
 	var connErr *fishaudio.APIConnectionError
 
@@ -1240,8 +1240,8 @@ if err != nil {
 		fmt.Printf("Invalid request: %v\n", badRequestErr)
 	case errors.As(err, &rateLimitErr):
 		fmt.Println("Rate limit exceeded")
-	case errors.As(err, &validationErr):
-		fmt.Printf("Invalid request: %v\n", validationErr)
+	case errors.As(err, &unprocessableErr):
+		fmt.Printf("Invalid request: %v\n", unprocessableErr)
 	case errors.As(err, &apiErr):
 		fmt.Printf("API error: %v\n", apiErr)
 	case errors.As(err, &connErr):
@@ -1257,15 +1257,15 @@ if err != nil {
 | 400 | `*BadRequestError` |
 | 401 | `*AuthenticationError` |
 | 402 | `*PaymentRequiredError` (no API credit for the model, or the key reached its spend limit) |
-| 403 | `*PermissionError` |
+| 403 | `*PermissionDeniedError` |
 | 404 | `*NotFoundError` |
 | 409 | `*ConflictError` |
-| 422 | `*ValidationError` |
+| 422 | `*UnprocessableEntityError` |
 | 429 | `*RateLimitError` |
 | 500 and above | `*ServerError` |
 | any other | `*APIError` |
 
-Every one of them is an `*APIError` for `errors.As`, with the same fields, such as `StatusCode`, `Message`, `Reason`, `TraceID` and `ErrorCode`. Match them with `errors.As`, as above.
+Every one of them is an `*APIError` for `errors.As`, with the same fields, such as `StatusCode`, `Message`, `Reason`, `TraceID` and `ErrorCode`. Match them with `errors.As`, as above. `PermissionDeniedError` (403) and `UnprocessableEntityError` (422) have these names since v1.19.0; the older names `PermissionError` and `ValidationError` still work: they are the same types.
 
 The SDK sends a read again on 408, 429, 5xx and a failed connection that is not a timeout, twice by default: `Voices.List`, `Voices.Get`, `Account.GetCredits`, `Account.GetPackage`, `Account.GetBillingUsage`, the reads of `client.Agents` and a GET with `Client.Request`. It waits as the API asks (`Retry-After`, up to 60 s; a longer wait is returned as `APIError.RetryAfter`) or a short backoff, and the error you get is that of the last attempt. A context that ends during the wait ends the call with `ctx.Err()`; a voice or account read whose deadline comes before the end of the wait returns the API's error at once instead. A voice or account read whose connection is lost after a success status arrived is not sent again; a read of `client.Agents` is. Text to speech, speech to text and the writes are sent once, except `client.Agents.Calls.Create` and `client.Agents.Campaigns.Create` (see [Retries, timeouts and errors](#retries-timeouts-and-errors)). `fishaudio.WithMaxRetries(n)` sets the number of retries; `WithMaxRetries(0)` turns them off.
 

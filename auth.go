@@ -104,7 +104,7 @@ func (t *EphemeralToken) UnmarshalJSON(data []byte) error {
 // Create mints a one-time ek-fish- token for a browser, mobile or desktop
 // client, so it connects to Fish Audio without your API key. Call it on
 // your server, with a Scoped API key that has tokens:mint and every scope
-// in Scopes; a Classic key gets a *PermissionError (403,
+// in Scopes; a Classic key gets a *PermissionDeniedError (403,
 // classic_key_cannot_mint). Each token works for one request or one
 // WebSocket connection. The SDK never sends it again.
 //

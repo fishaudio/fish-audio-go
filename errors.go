@@ -144,18 +144,22 @@ func (e *AuthenticationError) Unwrap() error {
 	return e.APIError
 }
 
-// PermissionError is raised when permission is denied (403).
-type PermissionError struct {
+// PermissionDeniedError is raised when permission is denied (403).
+type PermissionDeniedError struct {
 	*APIError
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *PermissionError) Unwrap() error {
+func (e *PermissionDeniedError) Unwrap() error {
 	if e.APIError == nil {
 		return nil
 	}
 	return e.APIError
 }
+
+// PermissionError is the older name of PermissionDeniedError. It is the same
+// type, so errors.As and type switches match with either name.
+type PermissionError = PermissionDeniedError
 
 // NotFoundError is raised when a resource is not found (404).
 type NotFoundError struct {
@@ -183,18 +187,22 @@ func (e *RateLimitError) Unwrap() error {
 	return e.APIError
 }
 
-// ValidationError is raised when request validation fails (422).
-type ValidationError struct {
+// UnprocessableEntityError is raised when request validation fails (422).
+type UnprocessableEntityError struct {
 	*APIError
 }
 
 // Unwrap lets errors.As match the embedded *APIError.
-func (e *ValidationError) Unwrap() error {
+func (e *UnprocessableEntityError) Unwrap() error {
 	if e.APIError == nil {
 		return nil
 	}
 	return e.APIError
 }
+
+// ValidationError is the older name of UnprocessableEntityError. It is the
+// same type, so errors.As and type switches match with either name.
+type ValidationError = UnprocessableEntityError
 
 // ServerError is raised when the server encounters an error (5xx).
 type ServerError struct {
@@ -797,13 +805,13 @@ func buildAPIError(statusCode int, status, body string, header http.Header, mayB
 	case 402:
 		return &PaymentRequiredError{APIError: base}
 	case 403:
-		return &PermissionError{APIError: base}
+		return &PermissionDeniedError{APIError: base}
 	case 404:
 		return &NotFoundError{APIError: base}
 	case 409:
 		return &ConflictError{APIError: base}
 	case 422:
-		return &ValidationError{APIError: base}
+		return &UnprocessableEntityError{APIError: base}
 	case 429:
 		return &RateLimitError{APIError: base}
 	default:
