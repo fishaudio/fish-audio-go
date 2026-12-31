@@ -61,7 +61,7 @@ type DuplexService struct {
 //
 // Converse sends session.start with the fields of params and returns once
 // session.started has arrived, so a refused connection (*AuthenticationError,
-// *PaymentRequiredError, *PermissionError, *RateLimitError) or a refused
+// *PaymentRequiredError, *PermissionDeniedError, *RateLimitError) or a refused
 // session.start (*DuplexError) is returned here. If session.started does not
 // arrive within 30 seconds, or the server closes the connection before it
 // (with any code, 1000 included), it returns a *DuplexError. No audio is read before
