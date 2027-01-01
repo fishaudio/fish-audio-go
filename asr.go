@@ -71,13 +71,12 @@ type ASRResponse struct {
 type ASRModel string
 
 const (
-	// ASRModelTranscribe1 is the API's default model for file transcription
-	// until it is retired on 2026-12-31.
+	// ASRModelTranscribe1 is the Transcribe 1 model for file transcription.
 	//
-	// Deprecated: transcribe-1 is retired on 2026-12-31; after that date, the
-	// requests it serves, including those with no model header, are served by
-	// transcribe-2-pro. Use ASRModelTranscribe2Pro instead. The string
-	// "transcribe-1" passed directly gets no compile-time notice.
+	// Deprecated: transcribe-1 has been retired, and requests that specify it
+	// may be served and billed as another model. Use ASRModelTranscribe2Pro
+	// instead. The string "transcribe-1" passed directly gets no compile-time
+	// notice.
 	ASRModelTranscribe1 ASRModel = "transcribe-1"
 	// ASRModelTranscribe1Pro is the Transcribe 1 Pro model for file transcription.
 	ASRModelTranscribe1Pro ASRModel = "transcribe-1-pro"
@@ -110,12 +109,10 @@ const (
 type TranscribeParams struct {
 	// Model is the ASR model, e.g. ASRModelTranscribe2Pro (recommended). It is
 	// sent as the "model" header. If empty, no header is sent and the request
-	// runs on the API's default model. The default is transcribe-1 until it is
-	// retired on 2026-12-31. After that date, requests without a model are
-	// served and billed as transcribe-2-pro, and transcripts can include
-	// speaker markers and audio-event tags. Set Model, for example to
-	// ASRModelTranscribe2Pro, to choose the model yourself. The SDK prints no
-	// warning for an empty Model.
+	// runs on the API's default model, which the API can change. Models differ
+	// in price and in what the text contains, such as speaker markers. Set
+	// Model, for example to ASRModelTranscribe2Pro, to choose the model
+	// yourself. The SDK prints no warning for an empty Model.
 	Model ASRModel
 	// Language is the language code (e.g., "en", "zh"). Auto-detected if empty.
 	Language string

@@ -91,8 +91,8 @@ const (
 	ModelSpeech16 Model = "speech-1.6"
 	// ModelS1 is the S1 model.
 	//
-	// Deprecated: s1 retires on 2026-12-31; after that date, requests that
-	// specify it are served by s3-pro. Use ModelS3Pro instead.
+	// Deprecated: s1 has been retired, and requests that specify it may be
+	// served and billed as another model. Use ModelS3Pro instead.
 	ModelS1 Model = "s1"
 	// ModelS2Pro is the previous-generation S2 Pro model.
 	ModelS2Pro Model = "s2-pro"

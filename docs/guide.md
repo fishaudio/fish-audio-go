@@ -164,7 +164,7 @@ audio, err := client.TTS.Convert(ctx, &fishaudio.ConvertParams{
 })
 ```
 
-Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (retires 2026-12-31; requests that specify `s1` are then served by `s3-pro`). `ModelS21ProFree` (`s2.1-pro-free`) is replaced by `ModelS3ProFree`, the free tier of S3 Pro; use `ModelS3ProFree` instead.
+Available models: `ModelS3Pro` (default), `ModelS3ProFree` (the same model at $0 under fair-use limits), `ModelS21Pro`, `ModelDrama3`, `ModelS2Pro` and `ModelS1` (`s1`, retired: requests that specify it may be served and billed as another model; use `ModelS3Pro` instead). `ModelS21ProFree` (`s2.1-pro-free`) is replaced by `ModelS3ProFree`, the free tier of S3 Pro; use `ModelS3ProFree` instead.
 
 The `s2.1-pro` default and the `ModelS21Pro`, `ModelS21ProFree` and `ModelDrama3` constants are not in v1.1.1 or earlier; v1.1.0 and v1.1.1 default to `s2-pro`. In those releases, pass the model as a string, for example `Model: "drama-3"`.
 
@@ -304,7 +304,7 @@ for _, seg := range result.Segments {
 }
 ```
 
-Set `Model`. Without it, the SDK sends no model header and the request runs on the API's default model. The default is `transcribe-1` until it is retired on December 31, 2026. After that date, requests without a model are served and billed as `transcribe-2-pro`, and transcripts can include speaker markers (`<|speaker:0|>`) and audio-event tags (`[laughter]`). Set a model, for example `Model: fishaudio.ASRModelTranscribe2Pro`, to choose it yourself. The SDK prints no warning at run time, either for a request without a model or for one that names `transcribe-1`. See the [migration guide](https://docs.fish.audio/developer-guide/models-pricing/migrate-from-transcribe-1).
+Set `Model`. Without it, the SDK sends no model header and the request runs on the API's default model, which the API can change. Models differ in price and in what the text contains, such as speaker markers (`<|speaker:0|>`) and audio-event tags (`[laughter]`). Set a model, for example `Model: fishaudio.ASRModelTranscribe2Pro`, to choose it yourself. `transcribe-1` has been retired: requests that specify it may be served and billed as another model. The SDK prints no warning at run time, either for a request without a model or for one that names `transcribe-1`. See the [migration guide](https://docs.fish.audio/developer-guide/models-pricing/migrate-from-transcribe-1).
 
 **Plain transcript on `transcribe-2-pro`.** The Pro models mark speakers (`<|speaker:0|>`) and sound cues (`[laughter]`) in `Text` by default. Turn both off for the plain text:
 
