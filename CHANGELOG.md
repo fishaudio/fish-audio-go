@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.19.0](https://github.com/fishaudio/fish-audio-go/compare/v1.18.1...v1.19.0) (2027-01-01)
+
+
+### Features
+
+* PermissionDeniedError and UnprocessableEntityError; the old names stay as aliases ([#146](https://github.com/fishaudio/fish-audio-go/issues/146)) ([10c3c40](https://github.com/fishaudio/fish-audio-go/commit/10c3c4039da32f4f8f6b654e1b54d1463923a4d8))
+
+
+### Bug Fixes
+
+* an ended text-to-speech stream takes no waiting text ([#144](https://github.com/fishaudio/fish-audio-go/issues/144)) ([e8c7dd7](https://github.com/fishaudio/fish-audio-go/commit/e8c7dd78fa7b796694b3377eca5c4399f94f1f9a))
+
 ## [1.18.1](https://github.com/fishaudio/fish-audio-go/compare/v1.18.0...v1.18.1) (2026-12-28)
 
 
